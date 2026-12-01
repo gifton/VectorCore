@@ -29,6 +29,18 @@ internal struct UMAPPlacementExecutionContext {
         try Task.checkCancellation()
     }
 
+    // referenceScanChecksCancellationWithinBlocks exercises cancellation from
+    // actual row work; referenceScanRetainsOrderAndChecksItsFinalRow covers tails.
+    @inline(__always)
+    func forEachReference(_ count: Int, body: (Int) throws -> Void) throws {
+        try checkCancellation()
+        for reference in 0..<count {
+            if reference % 256 == 0 { try checkCancellation() }
+            try body(reference)
+        }
+        try checkCancellation()
+    }
+
     // BipartiteKNNGraphTests.progressChecksCancellationBeforeAndAfterHandler
     // exercises both sides of the callback and the no-handler checkpoint.
     func report(_ stage: UMAPPlacementProgress.Stage, completed: Int, total: Int) throws {

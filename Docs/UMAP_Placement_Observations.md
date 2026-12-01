@@ -12,16 +12,17 @@ builds [`UMAPPlacementProbe.swift`](../Scripts/validation/UMAPPlacementProbe.swi
 as an external Release consumer with ordinary `import VectorCore`. It records
 inputs, input hashes, raw outputs and words, timings, binary hash and host metadata.
 The numerical implementation lives only in the library. Output directories must
-be new; keep raw receipts outside the checkout or in an ignored directory.
+be new; set `PLACEMENT_EVIDENCE_ROOT` to an external evidence directory or an
+ignored directory before running these commands.
 
 ```sh
 python3 Scripts/validation/observe_umap_placement.py \
-  --mode words --output /tmp/placement-words
+  --mode words --output "${PLACEMENT_EVIDENCE_ROOT}/words"
 python3 Scripts/validation/observe_umap_placement.py \
-  --mode performance --output /tmp/placement-performance
+  --mode performance --output "${PLACEMENT_EVIDENCE_ROOT}/performance"
 # Quality mode needs NumPy, SciPy and Numba in the invoking Python environment.
 python3 Scripts/validation/observe_umap_placement.py \
-  --mode quality --output /tmp/placement-quality \
+  --mode quality --output "${PLACEMENT_EVIDENCE_ROOT}/quality" \
   --upstream /path/to/reviewed/umap_.py
 ```
 

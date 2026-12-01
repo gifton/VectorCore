@@ -186,7 +186,10 @@ def words(binary, output):
                        dimensions=2, neighbors=min(8, len(refs)), metric=metric)
         observations = [run_probe(binary, payload, output, f"words-{name}-{i}") for i in range(3)]
         keys = ("words", "suppliedWords", "indices", "distanceWords", "rowOffsets")
-        assert all(all(row[key] == observations[0][key] for key in keys) for row in observations[1:])
+        for run, row in enumerate(observations[1:], start=2):
+            for key in keys:
+                if row[key] != observations[0][key]:
+                    raise ValueError(f"Cross-process {key} mismatch for fixture {name}, run {run}")
         digest = hashlib.sha256(json.dumps({key: observations[0][key] for key in keys}, sort_keys=True).encode()).hexdigest()
         reports.append({"fixture": name, "processes": 3, "wordsSHA256": digest})
     return reports

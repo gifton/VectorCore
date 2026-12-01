@@ -44,11 +44,11 @@ extension BipartiteKNNGraph {
         for query in 0..<queries {
             if query % 256 == 0 { try execution.checkCancellation() }
             for rank in 0..<sizes.degree { bestDistances[rank] = .infinity; bestIndices[rank] = -1 }
-            for reference in 0..<references {
+            try execution.forEachReference(references) { reference in
                 let distance = try prepared.distance(query: query, reference: reference)
                 // References are visited in increasing index order, so an equal
                 // distance cannot displace an earlier index at the cutoff.
-                if distance >= bestDistances[sizes.degree - 1] { continue }
+                if distance >= bestDistances[sizes.degree - 1] { return }
                 var position = sizes.degree - 1
                 while position > 0 && bestDistances[position - 1] > distance {
                     bestDistances[position] = bestDistances[position - 1]

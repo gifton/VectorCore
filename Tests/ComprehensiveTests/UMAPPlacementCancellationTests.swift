@@ -3,6 +3,43 @@ import Testing
 
 @Suite
 struct UMAPPlacementCancellationTests {
+    @Test(arguments: [1, 255, 256, 257, 5_000])
+    func referenceScanChecksCancellationWithinBlocks(count: Int) async {
+        await Task {
+            let execution = UMAPPlacementExecutionContext(progress: nil)
+            var visited: [Int] = []
+            #expect(throws: CancellationError.self) {
+                // This is the production traversal used by both built routes.
+                // Cancel during distance work, after the entry checkpoint.
+                try execution.forEachReference(count) { reference in
+                    visited.append(reference)
+                    if reference == 0 { withUnsafeCurrentTask { $0?.cancel() } }
+                }
+            }
+            #expect(visited == Array(0..<min(count, 256)))
+        }.value
+    }
+
+    @Test(arguments: [0, 1, 255, 256, 257, 5_000])
+    func referenceScanRetainsOrderAndChecksItsFinalRow(count: Int) async {
+        await Task {
+            let execution = UMAPPlacementExecutionContext(progress: nil)
+            var visited: [Int] = []
+            if count == 0 {
+                do { try execution.forEachReference(count) { visited.append($0) } }
+                catch { Issue.record("Unexpected empty traversal error: \(error)") }
+            } else {
+                #expect(throws: CancellationError.self) {
+                    try execution.forEachReference(count) { reference in
+                        visited.append(reference)
+                        if reference == count - 1 { withUnsafeCurrentTask { $0?.cancel() } }
+                    }
+                }
+            }
+            #expect(visited == Array(0..<count))
+        }.value
+    }
+
     private func invoke(_ route: PlacementLifecycle.Route, values: [PlacementAccessVector],
                         references: [PlacementAccessVector], neighbors: Int,
                         progress: ((UMAPPlacementProgress) -> Void)? = nil) throws {

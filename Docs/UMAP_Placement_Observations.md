@@ -26,9 +26,9 @@ python3 Scripts/validation/observe_umap_placement.py \
   --upstream /path/to/reviewed/umap_.py
 ```
 
-The original observation consumer was built from `0c81986` plus the new probe
-files; production sources were already committed and unchanged during measurement.
-Binary SHA256: `2c38e6cf3090826c50e64433811e878d8380bffbdce1c5155986d6093ea9cafb`.
+The reviewed observation consumer was built from `782ff88`; production sources
+were committed and unchanged during measurement.
+Binary SHA256: `bf8937b160385a39071c907746eee0134be7e40d9284f8de6f56b67b93a1b593`.
 `--binary /path/to/Probe` reuses an existing executable and records its hash.
 
 Host: Mac15,9, Apple M3 Max, macOS 27.0.1, arm64. Compiler: Xcode 27.2 (27B52),
@@ -133,24 +133,24 @@ prints `ru_maxrss` unchanged. Table values convert to MiB.
 
 | Q | R | D | Metric | Built median / p95 ms | Supplied median / p95 ms | Peak RSS MiB, built / supplied |
 |---:|---:|---:|---|---:|---:|---:|
-| 1 | 512 | 64 | euclidean | 0.247 / 0.266 | 0.156 / 0.177 | 9.7 / 9.7 |
-| 1 | 512 | 64 | cosine | 0.363 / 0.394 | 0.172 / 0.184 | 9.7 / 9.7 |
-| 1 | 512 | 768 | euclidean | 2.411 / 2.595 | 1.014 / 1.111 | 33.8 / 33.7 |
-| 1 | 512 | 768 | cosine | 3.510 / 3.722 | 1.010 / 1.045 | 33.8 / 33.7 |
-| 1 | 5000 | 64 | euclidean | 2.509 / 2.624 | 1.596 / 1.655 | 37.7 / 37.7 |
-| 1 | 5000 | 64 | cosine | 3.423 / 3.669 | 1.569 / 1.588 | 37.7 / 37.7 |
-| 1 | 5000 | 768 | euclidean | 23.094 / 23.673 | 10.208 / 10.322 | 351.3 / 351.3 |
-| 1 | 5000 | 768 | cosine | 34.467 / 34.703 | 10.081 / 10.871 | 351.4 / 351.4 |
-| 32 | 512 | 64 | euclidean | 2.245 / 2.297 | 0.274 / 0.288 | 10.1 / 10.0 |
-| 32 | 512 | 64 | cosine | 2.365 / 2.475 | 0.249 / 0.259 | 10.0 / 10.0 |
-| 32 | 512 | 768 | euclidean | 35.054 / 35.538 | 1.153 / 1.195 | 35.5 / 35.4 |
-| 32 | 512 | 768 | cosine | 36.460 / 37.148 | 1.159 / 1.235 | 35.5 / 35.4 |
-| 32 | 5000 | 64 | euclidean | 19.915 / 20.074 | 1.702 / 1.729 | 38.1 / 38.0 |
-| 32 | 5000 | 64 | cosine | 19.614 / 19.807 | 1.671 / 1.717 | 38.2 / 38.1 |
-| 32 | 5000 | 768 | euclidean | 340.975 / 362.051 | 10.318 / 10.502 | 353.5 / 353.5 |
-| 32 | 5000 | 768 | cosine | 351.093 / 363.481 | 10.628 / 11.442 | 353.5 / 353.5 |
-| 257 | 128 | 64 | euclidean | 6.091 / 6.411 | 0.756 / 0.816 | 10.1 / 9.5 |
-| 257 | 128 | 64 | cosine | 5.934 / 6.077 | 0.737 / 0.742 | 9.5 / 9.5 |
+| 1 | 512 | 64 | euclidean | 0.249 / 0.262 | 0.173 / 0.194 | 9.8 / 9.7 |
+| 1 | 512 | 64 | cosine | 0.355 / 0.359 | 0.153 / 0.161 | 9.8 / 9.7 |
+| 1 | 512 | 768 | euclidean | 2.210 / 2.336 | 1.007 / 1.014 | 33.8 / 33.7 |
+| 1 | 512 | 768 | cosine | 3.336 / 3.495 | 1.009 / 1.017 | 33.8 / 33.7 |
+| 1 | 5000 | 64 | euclidean | 2.453 / 2.537 | 1.586 / 1.685 | 37.7 / 37.7 |
+| 1 | 5000 | 64 | cosine | 3.428 / 3.593 | 1.572 / 1.638 | 37.7 / 37.7 |
+| 1 | 5000 | 768 | euclidean | 22.415 / 25.688 | 9.985 / 10.298 | 351.4 / 351.4 |
+| 1 | 5000 | 768 | cosine | 33.194 / 33.975 | 10.006 / 10.320 | 351.4 / 351.4 |
+| 32 | 512 | 64 | euclidean | 2.130 / 2.379 | 0.245 / 0.255 | 10.1 / 10.1 |
+| 32 | 512 | 64 | cosine | 2.486 / 2.545 | 0.264 / 0.276 | 10.1 / 10.1 |
+| 32 | 512 | 768 | euclidean | 34.271 / 34.449 | 1.202 / 1.347 | 35.5 / 35.5 |
+| 32 | 512 | 768 | cosine | 35.881 / 36.347 | 1.171 / 1.337 | 35.5 / 35.5 |
+| 32 | 5000 | 64 | euclidean | 18.357 / 18.504 | 1.695 / 1.835 | 38.1 / 38.1 |
+| 32 | 5000 | 64 | cosine | 19.040 / 19.125 | 1.642 / 1.751 | 38.1 / 38.1 |
+| 32 | 5000 | 768 | euclidean | 333.383 / 344.237 | 10.413 / 11.248 | 353.5 / 353.5 |
+| 32 | 5000 | 768 | cosine | 348.576 / 349.427 | 10.340 / 11.380 | 353.5 / 353.5 |
+| 257 | 128 | 64 | euclidean | 5.746 / 6.037 | 0.739 / 0.821 | 9.6 / 9.5 |
+| 257 | 128 | 64 | cosine | 5.667 / 5.895 | 0.746 / 0.793 | 9.6 / 9.5 |
 
 All 36 route/metric/shape processes reported nominal thermal state before and
 after measurement; `pmset` reported no thermal or performance warning. The
@@ -158,8 +158,8 @@ compiler, consumer-smoke and test runs had finished before these timings. Other
 ordinary desktop activity was not controlled. Seven samples on one host do not
 establish a throughput budget or latency guarantee.
 
-The largest measured batch (Q=32, R=5,000, D=768) costs about 341–351 ms when
-building neighbors and 10–11 ms with a supplied graph, with full per-call setup
+The largest measured batch (Q=32, R=5,000, D=768) costs about 333–349 ms when
+building neighbors and about 10 ms with a supplied graph, with full per-call setup
 included. The supplied route still pays to validate and index all references;
 a single query against that reference set also costs about 10 ms. These results
 support using caller-owned ANN graphs for larger reference sets. They do not

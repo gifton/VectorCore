@@ -26,8 +26,9 @@ struct UMAPPlacementCancellationTests {
             let execution = UMAPPlacementExecutionContext(progress: nil)
             var visited: [Int] = []
             if count == 0 {
-                do { try execution.forEachReference(count) { visited.append($0) } }
-                catch { Issue.record("Unexpected empty traversal error: \(error)") }
+                do { try execution.forEachReference(count) { visited.append($0) } } catch {
+                    Issue.record("Unexpected empty traversal error: \(error)")
+                }
             } else {
                 #expect(throws: CancellationError.self) {
                     try execution.forEachReference(count) { reference in

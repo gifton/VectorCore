@@ -28,9 +28,11 @@ import Testing
         let project: Project = Operations.pca
         let data = PCAExtensionFixtures.diagonal
         let model = try fit(data, 3, .init())
+        let inferredSingle = model.transform
         let single: ([Float]) throws -> [Float] = model.transform
         let batch: ([DynamicVector]) throws -> [[Float]] = model.transform
         #expect(try single(data[0].toArray()).map(\.bitPattern) == model.transform(data[0].toArray(), whiten: false).map(\.bitPattern))
+        #expect(try inferredSingle(data[0].toArray()).map(\.bitPattern) == single(data[0].toArray()).map(\.bitPattern))
         let old = try project(data, 3, .init())
         let explicit = try Operations.pca(data, components: 3, whiten: false)
         #expect(old.projected.map { $0.map(\.bitPattern) } == explicit.projected.map { $0.map(\.bitPattern) })

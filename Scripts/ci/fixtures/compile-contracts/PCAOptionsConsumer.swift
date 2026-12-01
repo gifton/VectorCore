@@ -16,11 +16,14 @@ let full = try legacyFit(data, 2, config)
 let model = try targetFit(data, 0.75, 2, config)
 precondition(model.componentCount == 1)
 precondition(model.components.map(\.bitPattern) == full.components.prefix(2).map(\.bitPattern))
+let inferredSingle = model.transform
 let single: ([Float]) throws -> [Float] = model.transform
 let batch: ([DynamicVector]) throws -> [[Float]] = model.transform
 let scaledSingle: ([Float], Bool) throws -> [Float] = model.transform
 let scaledBatch: ([DynamicVector], Bool) throws -> [[Float]] = model.transform
 let legacyQuery = try single([0, 4])
+let inferredQuery = try inferredSingle([0, 4])
+precondition(inferredQuery.map(\.bitPattern) == legacyQuery.map(\.bitPattern))
 let plainQuery = try scaledSingle([0, 4], false)
 precondition(legacyQuery.map(\.bitPattern) == plainQuery.map(\.bitPattern))
 let query = try scaledSingle([0, 4], true)

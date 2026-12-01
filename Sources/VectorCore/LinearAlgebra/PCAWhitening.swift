@@ -42,6 +42,9 @@ extension PCAModel {
     /// scaling, even if every component is degenerate. An active scaling
     /// overflow reports row zero and the component in VectorError metadata.
     /// See PCAWhiteningRangeTests for invalid-input and range controls.
+    /// Preserve inferred legacy references; covered by
+    /// PCAOptionsTests.oldFunctionReferencesAndDefaultWhiteningPreserveWords.
+    @_disfavoredOverload
     public func transform(_ vector: [Float], whiten: Bool) throws -> [Float] {
         var output = try transform(vector)
         guard whiten else { return output }

@@ -160,6 +160,7 @@ class CompileContractTests(unittest.TestCase):
                              ("umap-progress", "UMAP_PROGRESS_OK"),
                              ("knn-metric", "KNN_METRIC_OK"),
                              ("umap-placement", "UMAP_PLACEMENT_OK"),
+                             ("pca-options", "PCA_OPTIONS_OK"),
                              ("D02-logger-module-qualification", "D02_LOGGER_MODULE_QUALIFICATION_COMPLETE")):
             with self.subTest(name=name):
                 self.assertEqual(rows[name]["expect"], "run")

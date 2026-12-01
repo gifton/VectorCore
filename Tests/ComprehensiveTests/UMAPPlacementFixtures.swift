@@ -64,7 +64,8 @@ enum UMAPPlacementFixtures {
     static func rows(_ values: [[Float]]) -> [DynamicVector] { values.map(DynamicVector.init) }
 
     static func errorContains(_ text: String, operation: () throws -> Void) {
-        do { try operation(); Issue.record("Expected error containing \(text)") }
-        catch { #expect(String(describing: error).lowercased().contains(text.lowercased())) }
+        do { try operation(); Issue.record("Expected error containing \(text)") } catch {
+            #expect(String(describing: error).lowercased().contains(text.lowercased()))
+        }
     }
 }

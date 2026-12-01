@@ -28,6 +28,7 @@ REFERENCE_DOCS = (
     "Docs/Memory_Alignment.md",
     "Docs/SoA_Layout_Contract.md",
     "Docs/Linear_Algebra_and_Projection.md",
+    "Docs/UMAP_Placement.md",
 )
 
 _R01 = "Scripts/ci/fixtures/compile-contracts/R01MetricScalarContract.swift"

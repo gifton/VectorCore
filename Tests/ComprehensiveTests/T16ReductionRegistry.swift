@@ -527,6 +527,8 @@ enum T16ReductionRegistry {
          .exempt("finite-guarded: guard value.isFinite throws before the fold reads value (a Double scaled-norm accumulator)")),
         ("Sources/VectorCore/Factory/VectorTypeFactory.swift::VectorTypeFactory.optimalDimension::F2:supportedDimensions",
          .exempt("int: Sequence.min(by:) over a literal [Int] of supported dimensions")),
+        ("Sources/VectorCore/LinearAlgebra/PCAWhitening.swift::PCAModel.whiteningScales::F2:explainedVariance",
+         .exempt("by-construction: fit validates finite variances; public model statistics are immutable")),
         ("Sources/VectorCore/LinearAlgebra/PCA.swift::PCAModel.fit::F7:maxAbs",
          .exempt("finite-guarded: requireFiniteInput first; an SVD NaN the comparison skips fails requireFiniteResult(components)")),
         ("Sources/VectorCore/ManifoldLearning/UMAPPlacementCalibration.swift::UMAPPlacementCalibration.calibrate::F1:maximum",

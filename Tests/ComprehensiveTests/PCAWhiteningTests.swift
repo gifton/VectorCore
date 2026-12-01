@@ -65,6 +65,7 @@ enum PCAWhiteningOracle {
             let observed = PCAWhiteningOracle.variance(output, component: 0)
             let expected = PCAWhiteningOracle.projectedVariance(data, model: model, component: 0)
                 / Double(model.explainedVariance[0])
+            try #require(observed.isFinite && expected.isFinite)
             #expect(abs(observed - expected) <= 5e-5 * max(1, expected))
             #expect(observed > 1.01)
         }

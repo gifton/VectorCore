@@ -233,6 +233,27 @@
         "#expect(actual.isFinite&&expected.isFinite)"
       ],
       "reason": "Explicit operand classification or finite assertions reject nonfinite arithmetic before this relative comparison can establish success; reviewed F009 inventory."
+    },
+    {
+      "path": "Tests/ComprehensiveTests/PCAWhiteningRangeTests.swift",
+      "function": "positiveScalingPreservesRepresentableWhitenedValues",
+      "expression": "#expect(a.isFinite&&b.isFinite&&abs(a-b)<=5e-4*max(1,abs(a),abs(b)))",
+      "category": "finite-gated",
+      "required": [
+        "a.isFinite",
+        "b.isFinite"
+      ],
+      "reason": "Both widened projections must be finite in the same short-circuit expectation before the relative comparison."
+    },
+    {
+      "path": "Tests/ComprehensiveTests/PCAWhiteningTests.swift",
+      "function": "poorSketchRetainsItsApproximationError",
+      "expression": "#expect(abs(observed-expected)<=5e-5*max(1,expected))",
+      "category": "finite-gated",
+      "required": [
+        "#require(observed.isFinite&&expected.isFinite)"
+      ],
+      "reason": "The independent projected-energy ratio and measured whitening variance must both be finite before the relative comparison; a zero reported denominator cannot pass as infinity."
     }
   ]
 }

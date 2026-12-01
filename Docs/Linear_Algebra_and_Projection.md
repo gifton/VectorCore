@@ -45,6 +45,9 @@ for reconstruction, shape, ordering, and provider comparisons.
 
 ## PCA
 
+[Variance targets and whitening](PCA_Options.md) add capped component selection
+and optional scaling to the fixed-count APIs described here.
+
 `PCAModel.fit(_:components:config:)` fits a linear projection
 `y = W * (x - mean)`. The public `components` buffer is k-by-d
 **row-major**, unlike the factorization interface. The model exposes the mean,

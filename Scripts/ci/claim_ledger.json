@@ -33420,6 +33420,52 @@
     "originalFingerprint": null,
     "origin": "Item 3.5 placement, 2026-11-30"
    }
+  },
+  {
+   "id": "PCA36-C-0001",
+   "path": "Sources/VectorCore/LinearAlgebra/PCA.swift",
+   "symbol": "struct PCAModel::let totalVariance",
+   "fingerprint": "8c4b8797431ce161",
+   "statement": "full-panel statistic retained for variance-target failure diagnostics.",
+   "kind": "comment",
+   "lineHint": 114,
+   "category": "robustness",
+   "disposition": "retained",
+   "evidence": {
+    "kind": "adjacent-invariant",
+    "reference": "fit stores the existing totalVariance local; retainingVariance reports that stored field on a cap miss",
+    "domain": "PCA target-fit error metadata",
+    "limitations": "Does not change the fit arithmetic or certify the statistic as an exact real-valued variance."
+   },
+   "acceptedContract": null,
+   "history": {
+    "originalStatement": null,
+    "originalFingerprint": null,
+    "origin": "PCA item 3.6"
+   }
+  },
+  {
+   "id": "PCA36-C-0002",
+   "path": "CHANGELOG.md",
+   "symbol": "section Changelog::section [Unreleased]::section Added",
+   "fingerprint": "562f2fc04d789954",
+   "statement": "- **pca variance targets and whitening (item 3.6).** `pcamodel.fit` can select the smallest retained prefix reaching a requested ratio after one capped fit. explicit `transform(_:whiten:)` overloads scale projections using fitted variances, with a relative cutoff and typed range errors. `operations.pca` exposes both options; existing signatures remain available. see the [contract](docs/pca_options.md) and [release observations](docs/pca_options_observations.md).",
+   "kind": "markdown",
+   "lineHint": 22,
+   "category": "robustness",
+   "disposition": "retained",
+   "evidence": {
+    "kind": "adjacent-invariant",
+    "reference": "PCAVarianceTarget.fit delegates one capped fit and retainingVariance scans the ordered ratios; PCAWhitening transforms then applies the cutoff and checks finite output; PCAOptions composes these methods",
+    "domain": "Additive target-fit and whitening overloads",
+    "limitations": "Detailed fixture budgets and randomized/Float limits are in Docs/PCA_Options.md. No universal unit-variance claim."
+   },
+   "acceptedContract": null,
+   "history": {
+    "originalStatement": null,
+    "originalFingerprint": null,
+    "origin": "PCA item 3.6"
+   }
   }
  ],
  "bodyPinDescribers": [

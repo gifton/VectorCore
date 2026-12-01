@@ -19,6 +19,13 @@ published tag. A dependency resolved to `0.3.3` does not receive them.
 
 ### Added
 
+- **PCA variance targets and whitening (item 3.6).** `PCAModel.fit` can select the
+  smallest retained prefix reaching a requested ratio after one capped fit.
+  Explicit `transform(_:whiten:)` overloads scale projections using fitted
+  variances, with a relative cutoff and typed range errors. `Operations.pca`
+  exposes both options; existing signatures remain available. See the
+  [contract](Docs/PCA_Options.md) and [Release observations](Docs/PCA_Options_Observations.md).
+
 - **UMAP starting positions (item 3.5).** `Operations.umapPlacementStart` adds the
   stateless rowLocalMembershipV1 approximation, with a separate Double-distance
   `BipartiteKNNGraph` and placement progress type. Global original-vector matches

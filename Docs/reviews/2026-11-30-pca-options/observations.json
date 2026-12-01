@@ -1,6 +1,6 @@
 {
   "environment": {
-    "revision": "00ec35074471fd78fd1532b38722cc83815fcdd9",
+    "revision": "571b63b34e2be84ca216c489a25e535c1f9e3528",
     "sourceSHA256": {
       "Package.swift": "38ac5d7ecb04934263b87167a51d2b33840b7345acb3742a81b15624864b66bc",
       "Sources/.swiftlint.yml": "a506e035fb7531f6fa6cfccc99a32fadaf108a99fb212378271829c34e0e22b7",
@@ -24,7 +24,7 @@
       "Sources/VectorCore/LinearAlgebra/PCA.swift": "fdfac0367feb9baa02327d137c68fd16c9a7b9dc6b8b411dcd90d91942ab519b",
       "Sources/VectorCore/LinearAlgebra/PCAOptions.swift": "5d6b07c888483c489cf60b06580a1c04c3dfe050eaad142d477459aa688d1057",
       "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift": "3b631494bfbe2d9231c58fb0c5edd552792f1bbef4cf2500f87dec0b81f83376",
-      "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift": "cb5d9f9687a5d3346d8a6d6b4026cb1accac37c12b17b521e9b6573894f0df68",
+      "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift": "35a184935991404baaa3537ca921590999550f4b2a324d7121ac31c2311fbc04",
       "Sources/VectorCore/LinearAlgebra/SwiftLinearAlgebraProvider.swift": "424506159b8b98c628092a8571021fb7441b4550433e2df93aa0ed23eef347b9",
       "Sources/VectorCore/Logging/Logger.swift": "cf5f700c3e1f4e0c21f0cf02c577400ab9dc1d4be228ecd2d9d8b28a1cfb733e",
       "Sources/VectorCore/ManifoldLearning/BipartiteKNNBuilder.swift": "766253cd90165d719a29f5711e53f0e2a8bd22aefe83a3dd309450f2345ee92d",
@@ -190,13 +190,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        1.43925,
-        1.394458,
-        1.378291,
-        1.334125,
-        1.315959,
-        1.315375,
-        1.305625
+        1.515375,
+        1.421792,
+        1.415417,
+        1.39475,
+        1.391542,
+        1.356083,
+        1.336959
       ],
       "mode": "fixed",
       "rows": 500,
@@ -207,9 +207,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 1.334125,
-      "p95NearestRankMS": 1.43925,
-      "processPeakRSSBytes": 12713984
+      "medianMS": 1.39475,
+      "p95NearestRankMS": 1.515375,
+      "processPeakRSSBytes": 12763136
     },
     {
       "cap": 10,
@@ -219,13 +219,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        1.220125,
-        1.22275,
-        1.210792,
-        1.201417,
-        1.167333,
-        1.165042,
-        1.160458
+        1.238291,
+        1.186542,
+        1.157333,
+        1.15725,
+        1.152875,
+        1.153875,
+        1.150959
       ],
       "mode": "target",
       "rows": 500,
@@ -236,9 +236,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 1.201417,
-      "p95NearestRankMS": 1.22275,
-      "processPeakRSSBytes": 12763136
+      "medianMS": 1.15725,
+      "p95NearestRankMS": 1.238291,
+      "processPeakRSSBytes": 12828672
     },
     {
       "cap": 10,
@@ -248,13 +248,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        0.554708,
-        0.552375,
-        0.553792,
-        0.555208,
-        0.560375,
-        0.57625,
-        0.563292
+        0.531958,
+        0.547083,
+        0.536667,
+        0.548042,
+        0.572791,
+        0.578667,
+        0.531834
       ],
       "mode": "plain",
       "rows": 500,
@@ -265,8 +265,8 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 0.555208,
-      "p95NearestRankMS": 0.57625,
+      "medianMS": 0.547083,
+      "p95NearestRankMS": 0.578667,
       "processPeakRSSBytes": 13729792
     },
     {
@@ -277,13 +277,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        0.561833,
-        0.56925,
-        0.559084,
-        0.563583,
-        0.562042,
-        0.575959,
-        0.595167
+        0.571875,
+        0.57675,
+        0.570417,
+        0.568083,
+        0.567417,
+        0.565208,
+        0.570291
       ],
       "mode": "white",
       "rows": 500,
@@ -294,8 +294,8 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 0.563583,
-      "p95NearestRankMS": 0.595167,
+      "medianMS": 0.570291,
+      "p95NearestRankMS": 0.57675,
       "processPeakRSSBytes": 13729792
     },
     {
@@ -306,13 +306,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        1.801583,
-        1.831667,
-        1.767292,
-        1.721042,
-        1.700875,
-        1.701458,
-        1.748083
+        1.73375,
+        1.711,
+        1.710583,
+        1.772625,
+        1.74425,
+        1.819667,
+        1.744541
       ],
       "mode": "fixed",
       "rows": 500,
@@ -323,9 +323,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 1.748083,
-      "p95NearestRankMS": 1.831667,
-      "processPeakRSSBytes": 12976128
+      "medianMS": 1.74425,
+      "p95NearestRankMS": 1.819667,
+      "processPeakRSSBytes": 13008896
     },
     {
       "cap": 30,
@@ -335,13 +335,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        1.76075,
-        1.718541,
-        1.7405,
-        1.771458,
-        1.709167,
-        1.749333,
-        1.707625
+        1.755167,
+        1.742708,
+        1.723167,
+        1.706083,
+        1.708042,
+        1.725667,
+        1.783542
       ],
       "mode": "target",
       "rows": 500,
@@ -352,9 +352,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 1.7405,
-      "p95NearestRankMS": 1.771458,
-      "processPeakRSSBytes": 13008896
+      "medianMS": 1.725667,
+      "p95NearestRankMS": 1.783542,
+      "processPeakRSSBytes": 13074432
     },
     {
       "cap": 30,
@@ -364,13 +364,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        0.543709,
-        0.559625,
-        0.547208,
-        0.535417,
-        0.532792,
-        0.531791,
-        0.534625
+        0.552792,
+        0.553167,
+        0.577125,
+        0.563791,
+        0.53825,
+        0.544291,
+        0.5525
       ],
       "mode": "plain",
       "rows": 500,
@@ -381,8 +381,8 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 0.535417,
-      "p95NearestRankMS": 0.559625,
+      "medianMS": 0.552792,
+      "p95NearestRankMS": 0.577125,
       "processPeakRSSBytes": 13975552
     },
     {
@@ -393,13 +393,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        0.7365,
-        0.748334,
-        0.705708,
+        0.680334,
+        0.681875,
         0.678959,
-        0.686291,
-        0.680958,
-        0.689542
+        0.677542,
+        0.689958,
+        0.687,
+        0.690125
       ],
       "mode": "white",
       "rows": 500,
@@ -410,9 +410,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 0.689542,
-      "p95NearestRankMS": 0.748334,
-      "processPeakRSSBytes": 13975552
+      "medianMS": 0.681875,
+      "p95NearestRankMS": 0.690125,
+      "processPeakRSSBytes": 13991936
     },
     {
       "cap": 50,
@@ -422,13 +422,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        2.74475,
-        2.77075,
-        2.803208,
-        2.717208,
-        2.699042,
-        2.685708,
-        2.694416
+        2.824,
+        2.723875,
+        2.699084,
+        2.701375,
+        2.666625,
+        2.66775,
+        2.70575
       ],
       "mode": "fixed",
       "rows": 500,
@@ -439,9 +439,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 2.717208,
-      "p95NearestRankMS": 2.803208,
-      "processPeakRSSBytes": 13139968
+      "medianMS": 2.701375,
+      "p95NearestRankMS": 2.824,
+      "processPeakRSSBytes": 13205504
     },
     {
       "cap": 50,
@@ -451,13 +451,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        2.861875,
-        2.865625,
-        3.211417,
-        2.963917,
-        2.75,
-        2.745875,
-        2.770958
+        2.685167,
+        2.794958,
+        2.675208,
+        2.690375,
+        2.662,
+        2.749708,
+        2.690792
       ],
       "mode": "target",
       "rows": 500,
@@ -468,9 +468,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 2.861875,
-      "p95NearestRankMS": 3.211417,
-      "processPeakRSSBytes": 16023552
+      "medianMS": 2.690375,
+      "p95NearestRankMS": 2.794958,
+      "processPeakRSSBytes": 13254656
     },
     {
       "cap": 50,
@@ -480,13 +480,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        0.532542,
-        0.532,
-        0.5255,
-        0.527958,
-        0.526125,
-        0.524292,
-        0.531792
+        0.568542,
+        0.545416,
+        0.547542,
+        0.550666,
+        0.546917,
+        0.541958,
+        0.549875
       ],
       "mode": "plain",
       "rows": 500,
@@ -497,9 +497,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 0.527958,
-      "p95NearestRankMS": 0.532542,
-      "processPeakRSSBytes": 14204928
+      "medianMS": 0.547542,
+      "p95NearestRankMS": 0.568542,
+      "processPeakRSSBytes": 14221312
     },
     {
       "cap": 50,
@@ -509,13 +509,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        0.807416,
-        0.8055,
-        0.809583,
-        0.843125,
-        0.919,
-        0.82325,
-        0.813041
+        0.818042,
+        0.795209,
+        0.797209,
+        0.794833,
+        0.857541,
+        0.830917,
+        0.811125
       ],
       "mode": "white",
       "rows": 500,
@@ -526,9 +526,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 0.813041,
-      "p95NearestRankMS": 0.919,
-      "processPeakRSSBytes": 14188544
+      "medianMS": 0.811125,
+      "p95NearestRankMS": 0.857541,
+      "processPeakRSSBytes": 14237696
     },
     {
       "cap": 10,
@@ -538,13 +538,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        2.968541,
-        2.654167,
-        2.623542,
-        2.609209,
-        2.566917,
-        2.634791,
-        2.652292
+        2.784958,
+        2.539209,
+        2.518916,
+        2.59625,
+        2.49375,
+        2.609125,
+        2.638666
       ],
       "mode": "fixed",
       "rows": 500,
@@ -555,9 +555,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 2.634791,
-      "p95NearestRankMS": 2.968541,
-      "processPeakRSSBytes": 21807104
+      "medianMS": 2.59625,
+      "p95NearestRankMS": 2.784958,
+      "processPeakRSSBytes": 21839872
     },
     {
       "cap": 10,
@@ -567,13 +567,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        2.873708,
-        2.55975,
-        2.61075,
-        2.769708,
-        2.646708,
-        2.6195,
-        2.549417
+        2.805042,
+        2.652584,
+        2.576708,
+        2.535083,
+        2.507041,
+        2.510625,
+        2.6505
       ],
       "mode": "target",
       "rows": 500,
@@ -584,9 +584,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 2.6195,
-      "p95NearestRankMS": 2.873708,
-      "processPeakRSSBytes": 21889024
+      "medianMS": 2.576708,
+      "p95NearestRankMS": 2.805042,
+      "processPeakRSSBytes": 21921792
     },
     {
       "cap": 10,
@@ -596,13 +596,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        1.404333,
-        1.275625,
-        1.279416,
-        1.277709,
-        1.295917,
-        1.307459,
-        1.301542
+        1.283541,
+        1.268542,
+        1.2795,
+        1.283125,
+        1.275833,
+        1.268917,
+        1.276
       ],
       "mode": "plain",
       "rows": 500,
@@ -613,8 +613,8 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 1.295917,
-      "p95NearestRankMS": 1.404333,
+      "medianMS": 1.276,
+      "p95NearestRankMS": 1.283541,
       "processPeakRSSBytes": 20299776
     },
     {
@@ -625,13 +625,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        1.381958,
-        1.323792,
-        1.31375,
-        1.333208,
-        1.341542,
-        1.312125,
-        1.38275
+        1.429625,
+        1.464958,
+        1.353125,
+        1.314125,
+        1.321542,
+        1.319708,
+        1.274042
       ],
       "mode": "white",
       "rows": 500,
@@ -642,9 +642,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 1.333208,
-      "p95NearestRankMS": 1.38275,
-      "processPeakRSSBytes": 20299776
+      "medianMS": 1.321542,
+      "p95NearestRankMS": 1.464958,
+      "processPeakRSSBytes": 20316160
     },
     {
       "cap": 30,
@@ -654,13 +654,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        4.076875,
-        3.959708,
-        4.039167,
-        3.856333,
-        3.97925,
-        3.807375,
-        4.037042
+        4.103291,
+        3.975958,
+        3.95025,
+        3.923708,
+        3.958667,
+        3.849625,
+        4.102125
       ],
       "mode": "fixed",
       "rows": 500,
@@ -671,9 +671,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 3.97925,
-      "p95NearestRankMS": 4.076875,
-      "processPeakRSSBytes": 19726336
+      "medianMS": 3.958667,
+      "p95NearestRankMS": 4.103291,
+      "processPeakRSSBytes": 19759104
     },
     {
       "cap": 30,
@@ -683,13 +683,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        4.099333,
-        3.992583,
-        4.073125,
-        3.960833,
-        4.051666,
-        3.94725,
-        3.997416
+        4.118666,
+        4.018417,
+        4.263875,
+        4.046291,
+        3.998625,
+        4.000417,
+        4.058208
       ],
       "mode": "target",
       "rows": 500,
@@ -700,8 +700,8 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 3.997416,
-      "p95NearestRankMS": 4.099333,
+      "medianMS": 4.046291,
+      "p95NearestRankMS": 4.263875,
       "processPeakRSSBytes": 19824640
     },
     {
@@ -712,13 +712,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        1.256166,
-        1.208958,
-        1.259834,
-        1.24525,
-        1.264792,
-        1.284167,
-        1.233709
+        1.355584,
+        1.329958,
+        1.336458,
+        1.315542,
+        1.349375,
+        1.303083,
+        1.314333
       ],
       "mode": "plain",
       "rows": 500,
@@ -729,8 +729,8 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 1.256166,
-      "p95NearestRankMS": 1.284167,
+      "medianMS": 1.329958,
+      "p95NearestRankMS": 1.355584,
       "processPeakRSSBytes": 19447808
     },
     {
@@ -741,13 +741,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        1.417417,
-        1.395,
-        1.366208,
-        1.376375,
-        1.392375,
-        1.369,
-        1.442916
+        1.447708,
+        1.423459,
+        1.428625,
+        1.428084,
+        1.423583,
+        1.513875,
+        1.437
       ],
       "mode": "white",
       "rows": 500,
@@ -758,9 +758,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 1.392375,
-      "p95NearestRankMS": 1.442916,
-      "processPeakRSSBytes": 19415040
+      "medianMS": 1.428625,
+      "p95NearestRankMS": 1.513875,
+      "processPeakRSSBytes": 19464192
     },
     {
       "cap": 50,
@@ -770,13 +770,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        5.878333,
-        6.030292,
-        5.8885,
-        5.917958,
-        5.889083,
-        5.884,
-        5.925333
+        5.850708,
+        5.740167,
+        5.960041,
+        5.693083,
+        5.787875,
+        5.739,
+        5.699041
       ],
       "mode": "fixed",
       "rows": 500,
@@ -787,9 +787,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 5.889083,
-      "p95NearestRankMS": 6.030292,
-      "processPeakRSSBytes": 19791872
+      "medianMS": 5.740167,
+      "p95NearestRankMS": 5.960041,
+      "processPeakRSSBytes": 19808256
     },
     {
       "cap": 50,
@@ -799,13 +799,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        5.983542,
-        6.005167,
-        5.959125,
-        5.842708,
-        6.199,
-        6.095,
-        5.898125
+        6.130416,
+        5.826833,
+        5.830084,
+        5.793459,
+        5.85175,
+        5.996291,
+        5.86025
       ],
       "mode": "target",
       "rows": 500,
@@ -816,9 +816,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 5.983542,
-      "p95NearestRankMS": 6.199,
-      "processPeakRSSBytes": 19857408
+      "medianMS": 5.85175,
+      "p95NearestRankMS": 6.130416,
+      "processPeakRSSBytes": 19890176
     },
     {
       "cap": 50,
@@ -828,13 +828,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        1.322541,
-        1.334459,
-        1.294833,
-        1.286875,
-        1.315084,
-        1.352208,
-        1.308959
+        1.263584,
+        1.243,
+        1.237792,
+        1.240416,
+        1.241084,
+        1.312375,
+        1.392959
       ],
       "mode": "plain",
       "rows": 500,
@@ -845,9 +845,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 1.315084,
-      "p95NearestRankMS": 1.352208,
-      "processPeakRSSBytes": 19677184
+      "medianMS": 1.243,
+      "p95NearestRankMS": 1.392959,
+      "processPeakRSSBytes": 19693568
     },
     {
       "cap": 50,
@@ -857,13 +857,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        1.591334,
-        1.55875,
-        1.544375,
-        1.546291,
-        1.677458,
-        1.726,
-        1.639708
+        1.701625,
+        1.652125,
+        1.552667,
+        1.55175,
+        1.531042,
+        1.546375,
+        1.533208
       ],
       "mode": "white",
       "rows": 500,
@@ -874,8 +874,8 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 1.591334,
-      "p95NearestRankMS": 1.726,
+      "medianMS": 1.55175,
+      "p95NearestRankMS": 1.701625,
       "processPeakRSSBytes": 19709952
     },
     {
@@ -886,13 +886,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        9.361875,
-        9.517125,
-        9.37375,
-        9.481458,
-        9.273417,
-        9.498084,
-        9.487917
+        9.254875,
+        9.368667,
+        9.326583,
+        9.21225,
+        9.061625,
+        9.389125,
+        9.204167
       ],
       "mode": "fixed",
       "rows": 5000,
@@ -903,8 +903,8 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 9.481458,
-      "p95NearestRankMS": 9.517125,
+      "medianMS": 9.254875,
+      "p95NearestRankMS": 9.389125,
       "processPeakRSSBytes": 36110336
     },
     {
@@ -915,13 +915,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        9.46375,
-        9.668958,
-        9.30475,
-        9.383458,
-        9.395542,
-        9.641291,
-        9.445709
+        9.376875,
+        9.192875,
+        9.315708,
+        9.194083,
+        9.301958,
+        9.11875,
+        9.340375
       ],
       "mode": "target",
       "rows": 5000,
@@ -932,9 +932,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 9.445709,
-      "p95NearestRankMS": 9.668958,
-      "processPeakRSSBytes": 36175872
+      "medianMS": 9.301958,
+      "p95NearestRankMS": 9.376875,
+      "processPeakRSSBytes": 36192256
     },
     {
       "cap": 10,
@@ -944,13 +944,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        5.186583,
-        5.297041,
-        5.148792,
-        5.122875,
-        5.33925,
-        5.367541,
-        5.263167
+        5.1765,
+        5.077958,
+        5.040041,
+        5.250667,
+        5.117667,
+        4.997375,
+        5.132542
       ],
       "mode": "plain",
       "rows": 5000,
@@ -961,9 +961,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 5.263167,
-      "p95NearestRankMS": 5.367541,
-      "processPeakRSSBytes": 45383680
+      "medianMS": 5.117667,
+      "p95NearestRankMS": 5.250667,
+      "processPeakRSSBytes": 45449216
     },
     {
       "cap": 10,
@@ -973,13 +973,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        5.675167,
-        5.630375,
-        5.935458,
-        5.580083,
-        5.6475,
-        5.851083,
-        5.602792
+        5.788792,
+        5.498625,
+        5.715958,
+        5.484584,
+        5.577375,
+        5.5475,
+        5.686542
       ],
       "mode": "white",
       "rows": 5000,
@@ -990,9 +990,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 5.6475,
-      "p95NearestRankMS": 5.935458,
-      "processPeakRSSBytes": 45367296
+      "medianMS": 5.577375,
+      "p95NearestRankMS": 5.788792,
+      "processPeakRSSBytes": 45449216
     },
     {
       "cap": 30,
@@ -1002,13 +1002,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        12.720959,
-        12.862417,
-        12.705959,
-        12.525333,
-        12.758666,
-        12.546042,
-        12.642792
+        12.478334,
+        12.400375,
+        12.472667,
+        12.268292,
+        12.333666,
+        12.713666,
+        12.341167
       ],
       "mode": "fixed",
       "rows": 5000,
@@ -1019,9 +1019,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 12.705959,
-      "p95NearestRankMS": 12.862417,
-      "processPeakRSSBytes": 36732928
+      "medianMS": 12.400375,
+      "p95NearestRankMS": 12.713666,
+      "processPeakRSSBytes": 36749312
     },
     {
       "cap": 30,
@@ -1031,13 +1031,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        12.930583,
-        13.061875,
-        12.668542,
-        12.592625,
-        12.57475,
-        12.778333,
-        12.644666
+        12.5365,
+        12.381458,
+        12.50375,
+        12.446125,
+        12.425167,
+        12.362417,
+        12.2095
       ],
       "mode": "target",
       "rows": 5000,
@@ -1048,9 +1048,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 12.668542,
-      "p95NearestRankMS": 13.061875,
-      "processPeakRSSBytes": 36782080
+      "medianMS": 12.425167,
+      "p95NearestRankMS": 12.5365,
+      "processPeakRSSBytes": 36831232
     },
     {
       "cap": 30,
@@ -1060,13 +1060,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        5.45,
-        5.344125,
-        5.2295,
-        5.332125,
-        5.359583,
-        5.237667,
-        5.28875
+        5.184875,
+        5.321917,
+        5.277416,
+        5.109958,
+        5.076125,
+        5.315292,
+        5.146166
       ],
       "mode": "plain",
       "rows": 5000,
@@ -1077,9 +1077,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 5.332125,
-      "p95NearestRankMS": 5.45,
-      "processPeakRSSBytes": 46317568
+      "medianMS": 5.184875,
+      "p95NearestRankMS": 5.321917,
+      "processPeakRSSBytes": 46366720
     },
     {
       "cap": 30,
@@ -1089,13 +1089,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        7.20125,
-        6.925541,
-        6.859542,
-        6.724917,
-        6.893167,
-        6.89725,
-        6.818083
+        6.762583,
+        6.702709,
+        6.747416,
+        6.882416,
+        6.667625,
+        6.869041,
+        6.654333
       ],
       "mode": "white",
       "rows": 5000,
@@ -1106,9 +1106,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 6.893167,
-      "p95NearestRankMS": 7.20125,
-      "processPeakRSSBytes": 46317568
+      "medianMS": 6.747416,
+      "p95NearestRankMS": 6.882416,
+      "processPeakRSSBytes": 46366720
     },
     {
       "cap": 50,
@@ -1118,13 +1118,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        17.596459,
-        17.2935,
-        18.208625,
-        17.593167,
-        17.146917,
-        17.042916,
-        17.779833
+        17.816333,
+        17.400417,
+        17.332917,
+        16.795417,
+        16.940167,
+        16.984459,
+        17.295541
       ],
       "mode": "fixed",
       "rows": 5000,
@@ -1135,9 +1135,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 17.593167,
-      "p95NearestRankMS": 18.208625,
-      "processPeakRSSBytes": 42532864
+      "medianMS": 17.295541,
+      "p95NearestRankMS": 17.816333,
+      "processPeakRSSBytes": 44318720
     },
     {
       "cap": 50,
@@ -1147,13 +1147,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        17.596417,
-        17.051042,
-        17.184833,
-        17.13825,
-        17.210708,
-        18.043625,
-        17.843
+        17.293875,
+        17.174542,
+        17.281291,
+        17.138,
+        17.546834,
+        16.882875,
+        17.138334
       ],
       "mode": "target",
       "rows": 5000,
@@ -1164,9 +1164,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 17.210708,
-      "p95NearestRankMS": 18.043625,
-      "processPeakRSSBytes": 40763392
+      "medianMS": 17.174542,
+      "p95NearestRankMS": 17.546834,
+      "processPeakRSSBytes": 40845312
     },
     {
       "cap": 50,
@@ -1176,13 +1176,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        5.434125,
-        5.765208,
-        5.373125,
-        5.62225,
-        5.406416,
-        5.711666,
-        5.62125
+        5.6665,
+        5.707708,
+        5.659958,
+        5.875167,
+        5.643334,
+        5.925875,
+        5.554625
       ],
       "mode": "plain",
       "rows": 5000,
@@ -1193,9 +1193,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 5.62125,
-      "p95NearestRankMS": 5.765208,
-      "processPeakRSSBytes": 49430528
+      "medianMS": 5.6665,
+      "p95NearestRankMS": 5.925875,
+      "processPeakRSSBytes": 49496064
     },
     {
       "cap": 50,
@@ -1205,13 +1205,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        8.097,
-        8.110125,
-        7.977333,
-        8.261541,
-        8.140458,
-        8.232792,
-        8.01
+        8.062459,
+        7.868041,
+        8.0945,
+        7.968709,
+        7.897,
+        7.848,
+        7.90025
       ],
       "mode": "white",
       "rows": 5000,
@@ -1222,9 +1222,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 8.110125,
-      "p95NearestRankMS": 8.261541,
-      "processPeakRSSBytes": 49463296
+      "medianMS": 7.90025,
+      "p95NearestRankMS": 8.0945,
+      "processPeakRSSBytes": 51838976
     },
     {
       "cap": 10,
@@ -1234,13 +1234,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        22.0565,
-        22.781375,
-        21.621583,
-        21.569084,
-        21.780375,
-        22.456541,
-        22.216167
+        23.353959,
+        22.746666,
+        21.460375,
+        21.317916,
+        22.822958,
+        21.604541,
+        21.266208
       ],
       "mode": "fixed",
       "rows": 5000,
@@ -1251,9 +1251,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 22.0565,
-      "p95NearestRankMS": 22.781375,
-      "processPeakRSSBytes": 77971456
+      "medianMS": 21.604541,
+      "p95NearestRankMS": 23.353959,
+      "processPeakRSSBytes": 78036992
     },
     {
       "cap": 10,
@@ -1263,13 +1263,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        22.873,
-        22.051583,
-        23.165083,
-        21.719333,
-        23.273625,
-        21.409167,
-        21.622625
+        23.75275,
+        24.261042,
+        22.5895,
+        22.983125,
+        22.797541,
+        23.840416,
+        21.430833
       ],
       "mode": "target",
       "rows": 5000,
@@ -1280,9 +1280,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 22.051583,
-      "p95NearestRankMS": 23.273625,
-      "processPeakRSSBytes": 77938688
+      "medianMS": 22.983125,
+      "p95NearestRankMS": 24.261042,
+      "processPeakRSSBytes": 78397440
     },
     {
       "cap": 10,
@@ -1292,13 +1292,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        13.073917,
-        14.485084,
-        14.474292,
-        13.138333,
-        13.074125,
-        14.162792,
-        13.220042
+        14.202708,
+        13.121208,
+        12.917125,
+        14.29875,
+        14.137625,
+        12.967708,
+        14.409375
       ],
       "mode": "plain",
       "rows": 5000,
@@ -1309,9 +1309,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 13.220042,
-      "p95NearestRankMS": 14.485084,
-      "processPeakRSSBytes": 99090432
+      "medianMS": 14.137625,
+      "p95NearestRankMS": 14.409375,
+      "processPeakRSSBytes": 99139584
     },
     {
       "cap": 10,
@@ -1321,13 +1321,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        14.006375,
-        15.248959,
-        13.860459,
-        15.159166,
-        13.862667,
-        14.8565,
-        13.761542
+        13.40425,
+        13.983667,
+        13.541125,
+        14.597208,
+        13.573542,
+        13.431625,
+        14.797125
       ],
       "mode": "white",
       "rows": 5000,
@@ -1338,9 +1338,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 14.006375,
-      "p95NearestRankMS": 15.248959,
-      "processPeakRSSBytes": 99172352
+      "medianMS": 13.573542,
+      "p95NearestRankMS": 14.797125,
+      "processPeakRSSBytes": 99123200
     },
     {
       "cap": 30,
@@ -1350,13 +1350,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        27.075291,
-        27.0795,
-        25.9815,
-        25.610709,
-        25.918959,
-        27.47425,
-        26.020541
+        26.18525,
+        25.680583,
+        25.606583,
+        25.6815,
+        25.469292,
+        25.484125,
+        25.157375
       ],
       "mode": "fixed",
       "rows": 5000,
@@ -1367,9 +1367,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 26.020541,
-      "p95NearestRankMS": 27.47425,
-      "processPeakRSSBytes": 77955072
+      "medianMS": 25.606583,
+      "p95NearestRankMS": 26.18525,
+      "processPeakRSSBytes": 79380480
     },
     {
       "cap": 30,
@@ -1379,13 +1379,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        26.309583,
-        27.031791,
-        27.314125,
-        27.732625,
-        26.48525,
-        27.671834,
-        27.565167
+        25.735125,
+        26.773417,
+        26.766792,
+        26.759042,
+        26.652333,
+        26.810834,
+        26.729042
       ],
       "mode": "target",
       "rows": 5000,
@@ -1396,9 +1396,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 27.314125,
-      "p95NearestRankMS": 27.732625,
-      "processPeakRSSBytes": 78102528
+      "medianMS": 26.759042,
+      "p95NearestRankMS": 26.810834,
+      "processPeakRSSBytes": 77971456
     },
     {
       "cap": 30,
@@ -1408,13 +1408,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        14.353625,
-        13.176334,
-        14.882625,
-        13.03275,
-        14.218292,
-        14.099459,
-        14.203542
+        14.050125,
+        14.358125,
+        14.0885,
+        13.0225,
+        14.203166,
+        14.151333,
+        14.128125
       ],
       "mode": "plain",
       "rows": 5000,
@@ -1425,9 +1425,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 14.203542,
-      "p95NearestRankMS": 14.882625,
-      "processPeakRSSBytes": 98992128
+      "medianMS": 14.128125,
+      "p95NearestRankMS": 14.358125,
+      "processPeakRSSBytes": 99008512
     },
     {
       "cap": 30,
@@ -1437,13 +1437,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        16.071667,
-        14.732416,
-        14.63325,
-        14.834209,
-        14.729667,
-        14.732583,
-        14.707584
+        15.740542,
+        14.800584,
+        14.567834,
+        14.597834,
+        14.395208,
+        14.530167,
+        14.353875
       ],
       "mode": "white",
       "rows": 5000,
@@ -1454,9 +1454,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 14.732416,
-      "p95NearestRankMS": 16.071667,
-      "processPeakRSSBytes": 98975744
+      "medianMS": 14.567834,
+      "p95NearestRankMS": 15.740542,
+      "processPeakRSSBytes": 98516992
     },
     {
       "cap": 50,
@@ -1466,13 +1466,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        32.1385,
-        34.134084,
-        31.671458,
-        32.516542,
-        33.130083,
-        32.546583,
-        31.909875
+        32.413458,
+        31.633875,
+        31.108708,
+        31.076375,
+        31.082167,
+        30.977958,
+        31.092333
       ],
       "mode": "fixed",
       "rows": 5000,
@@ -1483,9 +1483,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 32.516542,
-      "p95NearestRankMS": 34.134084,
-      "processPeakRSSBytes": 79396864
+      "medianMS": 31.092333,
+      "p95NearestRankMS": 32.413458,
+      "processPeakRSSBytes": 80887808
     },
     {
       "cap": 50,
@@ -1495,13 +1495,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        33.523291,
-        33.273167,
-        32.543375,
-        32.306834,
-        32.629667,
-        33.763625,
-        32.131
+        31.289125,
+        31.400583,
+        31.742625,
+        32.771667,
+        32.358125,
+        32.808416,
+        31.264708
       ],
       "mode": "target",
       "rows": 5000,
@@ -1512,9 +1512,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 32.629667,
-      "p95NearestRankMS": 33.763625,
-      "processPeakRSSBytes": 79446016
+      "medianMS": 31.742625,
+      "p95NearestRankMS": 32.808416,
+      "processPeakRSSBytes": 77643776
     },
     {
       "cap": 50,
@@ -1524,13 +1524,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        13.166625,
-        13.55225,
-        15.020083,
-        14.365208,
-        13.344708,
-        13.751541,
-        13.224959
+        13.239417,
+        13.174375,
+        13.073875,
+        14.329541,
+        13.602458,
+        13.08425,
+        13.206875
       ],
       "mode": "plain",
       "rows": 5000,
@@ -1541,9 +1541,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 13.55225,
-      "p95NearestRankMS": 15.020083,
-      "processPeakRSSBytes": 99713024
+      "medianMS": 13.206875,
+      "p95NearestRankMS": 14.329541,
+      "processPeakRSSBytes": 100384768
     },
     {
       "cap": 50,
@@ -1553,13 +1553,13 @@
       "fitRows": 5000,
       "lowPowerMode": false,
       "milliseconds": [
-        16.781,
-        17.156958,
-        17.04575,
-        16.815833,
-        16.119834,
-        16.089583,
-        15.8595
+        17.295209,
+        17.088667,
+        16.003458,
+        17.021333,
+        16.032792,
+        15.944625,
+        16.032916
       ],
       "mode": "white",
       "rows": 5000,
@@ -1570,9 +1570,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 16.781,
-      "p95NearestRankMS": 17.156958,
-      "processPeakRSSBytes": 99745792
+      "medianMS": 16.032916,
+      "p95NearestRankMS": 17.295209,
+      "processPeakRSSBytes": 100958208
     },
     {
       "cap": 10,
@@ -1582,13 +1582,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        5.45425,
-        5.231959,
-        5.227541,
-        5.335084,
-        5.235417,
-        5.232625,
-        5.198083
+        5.076208,
+        5.157791,
+        5.036291,
+        5.001333,
+        5.16225,
+        5.233916,
+        4.990666
       ],
       "mode": "plain",
       "rows": 5000,
@@ -1599,9 +1599,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 5.232625,
-      "p95NearestRankMS": 5.45425,
-      "processPeakRSSBytes": 30064640
+      "medianMS": 5.076208,
+      "p95NearestRankMS": 5.233916,
+      "processPeakRSSBytes": 29769728
     },
     {
       "cap": 10,
@@ -1611,13 +1611,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        5.691,
-        5.823958,
-        5.763125,
-        5.658333,
-        5.869209,
-        5.681125,
-        5.861083
+        5.577417,
+        5.690375,
+        5.670167,
+        5.752292,
+        5.614292,
+        5.566084,
+        5.713042
       ],
       "mode": "white",
       "rows": 5000,
@@ -1628,9 +1628,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 5.763125,
-      "p95NearestRankMS": 5.869209,
-      "processPeakRSSBytes": 29720576
+      "medianMS": 5.670167,
+      "p95NearestRankMS": 5.752292,
+      "processPeakRSSBytes": 29786112
     },
     {
       "cap": 30,
@@ -1640,13 +1640,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        5.31775,
-        5.471542,
-        5.510791,
-        5.296958,
-        5.261541,
-        5.320292,
-        5.1295
+        5.237375,
+        5.144459,
+        5.292916,
+        5.110291,
+        5.11975,
+        5.481917,
+        5.138541
       ],
       "mode": "plain",
       "rows": 5000,
@@ -1657,9 +1657,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 5.31775,
-      "p95NearestRankMS": 5.510791,
-      "processPeakRSSBytes": 30375936
+      "medianMS": 5.144459,
+      "p95NearestRankMS": 5.481917,
+      "processPeakRSSBytes": 30408704
     },
     {
       "cap": 30,
@@ -1669,13 +1669,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        6.937709,
-        7.274042,
-        6.931959,
-        6.901584,
-        6.768167,
-        6.909083,
-        6.894709
+        6.873208,
+        6.981125,
+        6.678291,
+        6.853,
+        6.772458,
+        6.879417,
+        6.912667
       ],
       "mode": "white",
       "rows": 5000,
@@ -1686,9 +1686,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 6.909083,
-      "p95NearestRankMS": 7.274042,
-      "processPeakRSSBytes": 30375936
+      "medianMS": 6.873208,
+      "p95NearestRankMS": 6.981125,
+      "processPeakRSSBytes": 30408704
     },
     {
       "cap": 50,
@@ -1698,13 +1698,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        5.905167,
-        5.775583,
-        5.670875,
-        5.609291,
-        5.478833,
-        5.857167,
-        5.468292
+        5.405417,
+        5.421125,
+        5.357667,
+        5.484916,
+        5.3855,
+        5.556875,
+        5.4595
       ],
       "mode": "plain",
       "rows": 5000,
@@ -1715,9 +1715,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 5.670875,
-      "p95NearestRankMS": 5.905167,
-      "processPeakRSSBytes": 32161792
+      "medianMS": 5.421125,
+      "p95NearestRankMS": 5.556875,
+      "processPeakRSSBytes": 31162368
     },
     {
       "cap": 50,
@@ -1727,13 +1727,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        8.166,
-        8.152875,
-        8.190875,
-        8.13275,
-        8.484166,
-        8.154583,
-        8.137458
+        7.971167,
+        8.176291,
+        8.071459,
+        8.001625,
+        7.888417,
+        8.077375,
+        7.915792
       ],
       "mode": "white",
       "rows": 5000,
@@ -1744,9 +1744,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 8.154583,
-      "p95NearestRankMS": 8.484166,
-      "processPeakRSSBytes": 32243712
+      "medianMS": 8.001625,
+      "p95NearestRankMS": 8.176291,
+      "processPeakRSSBytes": 31162368
     },
     {
       "cap": 10,
@@ -1756,13 +1756,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        13.565583,
-        13.27,
-        14.440208,
-        14.481083,
-        13.424875,
-        14.352041,
-        13.532042
+        13.139333,
+        13.161833,
+        12.996958,
+        14.174084,
+        13.314584,
+        14.222458,
+        13.066083
       ],
       "mode": "plain",
       "rows": 5000,
@@ -1773,9 +1773,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 13.565583,
-      "p95NearestRankMS": 14.481083,
-      "processPeakRSSBytes": 60751872
+      "medianMS": 13.161833,
+      "p95NearestRankMS": 14.222458,
+      "processPeakRSSBytes": 61112320
     },
     {
       "cap": 10,
@@ -1785,13 +1785,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        13.73225,
-        14.793458,
-        15.138292,
-        14.926542,
-        13.736417,
-        13.965209,
-        15.0615
+        13.39975,
+        14.727417,
+        13.359167,
+        13.347833,
+        13.458625,
+        14.597958,
+        13.670333
       ],
       "mode": "white",
       "rows": 5000,
@@ -1802,9 +1802,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 14.793458,
-      "p95NearestRankMS": 15.138292,
-      "processPeakRSSBytes": 60522496
+      "medianMS": 13.458625,
+      "p95NearestRankMS": 14.727417,
+      "processPeakRSSBytes": 60571648
     },
     {
       "cap": 30,
@@ -1814,13 +1814,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        13.47525,
-        13.532416,
-        13.21375,
-        14.645125,
-        14.588667,
-        14.594,
-        13.570875
+        13.099833,
+        13.377375,
+        14.276,
+        13.021625,
+        12.966083,
+        14.160333,
+        14.171125
       ],
       "mode": "plain",
       "rows": 5000,
@@ -1831,9 +1831,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 13.570875,
-      "p95NearestRankMS": 14.645125,
-      "processPeakRSSBytes": 60293120
+      "medianMS": 13.377375,
+      "p95NearestRankMS": 14.276,
+      "processPeakRSSBytes": 60112896
     },
     {
       "cap": 30,
@@ -1843,13 +1843,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        16.271334,
-        15.331708,
-        15.569709,
-        16.841083,
-        15.475666,
-        16.511584,
-        16.357041
+        14.6465,
+        14.524208,
+        15.080333,
+        14.639625,
+        14.55225,
+        14.497,
+        14.510375
       ],
       "mode": "white",
       "rows": 5000,
@@ -1860,9 +1860,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 16.271334,
-      "p95NearestRankMS": 16.841083,
-      "processPeakRSSBytes": 60342272
+      "medianMS": 14.55225,
+      "p95NearestRankMS": 15.080333,
+      "processPeakRSSBytes": 60719104
     },
     {
       "cap": 50,
@@ -1872,13 +1872,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        13.583542,
-        13.956584,
-        14.830584,
-        13.979,
-        13.82575,
-        15.168458,
-        13.776208
+        14.440458,
+        13.386708,
+        13.156041,
+        13.247958,
+        13.262458,
+        13.067625,
+        13.142042
       ],
       "mode": "plain",
       "rows": 5000,
@@ -1889,9 +1889,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 13.956584,
-      "p95NearestRankMS": 15.168458,
-      "processPeakRSSBytes": 62291968
+      "medianMS": 13.247958,
+      "p95NearestRankMS": 14.440458,
+      "processPeakRSSBytes": 61980672
     },
     {
       "cap": 50,
@@ -1901,13 +1901,13 @@
       "fitRows": 500,
       "lowPowerMode": false,
       "milliseconds": [
-        17.233709,
-        17.706542,
-        16.827583,
-        16.598416,
-        16.703125,
-        16.546625,
-        16.305459
+        15.665666,
+        16.902875,
+        16.811083,
+        16.946958,
+        15.662375,
+        15.937125,
+        15.555167
       ],
       "mode": "white",
       "rows": 5000,
@@ -1918,9 +1918,9 @@
       "thermalBefore": 0,
       "varianceTarget": 0.9,
       "warmups": 1,
-      "medianMS": 16.703125,
-      "p95NearestRankMS": 17.706542,
-      "processPeakRSSBytes": 61865984
+      "medianMS": 15.937125,
+      "p95NearestRankMS": 16.946958,
+      "processPeakRSSBytes": 61980672
     }
   ],
   "powerAfter": "Now drawing from 'AC Power'\n -InternalBattery-0 (id=73990243)\t100%; charged; 0:00 remaining present: true",

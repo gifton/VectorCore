@@ -111,6 +111,9 @@ public struct PCAModel: Sendable {
     /// k — dimension of the projected space.
     public let componentCount: Int
 
+    // Full-panel statistic retained for variance-target failure diagnostics.
+    internal let totalVariance: Double
+
     // MARK: Fit
 
     /// Fits a k-component PCA on `vectors` (the sample) via randomized SVD.
@@ -266,7 +269,8 @@ public struct PCAModel: Sendable {
             explainedVariance: explained,
             explainedVarianceRatio: ratios,
             inputDimension: d,
-            componentCount: k)
+            componentCount: k,
+            totalVariance: totalVariance)
     }
 
     // MARK: Transform

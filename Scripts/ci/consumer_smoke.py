@@ -64,6 +64,8 @@ CONTRACTS = (
      "expect": "run", "marker": "UMAP_PUBLIC_CURVE_OK"},
     {"id": "umap-progress", "path": "Scripts/ci/fixtures/compile-contracts/UMAPProgressConsumer.swift",
      "expect": "run", "marker": "UMAP_PROGRESS_OK"},
+    {"id": "umap-placement", "path": "Scripts/ci/fixtures/compile-contracts/UMAPPlacementConsumer.swift",
+     "expect": "run", "marker": "UMAP_PLACEMENT_OK"},
     {"id": "knn-metric", "path": "Scripts/ci/fixtures/compile-contracts/KNNMetricConsumer.swift",
      "expect": "run", "marker": "KNN_METRIC_OK"},
     # D02 negatives: every code line names a removed member and is one compile error.

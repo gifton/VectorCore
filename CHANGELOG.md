@@ -92,7 +92,7 @@ published tag. A dependency resolved to `0.3.3` does not receive them.
   to the aligned value. See [migration details](Docs/Memory_Alignment.md#pools-copying-and-concurrency).
 
 - **watchOS support retired.** The declared deployment floors are macOS 14,
-  iOS 18, tvOS 17 and visionOS 1, with Mac Catalyst retained. Historical watchOS
+  iOS 18, tvOS 17 and visionOS 1. Mac Catalyst inherits the iOS minimum of 18.0. Historical watchOS
   findings describe the earlier baseline and are not marked repaired by this scope change.
 
 - **Breaking: fixed-size vector storage must have the type's lane count (S01).** On the optimized FP32

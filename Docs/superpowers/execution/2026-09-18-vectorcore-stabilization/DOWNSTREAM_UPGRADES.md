@@ -6,6 +6,8 @@
 - **Compiled:** 2026-10-16, from four sources: `CHANGELOG.md` `[Unreleased]` at the target; `git log --first-parent v0.3.3..codex/vectorcore-stabilization-2026-09-18`; the task closures with the D01-L04 decision packet; and a mechanical diff of the public symbol graphs and C headers (Appendix C).
 - **Updated:** 2026-10-23 for the PR #56 review (headline items 1 to 7): rows BH-53 to BH-61 added; Appendices A and B are regenerated from `CHANGELOG.md` at the current commit by `Scripts/ci/downstream_appendices.py` (checked by `Scripts/ci/tests/test_downstream_appendices.py`); the row-count table is recomputed with them. Sections 1 to 7 retain the original inventory and now include the 2026-10-27 audit repair rows (CB-43/44, BH-62 through BH-66, AB-09 and NA-14). The 2026-11-06 by-value SIMDStorage migration adds CB-45 and AB-10. The original symbol-graph inventory in Appendix C predates this migration; its new rows are sourced to the current declaration and migration compile contracts.
 
+- **Deployment update, 2026-12-08.** CB-47 records the iOS and Mac Catalyst 18.0 minimum for clients upgrading from v0.3.3.
+
 - **Consumer API update, 2026-11-18:** Namespace removal (CB-46) and public curve calibration (NA-15) are included below. These development changes do not admit a release. Appendix C remains the historical symbol inventory.
 
 - **Consumer metric update, 2026-11-23:** NA-17 adds opt-in cosine graph construction. PCA still consumes original vectors and supplied graphs remain authoritative. Consumer corpus digest checks and release qualification remain outside this delivery.
@@ -18,7 +20,7 @@ Upgrade in this order. (1) Make the client compile: work through section 1 (remo
 
 | Section | Rows |
 |---|---|
-| 1. Compile-breaking | 23 |
+| 1. Compile-breaking | 24 |
 | 2. Signature changes | 12 |
 | 3. Behaviour changes | 68 |
 | 4. ABI/layout | 10 |
@@ -62,6 +64,7 @@ Upgrade in this order. (1) Make the client compile: work through section 1 (remo
 | CB-44 | watchOS is no longer a supported platform. | Remove watchOS from clients' required VectorCore platform set or retain a separately maintained older dependency. Incidental compilation is not a support contract. | `Package.platforms` | Platform retirement (f88d797) | stated |
 | CB-45 | `SIMDStorage.withUnsafeMutableBufferPointer` is replaced by the distinct `withUnsafeMutableElements` requirement, whose callback receives its descriptor by value. There is no legacy fallback. | Rename generic calls and implement the new requirement in custom conformers; pass element-only writer buffers without `&`. See `Docs/SIMDStorage_Migration.md`. Concrete ContiguousArray stdlib calls remain available; the compiler gate is unchanged. | `SIMDStorage.withUnsafeMutableBufferPointer(_:)`, `SIMDStorage.withUnsafeMutableElements(_:)` | SIMDStorage migration (2026-11-06); `SIMDStorageMutationTests`; external compile contracts | stated |
 | CB-46 | The redundant `VectorCore` enum and its five convenience members are removed without an alias. | Use the five replacement mappings in `Docs/API_Overview_Map.md`; map row-based batches through the checked factory, then rebuild consumers. `Array<Float>.toVector()` remains available. | `VectorCore.createVector`, `createBatch`, `version`, `hasOptimizedSupport`, `optimalDimension` | CA01 (2026-11-18); `ModuleQualification.swift`; `D02FactoryContractTests` | stated |
+| CB-47 | The iOS deployment minimum rises from 17.0 at `v0.3.3` to 18.0. Mac Catalyst inherits the iOS minimum and also requires 18.0. | Raise the client's iOS deployment target to 18.0 or later, including for Mac Catalyst, or stay on the 0.3 line to support iOS 17. | `Package.platforms` | Platform coverage decision (510ea02), CL-06. Xcode 27.2 Release compilation for the generic Mac Catalyst destination targets `arm64-apple-ios18.0-macabi` and `x86_64-apple-ios18.0-macabi`. | stated, observed |
 
 ## 2. Signature changes
 
@@ -287,7 +290,7 @@ CL keys number the top-level bullets of `CHANGELOG.md` `[Unreleased]` at the cur
 | CL-03 | Added | `ComputeDevice.isSupportedByCore` and `ComputeDevice.coreSupportedDevices`. | D02 (93e08c4) | NA-02 |
 | CL-04 | Added | `BatchSearchCPUStrategy` and the `cpuStrategy:` parameter of `Operations.findNearestBatch`. | P02 (1544ab4) | NA-01, SG-01, PF-10 |
 | CL-05 | Added | Opt-in `boundary` benchmark suite. | V04 (2179a19; entry fcb6c34) | BC-08 |
-| CL-06 | Changed | iOS deployment minimum is now 18.0. | none | none |
+| CL-06 | Changed | iOS deployment minimum is now 18.0. | Platform coverage decision (510ea02) | CB-47 |
 | CL-07 | Changed | Breaking: `SIMDStorage` uses `withUnsafeMutableElements`. | SIMDStorage migration (2026-11-06) | CB-45, AB-10 |
 | CL-08 | Changed | Breaking: dynamic storage uses value semantics (VC-F001). | VC-F001 (1ad233b) | CB-43, BH-62, AB-09 |
 | CL-09 | Changed | watchOS support retired. | Platform retirement (f88d797) | CB-44 |
@@ -583,5 +586,5 @@ From the closures' `limitations` and `routed` fields and the D01-L04 decision pa
 | LM-06 | Performance figures are single-host records: P01's timings were taken under disclosed shared-host load (a quiet-host re-run is the user's option); V04's timing records were taken under contention and support no ratio or baseline use; P02's figures come from a quiet host. Performance targets are deferred by policy. | Re-measure on the consumer's hardware before acting on section 5. | closures P01 limitations[0]; V04 limitations.TOOL-07; P02 limitations[0] | stated |
 | LM-07 | Custom conformers' shape and snapshot obligations (truthful `scalarCount`, buffer shape, stable reference aliases) cannot be mechanically enforced. | Audit any custom `VectorProtocol`/`IndexableVector` conformer against BH-21, BH-22, BH-34. | closures S01 limitations[2]; S02 limitations[0]; I01 limitations[1] | stated |
 | LM-08 | A Swift 6.4.0 optimizer lost-store bug (swiftlang/swift#92562) was hit by one VectorCore test in Release; VectorCore carries a lint and a version-gated canary; filing upstream is pending with the user. The evidence is one host and toolchain (6.4.0). | Informational: the defect is in the Swift 6.4.0 optimizer, not in VectorCore's API; the upstream report is not yet filed. | commit e2414e3 message; closure T15 limitations[1], routed[4]; D01-L04 decision packet | stated |
-| LM-09 | L04 (manifold and PCA memory/work envelope) is undecided: PCA, UMAP and the other manifold algorithms stay synchronous and in-memory with no selected corpus or sample budget and no cancellation contract. | Keep corpus sizes for PCA/UMAP within what the client has measured; expect a later API decision. | D01-L04 decision packet; `current-handoff/state.json` (L04 status `planned`) | stated |
+| LM-09 | The manifold and PCA memory/work envelope (L04) remains open. PCA, UMAP and the other manifold algorithms run synchronously in memory without a selected corpus or sample budget. BH-68 supersedes the UMAP cancellation limitation. Cancellation for PCA and the other manifold algorithms remains unspecified. | Size PCA/UMAP inputs using client measurements. For UMAP cancellation checkpoints, see BH-68. | BH-68, `Docs/Linear_Algebra_and_Projection.md`, `UMAPCancellationTests` | stated |
 | LM-10 | Benchmark correctness thresholds are worst-case bounds (8e-6 to 2.5e-4 by route); a defect smaller than its route's threshold can pass, and for the summed statistic at N of about 3,600 or more no sound FP32-sum gate can detect a dropped candidate. | Do not treat a passing `vectorcore-bench` correctness gate as proof of bit-level correctness. | closure T11 limitations[0] | stated |

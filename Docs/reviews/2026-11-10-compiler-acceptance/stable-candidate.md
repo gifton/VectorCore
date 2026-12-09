@@ -52,6 +52,11 @@ language/optimization, producer/client, runtime, app invocation and artifact
 identities. The app scopes use the iOS 27.2 SDK and iOS 17 deployment targets;
 they are execution evidence only for the recorded runtimes.
 
+**Compiler wording correction, 2026-12-08.** PR #65 changed “the additional
+compiler driver” to “the recorded compiler” because each profile binds the
+driver and frontend used for its run. The local and hosted pairs are listed
+in the [compiler identity decision](decision.md#additional-exact-hosted-compiler-identity).
+
 The native skip inventory gained exactly the approved timing benchmark.
 For the full simulator suites, the only Debug-to-Release status difference is
 the original canary changing from passed to failed. Compared with the preceding

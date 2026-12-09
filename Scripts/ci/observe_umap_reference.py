@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure fixed-budget reference drift on one CI host/configuration.
+"""Require exact same-runner agreement and measure drift from historical words.
 
 Runs unmodified alpha, retained accepted snapshot and current candidate through
 an independent public-API fixture. A miss fails; this script cannot adjust budgets
@@ -52,7 +52,7 @@ def compare(candidate, control, profile):
     for name, case in profile['cases'].items():
         historical = deviation(candidate['cases'][name], profile['words'][case['reference']])
         paired = deviation(candidate['cases'][name], control['cases'][name])
-        passed = historical['maxAbsolute'] <= case['tolerance'] and paired['maxAbsolute'] <= case['tolerance']
+        passed = historical['maxAbsolute'] <= case['tolerance'] and paired['maxULP'] == 0
         result['cases'][name] = {'historical': historical, 'sameRunner': paired,
                                  'ceiling': case['tolerance'], 'passed': passed}
         result['passed'] &= passed
@@ -129,11 +129,11 @@ def alpha_control(alpha, accepted, profile):
 
 
 def markdown(report):
-    lines = ['| Case | Max abs vs historical | Max abs vs same-runner control | Worst historical index | Result |',
-             '|---|---:|---:|---:|---|']
+    lines = ['| Case | Max abs vs historical | Max abs vs same-runner control | Max ULP vs same-runner control | Worst historical index | Result |',
+             '|---|---:|---:|---:|---:|---|']
     for name, row in report['comparison']['cases'].items():
         lines.append(f"| {name} | {row['historical']['maxAbsolute']:.9g} | {row['sameRunner']['maxAbsolute']:.9g} | "
-                     f"{row['historical']['worstIndex']} | {'pass' if row['passed'] else 'FAIL'} |")
+                     f"{row['sameRunner']['maxULP']} | {row['historical']['worstIndex']} | {'pass' if row['passed'] else 'FAIL'} |")
     lines += ['', 'Discrete graph structure: ' + ('pass' if report['comparison']['structureMatches'] else 'FAIL'),
               'The coefficient control uses the retained public-API snapshot; all graph/layout controls use the alpha.']
     return '\n'.join(lines) + '\n'
@@ -174,8 +174,9 @@ def main():
     finally:
         (output / 'summary.json').write_text(json.dumps(report, indent=2) + '\n')
     if not report['passed']:
-        raise SystemExit('UMAP observation failed: ' + report.get('error', 'a route missed its fixed budget; see deviations.md'))
-    print('All 35 measured routes within predeclared budgets; captures repeated twice.', flush=True)
+        raise SystemExit('UMAP observation failed: ' + report.get('error', 'reference comparison failed (see deviations.md)'))
+    print('All 35 cases match their same-runner controls bit for bit and meet their historical budgets. '
+          'Each capture ran twice.', flush=True)
 
 
 if __name__ == '__main__':

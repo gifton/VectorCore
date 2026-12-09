@@ -35,7 +35,7 @@ class ObservationTests(unittest.TestCase):
     def test_sub_budget_difference_reports_actual_maximum(self):
         changed = deepcopy(self.capture)
         changed['cases']['case'][1] = word(-2 + 0.00005)
-        report = self.compare(changed)
+        report = self.compare(changed, changed)
         self.assertTrue(report['passed'])
         deviation = report['cases']['case']['historical']
         self.assertGreater(deviation['maxAbsolute'], 0.000049)
@@ -82,10 +82,32 @@ class ObservationTests(unittest.TestCase):
         self.assertFalse(report['passed'])  # historical ceiling still binds
         self.assertEqual(report['cases']['case']['sameRunner']['maxAbsolute'], 0)
 
-    def test_same_runner_regression_cannot_hide_inside_historical_budget(self):
+    def test_one_ulp_same_runner_regression_fails_inside_historical_budget(self):
         control = deepcopy(self.capture)
-        control['cases']['case'][0] = word(1.001)
-        self.assertFalse(self.compare(reference=control)['passed'])
+        control['cases']['case'][0] = word(1) + 1
+        report = self.compare(reference=control)
+        case = report['cases']['case']
+        self.assertEqual(case['historical']['maxAbsolute'], 0)
+        self.assertEqual(case['sameRunner']['maxULP'], 1)
+        self.assertFalse(case['passed'])
+        self.assertFalse(report['passed'])
+
+    def test_same_runner_signed_zero_must_match_bit_for_bit(self):
+        self.profile['words']['gold'][0] = word(0.0)
+        self.capture['cases']['case'][0] = word(0.0)
+        control = deepcopy(self.capture)
+        control['cases']['case'][0] = word(-0.0)
+        report = self.compare(reference=control)
+        self.assertEqual(report['cases']['case']['sameRunner']['maxAbsolute'], 0)
+        self.assertFalse(report['passed'])
+
+    def test_deviation_table_reports_measured_same_runner_ulp(self):
+        control = deepcopy(self.capture)
+        control['cases']['case'][0] = word(1) + 3
+        table = self.module.markdown({'comparison': self.compare(reference=control)})
+        header, _, case = table.splitlines()[:3]
+        columns = dict(zip(map(str.strip, header.split('|')), map(str.strip, case.split('|'))))
+        self.assertEqual(columns.get('Max ULP vs same-runner control'), '3')
 
 
 if __name__ == '__main__':

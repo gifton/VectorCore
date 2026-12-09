@@ -93,21 +93,29 @@ class ObservationTests(unittest.TestCase):
         self.assertFalse(report['passed'])
 
     def test_same_runner_signed_zero_must_match_bit_for_bit(self):
-        self.profile['words']['gold'][0] = word(0.0)
-        self.capture['cases']['case'][0] = word(0.0)
+        self.profile['words']['gold'][1] = word(0.0)
+        self.capture['cases']['case'][1] = word(0.0)
         control = deepcopy(self.capture)
-        control['cases']['case'][0] = word(-0.0)
+        control['cases']['case'][1] = word(-0.0)
         report = self.compare(reference=control)
-        self.assertEqual(report['cases']['case']['sameRunner']['maxAbsolute'], 0)
+        paired = report['cases']['case']['sameRunner']
+        self.assertEqual(paired['maxAbsolute'], 0)
+        self.assertEqual(paired['maxULP'], 1)
         self.assertFalse(report['passed'])
 
     def test_deviation_table_reports_measured_same_runner_ulp(self):
         control = deepcopy(self.capture)
         control['cases']['case'][0] = word(1) + 3
-        table = self.module.markdown({'comparison': self.compare(reference=control)})
-        header, _, case = table.splitlines()[:3]
-        columns = dict(zip(map(str.strip, header.split('|')), map(str.strip, case.split('|'))))
-        self.assertEqual(columns.get('Max ULP vs same-runner control'), '3')
+        report = self.compare(reference=control)
+        table = self.module.markdown({'comparison': report})
+        header, delimiter, case = [
+            [cell.strip() for cell in line.split('|')[1:-1]] for line in table.splitlines()[:3]
+        ]
+        self.assertEqual(len(delimiter), len(header))
+        self.assertEqual(len(case), len(header))
+        columns = dict(zip(header, case))
+        self.assertEqual(columns['Max ULP vs same-runner control'], '3')
+        self.assertEqual((columns['Result'], report['passed']), ('FAIL', False))
 
 
 if __name__ == '__main__':

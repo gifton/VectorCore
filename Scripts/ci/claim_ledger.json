@@ -31291,22 +31291,25 @@
    "id": "L04-C-0004",
    "path": "Docs/Performance_Guide.md",
    "symbol": "section VectorCore Performance Guide::section Measured Workload Envelope (One Host)",
-   "fingerprint": "e1b41029624b23cf",
-   "statement": "**not measured.** inputs outside this grid are not measured: n above 100,000, d above 1536, other k, k, epochs or configurations, other linear-algebra providers and other vector types. no size limit applies to them beyond the documented representability checks (lp64 blas dimensions and int element and byte counts, which throw `vectorerror.invaliddimension`; see the `- throws:` lists of these apis and [linear algebra and projection](linear_algebra_and_projection.md)). passing those checks does not promise that allocation succeeds, and their time and memory are not promised. these calls are synchronous and cannot be cancelled.",
+   "fingerprint": "ea353376c6f36333",
+   "statement": "**not measured.** inputs outside this grid are not measured: n above 100,000, d above 1536, other k, k, epochs or configurations, other linear-algebra providers and other vector types. no size limit applies to them beyond the documented representability checks (lp64 blas dimensions and int element and byte counts, which throw `vectorerror.invaliddimension`; see the `- throws:` lists of these apis and [linear algebra and projection](linear_algebra_and_projection.md)). passing those checks does not promise that allocation succeeds, and their time and memory are not promised. these calls are synchronous. standalone `pcamodel.fit` and `transform` provide no task-cancellation checkpoints (unverified for standalone pca calls). standalone `knngraph.bruteforce` completes in an already-cancelled task (`standalonegraphbuilderretainscancelledtaskbehavior`). `operations.umap` checks task cancellation and throws `cancellationerror` (`umapcancellationtests.entrycancellationprecedesworkandvalidation`). see [progress and cancellation](linear_algebra_and_projection.md#progress-and-cancellation) and row bh-68 in the [downstream upgrade list](superpowers/execution/2026-09-18-vectorcore-stabilization/downstream_upgrades.md#3-behaviour-changes-with-no-compile-error-the-dangerous-list).",
    "kind": "markdown",
-   "lineHint": 367,
+   "lineHint": 392,
    "category": "performance-qualitative",
-   "disposition": "unverified-contract",
+   "disposition": "corrected",
    "evidence": {
-    "kind": "unverified-contract",
-    "reference": "the statement says \"not measured\" and \"not promised\"",
-    "domain": "inputs outside the Benchmarks/WorkloadEnvelope/RESULTS.md grid",
-    "limitations": "No measurement or test covers them."
+    "kind": "named-test",
+    "reference": [
+     "Tests/ComprehensiveTests/UMAPCancellationTests.swift::UMAPCancellationTests.standaloneGraphBuilderRetainsCancelledTaskBehavior",
+     "Tests/ComprehensiveTests/UMAPCancellationTests.swift::UMAPCancellationTests.entryCancellationPrecedesWorkAndValidation"
+    ],
+    "domain": "Cancellation at UMAP entry and standalone Euclidean graph construction in an already-cancelled task.",
+    "limitations": "Standalone PCA cancellation is unverified. Time and memory outside the measured workload grid are unmeasured."
    },
    "acceptedContract": null,
    "history": {
-    "originalStatement": null,
-    "originalFingerprint": null,
+    "originalStatement": "**not measured.** inputs outside this grid are not measured: n above 100,000, d above 1536, other k, k, epochs or configurations, other linear-algebra providers and other vector types. no size limit applies to them beyond the documented representability checks (lp64 blas dimensions and int element and byte counts, which throw `vectorerror.invaliddimension`; see the `- throws:` lists of these apis and [linear algebra and projection](linear_algebra_and_projection.md)). passing those checks does not promise that allocation succeeds, and their time and memory are not promised. these calls are synchronous and cannot be cancelled.",
+    "originalFingerprint": "e1b41029624b23cf",
     "origin": "L04"
    }
   },
@@ -33397,7 +33400,7 @@
      "Tests/ComprehensiveTests/KNNMetricTests.swift::KNNMetricTests.cosineRejectsNonfiniteIntermediates"
     ],
     "domain": "Built versus supplied cosine graphs for PCA/random and 2/5 output dimensions; ordered invalid-row rejection and nonfinite dot guards.",
-    "limitations": "KNNMetricConsumer.swift checks external callable forms. Bounded cosine fixtures use absolute error 2e-5; no universal error bound or cross-build ordering guarantee. The tracked exact-reference runner sets the frozen-word flag on the recorded host. CI requires bit-for-bit agreement with the same-runner alpha for graph and layout cases and with the accepted snapshot for default coefficients, alongside the historical fixture budgets. No corpus digest checks or release qualification."
+    "limitations": "KNNMetricConsumer.swift checks external callable forms. Bounded cosine fixtures use absolute error 2e-5; no universal error bound or cross-build ordering guarantee. The tracked exact-reference runner sets the frozen-word flag on the recorded host. CI requires bit-for-bit agreement with the same-runner alpha for Euclidean graph and layout cases and with the accepted snapshot for default coefficients, alongside the historical fixture budgets. No corpus digest checks or release qualification."
    },
    "acceptedContract": null,
    "history": {

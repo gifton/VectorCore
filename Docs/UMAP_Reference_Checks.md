@@ -4,7 +4,7 @@ The frozen layout fixtures use eight six-dimensional points for seven epochs or
 four one-dimensional points for ten epochs. They exercise exact PCA and a single
 graph block. The randomized PCA sketch, pruning of positive-weight edges, and
 construction of a second graph block remain outside this coverage.
-They do not qualify a release or change the compiler-support policy.
+These development checks do not qualify a release or change the compiler-support policy.
 
 ## Required before and after changes
 
@@ -134,20 +134,22 @@ The existing macOS 15 matrix runs Xcode 16.2/26.3 in Debug/Release. The observat
 step records actual host/provider identities, candidate/source/fixture hashes,
 repeated alpha/control/candidate captures, and a per-case maximum absolute
 deviation against both historical words and the same-runner control. The table
-shows the worst historical index, the maximum same-runner ULP distance, and
-whether the graph indices and offsets match.
+shows the worst historical index and the maximum same-runner ULP distance.
+A line below the table reports whether the graph indices and offsets match.
 
 Budgets chosen before measurement are absolute `1e-4` for layout coordinates,
 `1e-5` for the compact six-dimensional graph-distance fixture, and `1e-6` for the
 default coefficient pair. These budgets apply to the historical words for each
-fixture. Every candidate word must match its same-runner control bit for bit
+fixture. These fixture budgets are not general numerical error bounds.
+Every candidate word must match its same-runner control bit for bit
 (maximum ULP distance of zero). The alpha controls graph and layout outputs.
 The accepted snapshot controls the public coefficient pair.
 
 A nonfinite value, missing case, shape/index change, historical budget miss or
 same-runner word mismatch fails the lane and blocks cleanup readiness.
-Report the measured maxima from each CI cell in the PR. Investigate misses with the same-runner
-alpha. Do not automatically enlarge a limit, omit a route or skip a comparison.
+Report the measured maxima from each CI cell in the PR. Local zero deviation
+does not establish CI coverage. Investigate misses with the same-runner alpha.
+Do not automatically enlarge a limit, omit a route or skip a comparison.
 An environment-specific reference or a changed numerical policy needs a separate
 justified review. A control that cannot run is unassessed coverage, not a pass.
 

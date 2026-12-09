@@ -19,7 +19,8 @@
 | Before editing | | | | | | |
 | After final change | | | | | | |
 
-<!-- Record ordinary CI maximum deviations and any budget misses separately.
+<!-- For each ordinary CI cell, report the maximum same-runner ULP distance and
+     any bit mismatch, plus the maximum historical deviation and any fixture budget miss.
      New environment profiles need reviewed alpha/control re-capture. -->
 
 ## Compatibility and performance

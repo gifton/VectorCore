@@ -53,9 +53,10 @@ identities. The app scopes use the iOS 27.2 SDK and iOS 17 deployment targets;
 they are execution evidence only for the recorded runtimes.
 
 **Compiler wording correction, 2026-12-08.** PR #65 changed “the additional
-compiler driver” to “the recorded compiler” because each profile binds the
-driver and frontend used for its run. The local and hosted pairs are listed
-in the [compiler identity decision](decision.md#additional-exact-hosted-compiler-identity).
+compiler driver” to “the recorded compiler”. Commit `0e7fbf1` gives no reason
+for the edit. In the two public 2026-11-12 profiles, the frontend is the only
+compiler executable identified by a fingerprint. Both profiles also bind the
+SDK settings. See the [compiler identity decision](decision.md#additional-exact-hosted-compiler-identity).
 
 The native skip inventory gained exactly the approved timing benchmark.
 For the full simulator suites, the only Debug-to-Release status difference is

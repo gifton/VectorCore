@@ -283,7 +283,7 @@ class FixtureControls(unittest.TestCase):
 
     def test_every_clamp_idiom_is_discovered(self):
         for idiom in ('1 - max(-1, min(1, s))', '1 - min(1.0, Swift.max(-1.0, s))', 'max(0.0, min(2.0, 1 - s))',
-                      'min(2, max(0, 1 - s))',
+                      'min(2, max(0, 1 - s))', 'min(2.0, Swift.max(0.0, 1 - s))',
                       'simd_clamp(d, .zero, SIMD4<Float>(repeating: 2))'):
             source = 'func f(_ s: Float, _ d: SIMD4<Float>) -> Any {\n    return %s\n}\n' % idiom
             sites, unguarded = discover_tree({'Sources/C.swift': source})

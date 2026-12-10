@@ -47,6 +47,10 @@ def chain_pattern(name):
     return re.escape(name).replace(r'\.', r'\s*\.\s*')
 
 
+def qualified_alias(chain, names):
+    return any(chain == name or chain.endswith('.' + name) for name in names)
+
+
 def discover(source, shared_constants=None):
     mask = _unbacktick(_mask(source, keep_interpolations=True))
     constants = dict(shared_constants or {})
@@ -65,14 +69,15 @@ def discover(source, shared_constants=None):
         for name, rhs, end in assignments:
             if re.match(r'\s*\[', mask[end:]):
                 continue  # A subscript value is not an alias of the dictionary.
-            if rhs in info:
+            if qualified_alias(rhs, info):
                 info.add(name)
-            if rhs in aliases or any(rhs == owner + '.environment' for owner in info):
+            if qualified_alias(rhs, aliases) or qualified_alias(rhs, (owner + '.environment' for owner in info)):
                 aliases.add(name)
         if prior == (info, aliases):
             break
     receivers = sorted(aliases | {name + '.environment' for name in info}, key=len, reverse=True)
-    pattern = r'(?<![\w.])(?:' + '|'.join(chain_pattern(name) for name in receivers) + r')\s*\['
+    receiver = (r'(?<![\w.])(?:\w+\s*\.\s*)*?(?P<dictionary>'
+                + '|'.join(chain_pattern(name) for name in receivers) + r')\b')
     reads, writes, unresolved = set(), set(), set()
     scopes = _Scopes(source)
     loops = []
@@ -88,7 +93,7 @@ def discover(source, shared_constants=None):
     def unresolved_site(expression, offset):
         owner = next((scopes.name[i] for i in sorted(scopes.ancestors[scopes.at[offset]], reverse=True) if scopes.name[i]), '<file>')
         return owner + ':' + expression
-    for match in re.finditer(pattern, mask):
+    for match in re.finditer(receiver + r'\s*\[', mask):
         end = mask.find(']', match.end())
         expression = source[match.end():end].strip() if end >= 0 else '<unterminated>'
         key = literal(expression) or constants.get(expression)
@@ -111,8 +116,11 @@ def discover(source, shared_constants=None):
             reads.add(key)
     # A following subscript is consumed only by the normalized receiver pattern.
     # Other operations on a known environment dictionary require a named review.
-    dictionary_pattern = r'(?<![\w.])(?:' + '|'.join(chain_pattern(name) for name in receivers) + r')\b'
-    for match in re.finditer(dictionary_pattern, mask):
+    known_members = set()
+    for match in re.finditer(receiver, mask):
+        member = re.search(r'\.\s*environment$', match[0])
+        if member:
+            known_members.add(match.start() + member.start())
         rest = mask[match.end():]
         before = mask[max(0, match.start() - 200):match.start()]
         if re.match(r'\s*\[', rest):
@@ -120,14 +128,12 @@ def discover(source, shared_constants=None):
         member = re.match(r'\s*\.\s*(\w+)', rest)
         if member:
             unresolved.add(unresolved_site('<environment member:' + member[1] + '>', match.start()))
-        elif '.' in re.sub(r'\s+', '', match[0]):
+        elif '.' in match['dictionary']:
             if re.search(r'\b(?:let|var)\s+\w+(?:\s*:[^=\n]+)?\s*=\s*$', before):
                 continue
             unresolved.add(unresolved_site('<environment snapshot>', match.start()))
     for member in re.finditer(r'\.\s*environment\b', mask):
-        prefix = mask[:member.start()]
-        known = any(re.search(chain_pattern(name) + r'\s*$', prefix) for name in info)
-        if not known and not re.match(r'\s*=(?!=)', mask[member.end():]):
+        if member.start() not in known_members and not re.match(r'\s*=(?!=)', mask[member.end():]):
             unresolved.add(unresolved_site('<environment receiver>', member.start()))
     return reads, writes, unresolved
 

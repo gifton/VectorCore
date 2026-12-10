@@ -58,6 +58,23 @@ class EnvironmentPolicyTests(unittest.TestCase):
                                'let enabled = env["NEW_GATE"] == "1"\n')
         self.assertTrue(any('NEW_GATE' in issue for issue in self.check()))
 
+    def test_qualified_environment_aliases_retain_their_operations(self):
+        declarations = 'let info = ProcessInfo.processInfo\nlet snapshot = info.environment\n'
+        for receiver in ('Self.env', 'self.snapshot', 'SomeType.env', 'SomeType.info.environment',
+                         'holder.member.snapshot', 'self . info . environment'):
+            with self.subTest(receiver=receiver):
+                source = declarations + f'let value = {receiver}["NEW_GATE"]\n{receiver}["WRITE"] = "x"\n'
+                reads, writes, unresolved = self.policy.discover(source)
+                self.assertEqual((reads, writes, unresolved), ({'NEW_GATE'}, {'WRITE'}, set()))
+                self.source.write_text(source)
+                self.assertTrue(any('NEW_GATE' in issue for issue in self.check()))
+                self.assertTrue(self.policy.discover(declarations + f'let count = {receiver}.count')[2])
+
+    def test_qualified_alias_assignment_and_helper_argument(self):
+        source = ('let info = ProcessInfo.processInfo\nlet snapshot = Holder.info.environment\n'
+                  'let other = self.snapshot\nlet value = Holder.other["FEATURE"]\nconsume(Holder.other)\n')
+        self.assertEqual(self.policy.discover(source), ({'FEATURE'}, set(), set()))
+
     def test_unsupported_dynamic_key_fails_closed(self):
         self.source.write_text('let value = ProcessInfo.processInfo.environment[makeKey()]\n')
         self.assertTrue(any('unresolved' in issue for issue in self.check()))

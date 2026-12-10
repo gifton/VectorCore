@@ -101,7 +101,65 @@ class ObservationTests(unittest.TestCase):
         paired = report['cases']['case']['sameRunner']
         self.assertEqual(paired['maxAbsolute'], 0)
         self.assertEqual(paired['maxULP'], 1)
+        self.assertEqual(paired['worstIndex'], 1)
+        table = self.module.markdown({'comparison': report})
+        cells = [[cell.strip() for cell in line.split('|')[1:-1]]
+                 for line in table.splitlines()[:3]]
+        self.assertEqual(dict(zip(cells[0], cells[2]))['Worst same-runner ULP index'], '1')
         self.assertFalse(report['passed'])
+
+    def test_first_case_fails_its_own_budget_last_case_passes(self):
+        self.profile['cases']['case']['tolerance'] = 1e-6
+        self.profile['cases']['last'] = {'reference': 'gold', 'tolerance': 1e-4}
+        for name in ('case', 'last'):
+            self.capture['cases'][name] = [word(1.00005), word(-2)]
+        report = self.compare()
+        self.assertFalse(report['cases']['case']['passed'])
+        self.assertTrue(report['cases']['last']['passed'])
+        self.assertFalse(report['passed'])
+
+    def test_control_inventory_and_graph_are_required(self):
+        for cases in ({}, dict(self.capture['cases'], extra=[word(1)])):
+            with self.assertRaisesRegex(ValueError, 'inventory'):
+                self.compare(reference=dict(self.capture, cases=cases))
+        for field in ('neighborIndices', 'rowOffsets'):
+            with self.subTest(field=field):
+                control = deepcopy(self.capture)
+                control[field].reverse()
+                report = self.compare(reference=control)
+                self.assertFalse(report['structureMatches'])
+                self.assertFalse(report['passed'])
+
+    def test_alpha_controls_graph_and_layout_accepted_controls_coefficients(self):
+        alpha = {'cases': {'knn-legacy': [11], 'progress-builtPCA-2-legacy': [22]}}
+        expected = {'knn-explicit': [11], 'progress-builtPCA-2-explicit': [22], 'default-coefficients': [33]}
+        accepted = {'cases': {name: [33] for name in expected}}
+        control = self.module.alpha_control(alpha, accepted, {'cases': expected})
+        self.assertEqual(control['cases'], expected)
+
+    def test_large_controls_compare_both_revisions_to_alpha(self):
+        case = {'coordinates': [word(1), word(2), word(3), word(4)],
+                'distances': [word(1), word(1)], 'neighborIndices': [1, 0], 'rowOffsets': [0, 1, 2]}
+        alpha = {'pca-sketch': case, 'pruned-multiblock': deepcopy(case)}
+        compare = self.module.compare_control_cases
+        self.assertTrue(compare(alpha, alpha, alpha)['passed'])
+        for label in ('candidate', 'accepted'):
+            for field in case:
+                with self.subTest(label=label, field=field):
+                    revisions = {key: deepcopy(alpha) for key in ('candidate', 'accepted')}
+                    revisions[label]['pca-sketch'][field][0] += 1
+                    report = compare(alpha=alpha, **revisions)
+                    self.assertFalse(report['cases']['pca-sketch'][label]['passed'])
+                    self.assertFalse(report['passed'])
+        # Both new revisions can agree with each other and still disagree with alpha.
+        changed = deepcopy(alpha)
+        changed['pca-sketch']['coordinates'][1] += 1
+        self.assertFalse(compare(changed, changed, alpha)['passed'])
+        for label in ('candidate', 'accepted', 'alpha'):
+            revisions = {key: dict(alpha) for key in ('candidate', 'accepted', 'alpha')}
+            del revisions[label]['pca-sketch']
+            with self.assertRaisesRegex(ValueError, 'inventory'):
+                compare(**revisions)
 
     def test_deviation_table_reports_measured_same_runner_ulp(self):
         control = deepcopy(self.capture)

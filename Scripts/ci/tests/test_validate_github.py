@@ -2,6 +2,7 @@
 from pathlib import Path
 import shutil
 import json
+import re
 import sys
 from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -52,6 +53,16 @@ class GithubPolicyTests(unittest.TestCase):
     def test_valid_repository_passes(self):
         result = self.validate()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_matrix_has_time_for_observations_and_strict_performance(self):
+        before, job = WORKFLOW.split('\n  test:\n', 1)
+        for limit in ('    timeout-minutes: 35\n', '    timeout-minutes: 49\n', ''):
+            with self.subTest(limit=limit):
+                changed = re.sub(r'(?m)^    timeout-minutes: \d+\n', limit, job, count=1)
+                self.write('workflows/ci.yml', before + '\n  test:\n' + changed)
+                result = self.validate()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('test job time limit', result.stderr)
 
     def test_umap_observation_is_required_even_after_test_failure(self):
         for before, after in [

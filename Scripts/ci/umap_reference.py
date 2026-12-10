@@ -46,7 +46,8 @@ def host_identity():
 def require_host(actual, profile):
     mismatches = [key for key, value in profile['host'].items() if actual.get(key) != value]
     if mismatches:
-        raise ValueError('unreviewed exact-reference host: ' + ', '.join(mismatches))
+        raise ValueError('unreviewed exact-reference host: ' + ', '.join(mismatches) +
+                         '. See Docs/UMAP_Reference_Checks.md#os-xcode-or-machine-updates')
 
 
 def digest_files(root, names):

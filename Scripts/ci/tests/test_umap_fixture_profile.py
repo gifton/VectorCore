@@ -1,0 +1,107 @@
+"""Bind the ordinary Swift literals and comparison inventory to the frozen profile."""
+from pathlib import Path
+import re
+import sys
+import unittest
+from unittest.mock import patch
+
+CI = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(CI))
+import umap_reference as ref
+from swift_lexing import _mask
+
+ROOT = CI.parents[1]
+FIXTURES = ROOT / 'Tests/ComprehensiveTests'
+
+
+def words(items):
+    return [int(item.strip(), 0) for item in items.split(',') if item.strip()]
+
+
+def calls(source):
+    return [(name, float(tolerance)) for tolerance, name in
+            re.findall(r'tolerance:\s*([\deE.+-]+),\s*caseID:\s*"(.+)"\)\s*$', source, re.M)]
+
+
+def swift_cases():
+    progress = (FIXTURES / 'UMAPProgressReferenceTests.swift').read_text()
+    definitions = (FIXTURES / 'UMAPProgressFixtures.swift').read_text()
+    graph = (FIXTURES / 'KNNMetricTests.swift').read_text()
+    curve = (FIXTURES / 'UMAPPublicCurveTests.swift').read_text()
+    inventory = {}
+
+    def add(call, expected, **values):
+        name, tolerance = call
+        for variable, value in values.items():
+            name = name.replace(r'\(' + variable + ')', str(value))
+        if '\\' in name or name in inventory:
+            raise ValueError(f'unexpanded or duplicate Swift case: {name}')
+        inventory[name] = (expected, tolerance)
+
+    progress_call, = calls(progress)
+    progress_words = {key: words(array) for key, array in re.findall(r'"([\w-]+)":\s*\[([^]]+)\]', progress)}
+    routes = re.search(r'enum Route:[^{]+\{\s*case ([\w, ]+)', definitions)[1].split(', ')
+    dimensions = words(re.search(r'Route\.allCases,\s*\[([^]]+)\]', progress)[1])
+    default = re.search(r'default: prefix = "(\w+)"', progress)[1]
+    prefixes = {route.strip(' .'): prefix for group, prefix in re.findall(r'case ([.\w, ]+): prefix = "(\w+)"', progress)
+                for route in group.split(',')}
+    for route in routes:
+        for dimension in dimensions:
+            expected = progress_words[f'{prefixes.get(route, default)}-{dimension}']
+            for selector in ('legacy', 'explicit'):
+                add(progress_call, expected, route=route, dimensions=dimension,
+                    **{'metric == nil ? "legacy" : "explicit"': selector})
+
+    graph_call, = calls(graph)
+    distances = words(re.search(r'let expected: \[UInt32\] = \[([^]]+)\]', graph)[1])
+    for selector in ('legacy', 'explicit'):
+        add(graph_call, distances, **{'entry == 0 ? "legacy" : "explicit"': selector})
+
+    coefficient_call, curve_call = calls(curve)
+    add(coefficient_call, words(re.search(r'words: \[([^]]+)\]', curve)[1]))
+    entries = re.findall(r'\("(\w+)", \w+Result\)', curve)
+    dimensions, flags = re.search(r'@Test\(arguments: \[([^]]+)\], \[([^]]+)\]\)', curve).groups()
+    layouts = {(d, flag): words(array) for d, flag, array in
+               re.findall(r'case \((\d+), (true|false)\):\s*expected = \[([^]]+)\]', curve)}
+    for dimension in dimensions.split(', '):
+        for flag in flags.split(', '):
+            for entry in entries:
+                add(curve_call, layouts[dimension, flag], dimensions=dimension, usesDefaultCurve=flag, entryPoint=entry)
+    return inventory
+
+
+class FixtureProfileTests(unittest.TestCase):
+    def test_profile_matches_swift_words_budgets_and_case_names(self):
+        profile = ref.load_profile()
+        inventory = swift_cases()
+        expected = {name: (profile['words'][case['reference']], case['tolerance'])
+                    for name, case in profile['cases'].items()}
+        self.assertEqual(set(profile['words']), {case['reference'] for case in profile['cases'].values()})
+        self.assertEqual(inventory.keys(), expected.keys())
+        for name, row in inventory.items():
+            with self.subTest(case=name):
+                self.assertEqual(row, expected[name])
+
+    def test_profile_requires_every_measured_host_field(self):
+        with patch.object(ref, 'command_text', return_value='measured'):
+            self.assertEqual(set(ref.load_profile()['host']), set(ref.host_identity()))
+
+    def test_profile_matches_the_three_documented_budgets(self):
+        guide = ' '.join((ROOT / 'Docs/UMAP_Reference_Checks.md').read_text().split())
+        budgets = re.search(r'absolute `([\deE.+-]+)` for layout coordinates, `([\deE.+-]+)` for the compact '
+                            r'six-dimensional graph-distance fixture, and `([\deE.+-]+)` for the default coefficient pair', guide)
+        self.assertIsNotNone(budgets)
+        layout, graph, coefficient = map(float, budgets.groups())
+        for name, case in ref.load_profile()['cases'].items():
+            expected = coefficient if name == 'default-coefficients' else graph if name.startswith('knn-') else layout
+            self.assertEqual(case['tolerance'], expected, name)
+
+    def test_positive_pruning_witness_uses_the_optimizer_cutoff(self):
+        # Dropping a positive edge below this cutoff is invisible in coordinates:
+        # its first sampling interval already exceeds the epoch count. Keep the
+        # cutoff used by graphControlCrossesBlocksAndPrunesPositiveEdges bound to
+        # the actual scheduling gate, which has no public edge-count observation.
+        optimizer = _mask((ROOT / 'Sources/VectorCore/ManifoldLearning/UMAP.swift').read_text())
+        tokens = ''.join(optimizer.split())
+        self.assertIn('letpruneBelow=parameters.epochs>10?Double(maxWeight)/Double(parameters.epochs):0', tokens)
+        self.assertIn('guardweight>0,Double(weight)>=pruneBelowelse{continue}', tokens)

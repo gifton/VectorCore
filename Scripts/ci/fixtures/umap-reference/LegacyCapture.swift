@@ -20,15 +20,22 @@ cases["default-coefficients"] = try captureCurveParameters()
 let selections = ["legacy"]
 #endif
 
+func progressConfig(_ initialization: UMAPInitialization, selection: String) -> UMAPConfig {
+    #if VECTORCORE_CURRENT_API
+    if selection == "explicit" {
+        return UMAPConfig(neighbors: 3, epochs: 7, negativeSampleRate: 2,
+                          initialization: initialization, seed: 19, metric: .euclidean)
+    }
+    #endif
+    return UMAPConfig(neighbors: 3, epochs: 7, negativeSampleRate: 2,
+                      initialization: initialization, seed: 19)
+}
+
 for dimensions in [2, 5] {
     for route in ["builtRandom", "builtPCA", "suppliedRandom", "suppliedPCA", "graphRandom", "graphProvided"] {
         for selection in selections {
             let initialization: UMAPInitialization = route.hasSuffix("PCA") ? .pca : .random
-            var config = UMAPConfig(neighbors: 3, epochs: 7, negativeSampleRate: 2,
-                                    initialization: initialization, seed: 19)
-            #if VECTORCORE_CURRENT_API
-            if selection == "explicit" { config.metric = .euclidean }
-            #endif
+            let config = progressConfig(initialization, selection: selection)
             let result: UMAPResult
             switch route {
             case "builtRandom", "builtPCA":
@@ -66,7 +73,17 @@ for dimensions in [2, 5] {
         cases["curve-\(dimensions)-\(usesDefaultCurve)-graph"] = graphResult.coordinates.map(\.bitPattern)
     }
 }
-let capture: [String: Any] = ["schema": 1, "cases": cases,
+var controlOnly: [String: [String: Any]] = [:]
+for fixture in UMAPControlFixture.allCases {
+    let data = fixture.vectors()
+    let config = fixture.config
+    let neighbors = try KNNGraph.bruteForce(data, neighbors: config.neighbors)
+    let layout = try Operations.umap(data, dimensions: fixture.dimensions, graph: neighbors, config: config)
+    controlOnly[fixture.rawValue] = ["coordinates": layout.coordinates.map(\.bitPattern),
+                                     "distances": neighbors.distances.map(\.bitPattern),
+                                     "rowOffsets": neighbors.rowOffsets, "neighborIndices": neighbors.neighborIndices]
+}
+let capture: [String: Any] = ["schema": 1, "cases": cases, "controlOnly": controlOnly,
                              "rowOffsets": graph.rowOffsets, "neighborIndices": graph.neighborIndices,
                              "provider": String(reflecting: type(of: Operations.linearAlgebraProvider))]
 let json = try JSONSerialization.data(withJSONObject: capture, options: [.sortedKeys])

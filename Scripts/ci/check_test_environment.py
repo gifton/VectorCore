@@ -70,17 +70,34 @@ def environment_enum_cases(mask, start):
                 next_name = value == ','
 
 
-def static_receivers(source, shared=None):
-    """Collect this file's members and add visible declarations to its target's index."""
+ACCESS = r'private|fileprivate|internal|package|public|open'
+EXPORTED = {'package', 'public', 'open'}
+
+
+class TargetMembers:
+    def __init__(self):
+        self.types = set()
+        self.dictionaries = set()
+        self.enum_cases = set()
+        self.exported_dictionaries = set()
+
+
+def static_receivers(source, target=None, file_types=None):
+    """Index local members, same-module members and exported environment dictionaries."""
     dictionaries, cases = set(), set()
-    if 'static' not in source and ('case' not in source or not re.search(r'\b(?:env|environment)\b', source)):
-        return dictionaries, cases
     mask = _mask(source)
-    scopes = _Scopes(source)
     types = {match.end() - 1: match for match in re.finditer(
-        r'\b(?:(?P<access>private|fileprivate)\s+)?(?:(?:final|indirect)\s+)*'
+        rf'\b(?:(?P<access>{ACCESS})\s+)?(?:(?:final|indirect)\s+)*'
         r'(?P<kind>enum|struct|class|actor|extension)\s+(?P<name>[\w.]+)[^{}]*?\{', mask)}
-    for member in re.finditer(r'\b(?:(?P<access>private|fileprivate)\s+)?static\s+(?:let|var)\s+(?P<property>\w+)(?:\s*:[^=\n]+)?\s*=\s*'
+    if not types:
+        return dictionaries, cases
+    scopes = _Scopes(source)
+    if target is not None:
+        for declaration in types.values():
+            if scopes.at[declaration.start()] == 0 and declaration['kind'] != 'extension':
+                names = file_types if declaration['access'] in ('private', 'fileprivate') else target.types
+                names.add(declaration['name'])
+    for member in re.finditer(rf'\b(?:(?P<access>{ACCESS})\s+)?static\s+(?:let|var)\s+(?P<property>\w+)(?:\s*:[^=\n]+)?\s*=\s*'
                               r'(?:Foundation\s*\.\s*)?ProcessInfo\s*\.\s*processInfo\s*\.\s*environment\b'
                               r'(?!\s*[.\[])|\bcase\s+(?P<case>\w+)', mask):
         scope = scopes.at[member.start()]
@@ -96,10 +113,36 @@ def static_receivers(source, shared=None):
             cases.update(names)
         else:
             continue
-        if (shared is not None and not member['access'] and not any(t['access'] for t in owners)
-                and len(owners) + 1 == len(scopes.ancestors[scope])):
-            (shared[0] if member['property'] else shared[1]).update(names)
+        if (target is None or len(owners) + 1 != len(scopes.ancestors[scope])
+                or any(t['access'] in ('private', 'fileprivate') for t in [*owners, member])):
+            continue
+        (target.dictionaries if member['property'] else target.enum_cases).update(names)
+        access = member['access'] or (owners[-1]['access'] if owners[-1]['kind'] == 'extension' else None)
+        if (member['property'] and access in EXPORTED
+                and all(t['kind'] == 'extension' or t['access'] in EXPORTED for t in owners)):
+            target.exported_dictionaries.update(names)
     return dictionaries, cases
+
+
+def imported_dictionaries(source, targets, local_types):
+    """Resolve dictionary declarations from modules imported by this Swift file."""
+    result = set()
+    if 'import' not in source:
+        return result
+    for match in re.finditer(r'(?:(@testable)\s+)?\bimport\s+(?:(?:enum|struct|class|actor|typealias)\s+)?'
+                             r'(\w+)(?:\s*\.\s*(\w+))?', _mask(source)):
+        testable, module, symbol = match.groups()
+        if module not in targets:
+            continue
+        target = targets[module]
+        names = target.dictionaries if testable else target.exported_dictionaries
+        for name in names:
+            owner = name.partition('.')[0]
+            if symbol is None or symbol == owner:
+                result.add(module + '.' + name)
+                if owner not in local_types:
+                    result.add(name)
+    return result
 
 
 def subscript_start(mask, receiver):
@@ -114,8 +157,10 @@ def subscript_start(mask, receiver):
                 return None
             prefix = prefix[:-1].rstrip(' \t')
             # A call's closing parenthesis makes its result the receiver of the subscript.
-            callee = re.search(r'(try[?!]|\w+|[)\]}>?!])\Z', prefix)
-            if callee and callee[1] not in ('return', 'throw', 'try', 'try?', 'try!', 'await', 'if', 'while',
+            # An optional/forced call suffix attaches to its callee. An infix ?? or
+            # a ternary ? before the group has no such left-hand attachment.
+            callee = re.search(r'(\w+|[)\]}])[>?!]*\Z', prefix)
+            if callee and callee[1] not in ('return', 'throw', 'try', 'await', 'if', 'while',
                                             'guard', 'in', 'where', 'case', 'switch'):
                 return None
             prefix = prefix.rstrip()
@@ -315,19 +360,22 @@ def check(root, controls, special):
     for path in sorted(tests.rglob('*.swift')):
         parts = path.relative_to(tests).parts
         target = parts[0] if len(parts) > 1 else ''
-        target_members = members_by_target.setdefault(target, (set(), set()))
+        target_members = members_by_target.setdefault(target, TargetMembers())
         source = path.read_text()
-        files.append((path, static_receivers(source, shared=target_members), target_members))
+        file_types = set()
+        local = static_receivers(source, target_members, file_types)
+        files.append((path, source, local, file_types, target_members))
         # Only file-level declarations may supply keys in a different source file.
         values = string_constants(source)
         for match in re.finditer(r'^(?:(?:public|package|internal) )?(?:let|var)\s+(\w+)\b', source, re.M):
             name = match[1]
             value = values.get(name)
             shared[name] = value if name not in shared or shared[name] == value else None
-    for path, local, target_members in files:
+    for path, source, local, file_types, target_members in files:
         relative = path.relative_to(root).as_posix()
-        members = (local[0] | target_members[0], local[1] | target_members[1])
-        reads, _, unresolved = discover(path.read_text(), shared, static_members=members)
+        imported = imported_dictionaries(source, members_by_target, file_types | target_members.types)
+        members = (local[0] | target_members.dictionaries | imported, local[1] | target_members.enum_cases)
+        reads, _, unresolved = discover(source, shared, static_members=members)
         for expression in unresolved:
             entry = special.get(relative, {}).get(expression)
             if (not entry or not entry.get('reason') or not isinstance(entry.get('keys'), list)

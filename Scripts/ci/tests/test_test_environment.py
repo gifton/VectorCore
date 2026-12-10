@@ -168,6 +168,59 @@ class EnvironmentPolicyTests(unittest.TestCase):
                 keys = ['UI_THEME', 'theme'] if is_environment else ['UI_THEME']
                 self.assertEqual(self.check(), ['unclassified test environment key: ' + key for key in keys])
 
+    def test_nominal_aliases_resolve_in_their_declaring_type_and_module(self):
+        support = self.root / 'Tests/VectorCoreTestSupport'
+        client = self.root / 'Tests/ComprehensiveTests'
+        support.mkdir()
+        client.mkdir()
+        (support / 'Flags.swift').write_text('import Foundation\npublic enum SharedFlags {\n'
+                                            '    public static let snapshot = ProcessInfo.processInfo.environment\n}')
+        live = 'VectorCoreTestSupport.SharedFlags'
+        fixed = 'LocalDefaults'
+        control = 'func actual() -> String? { VectorCoreTestSupport.SharedFlags.snapshot["UI_THEME"] }'
+        for top, nested in ((live, fixed), (fixed, live)):
+            (client / 'Owners.swift').write_text(
+                f'import VectorCoreTestSupport\nenum LocalDefaults {{ static let snapshot = ["ALIAS_GATE": "fixed"] }}\n'
+                f'typealias SharedFlags = {top}\ntypealias Copy = ComprehensiveTests.SharedFlags\n'
+                f'enum Preview {{ typealias SharedFlags = {nested}\n    typealias Forward = SharedFlags }}\n'
+                'typealias AliasOfPreview = Preview\n')
+            for receiver, owner, in_preview in (
+                ('SharedFlags', top, False), ('ComprehensiveTests.SharedFlags', top, False),
+                ('Copy', top, False), ('Preview.SharedFlags', nested, False),
+                ('ComprehensiveTests.Preview.SharedFlags', nested, False), ('AliasOfPreview.SharedFlags', nested, False),
+                ('Preview.Forward', nested, False), ('ComprehensiveTests.Preview.Forward', nested, False),
+                ('SharedFlags', nested, True), ('Forward', nested, True), ('ComprehensiveTests.SharedFlags', top, True),
+            ):
+                with self.subTest(top=top, receiver=receiver, in_preview=in_preview):
+                    read = (f'func keys() -> [String?] {{ let copy = {receiver}.snapshot\n'
+                            f'    return [{receiver}.snapshot["ALIAS_GATE"], copy["ALIAS_COPY"]] }}')
+                    if in_preview:
+                        read = f'extension Preview {{ {read} }}'
+                    (client / 'Read.swift').write_text(
+                        'import Foundation\nimport VectorCoreTestSupport\n'
+                        'private enum Cache { static let snapshot = ProcessInfo.processInfo.environment }\n'
+                        + control + '\n' + read)
+                    keys = ['ALIAS_COPY', 'ALIAS_GATE', 'UI_THEME'] if owner == live else ['UI_THEME']
+                    self.assertEqual(self.check(), ['unclassified test environment key: ' + key for key in keys])
+
+    def test_alias_target_is_bound_in_the_file_that_declares_it(self):
+        support = self.root / 'Tests/VectorCoreTestSupport'
+        client = self.root / 'Tests/ComprehensiveTests'
+        support.mkdir()
+        client.mkdir()
+        (support / 'Flags.swift').write_text('import Foundation\npublic enum SharedFlags {\n'
+                                            '    public static let snapshot = ProcessInfo.processInfo.environment\n}')
+        (client / 'ARead.swift').write_text(
+            'import VectorCoreTestSupport\nprivate enum SharedFlags { static let snapshot = ["LOCAL": "fixed"] }\n'
+            'let local = SharedFlags.snapshot["LOCAL"]\nlet value = Options.snapshot["ALIAS_GATE"]\n'
+            'let actual = VectorCoreTestSupport.SharedFlags.snapshot["UI_THEME"]')
+        for target, keys in (('SharedFlags', ['ALIAS_GATE', 'UI_THEME']), ('Defaults', ['UI_THEME'])):
+            with self.subTest(target=target):
+                (client / 'ZOwner.swift').write_text('import VectorCoreTestSupport\n'
+                                                     'enum Defaults { static let snapshot = ["ALIAS_GATE": "fixed"] }\n'
+                                                     f'typealias Options = {target}')
+                self.assertEqual(self.check(), ['unclassified test environment key: ' + key for key in keys])
+
     def test_associated_value_label_is_not_an_enum_case(self):
         source = ('enum Flags {\n    case scenario(id: Int, env: Bool), other\n'
                   '    static let env = ProcessInfo.processInfo.environment\n}\n')

@@ -52,13 +52,19 @@ def prose(source):
 
 RELEASE_SUBJECT = r'(?:stable (?:[\d.]+ )?)?release(?: (?:work|preparation))?(?: and candidate qualification)?'
 TREE_SUBJECT = r'(?:the )?current (?:development )?(?:tree|branch)'
-RELEASE = re.compile(RELEASE_SUBJECT + r'\s+(?:is|are|remains?|has|have|resumes?|continues?|will)\b', re.I)
-PAUSE = re.compile(RELEASE_SUBJECT + r'\s+(?:is|are|remains?) paused\b', re.I)
-TREE = re.compile(TREE_SUBJECT + r'\b', re.I)
-TREE_DETAIL = re.compile(r'\s*(?:contains|includes|adds|uses)\b', re.I)
-TREE_STATUS = re.compile(r'^\s*(?:is|remains?|becomes?)\b|'
+SUBJECT = re.compile(rf'(?:(?P<tree>{TREE_SUBJECT})|(?P<release>{RELEASE_SUBJECT}))\b', re.I)
+RELEASE_PREDICATE = r'(?:is|are|remains?|has|have|resumes?|continues?|will)'
+TREE_PREDICATE = r'(?:is|was|remains?|becomes?|has|contains|includes|adds|uses|qualifies|represents)'
+COORDINATED = re.compile(r'\s*;\s*|(?:,\s*|\s+)(?:and|but|yet)\s+'
+                         rf'(?=(?:{TREE_SUBJECT}|{RELEASE_SUBJECT}|(?:(?:now|currently|explicitly)\s+)*'
+                         rf'(?:{TREE_PREDICATE}|{RELEASE_PREDICATE}))\b)', re.I)
+RELEASE_VERB = re.compile(RELEASE_PREDICATE + r'\b', re.I)
+PAUSED = re.compile(r'(?:is|are|remains?) paused\b', re.I)
+TREE_DETAIL = re.compile(r'(?:contains|includes|adds|uses)\b|'
+                         r'(?:is|was) (?:built from|assembled from|based on|composed of)\b', re.I)
+TREE_STATUS = re.compile(r'^(?:is|remains?|becomes?)\b|'
                          r'\b(?:unqualified|qualified|qualifies|qualification|candidate|status|designation|approval)\b', re.I)
-UNQUALIFIED = re.compile(r'\s+(?:is|remains?)\s+(?:(?:now|currently|explicitly)\s+)?'
+UNQUALIFIED = re.compile(r'(?:is|remains?)\s+(?:(?:now|currently|explicitly)\s+)?'
                          r'(?:unqualified|not the qualified candidate)\b', re.I)
 DATE = r'\d{4}-\d{2}-\d{2}'
 LABEL = re.compile(r'\*\*([^*]+)\*\*\s*')
@@ -70,20 +76,20 @@ def decision_header(text):
     """Read the labels together before deciding whether their paragraph is current."""
     date = None
     historical = False
-    prose_prefix = []
     while label := LABEL.match(text):
         title = label[1]
         stamp = re.search(DATE, title) if DATED_LABEL.search(title) else None
         history_label = HISTORICAL.match(title) or (stamp and HISTORICAL.search(title))
+        subject = SUBJECT.match(title)
+        predicate = title[subject.end():].lstrip() if subject else ''
+        if re.match(rf'(?:{RELEASE_PREDICATE}|{TREE_PREDICATE})\b', predicate, re.I) or not (stamp or history_label):
+            break  # Emphasized prose starts the body, including any later historical aside.
         if stamp:
             date = stamp[0]
         if history_label:
             historical = True
-        if not stamp and not history_label:
-            prose_prefix.append(title)  # Leading emphasis can also be part of a declaration.
         text = text[label.end():]
-    paragraph = ' '.join([*prose_prefix, text]).strip()
-    return date, historical or bool(HISTORICAL.match(paragraph)), paragraph
+    return date, historical or bool(HISTORICAL.match(text)), text
 
 
 @dataclass
@@ -94,12 +100,15 @@ class ReleaseDecision:
 
     def read(self, paragraph):
         for sentence in re.split(r'(?<=[.!?])\s+', paragraph.replace('**', '')):
-            if RELEASE.match(sentence):
-                self.release_paused = bool(PAUSE.match(sentence))
-            tree = TREE.match(sentence)
-            if tree:
-                predicate = sentence[tree.end():]
-                if not TREE_DETAIL.match(predicate) and TREE_STATUS.search(predicate):
+            subject = None
+            for predicate in COORDINATED.split(sentence):
+                declaration = SUBJECT.match(predicate)
+                if declaration:
+                    subject = declaration.lastgroup
+                    predicate = predicate[declaration.end():].lstrip()
+                if subject == 'release' and RELEASE_VERB.match(predicate):
+                    self.release_paused = bool(PAUSED.match(predicate))
+                elif subject == 'tree' and not TREE_DETAIL.match(predicate) and TREE_STATUS.search(predicate):
                     self.tree_unqualified = bool(UNQUALIFIED.match(predicate))
 
     def allows_changed_inputs(self):
@@ -330,8 +339,8 @@ class ReleaseStatusTests(unittest.TestCase):
         self.declare(history + '\n\n**Decision, 2026-12-10.** The current tree is unqualified.')
         check_status(self.root)
 
-    def assert_decision(self, text, accepted):
-        self.declare(text)
+    def assert_decision(self, text, accepted, heading='Current consumer development'):
+        self.declare(text, heading)
         if accepted:
             check_status(self.root)
         else:
@@ -380,6 +389,45 @@ class ReleaseStatusTests(unittest.TestCase):
             with self.subTest(predicate=predicate):
                 self.assert_decision(f'{decision} The current tree {predicate}.', accepted)
         self.assert_decision('**The current tree is unqualified.** Historical measurements are recorded below.', True)
+
+    def test_tree_predicates_have_the_same_effect_in_compound_and_separate_sentences(self):
+        for fact in ('contains the new fixtures', 'contains the qualification fixtures',
+                     'is built from 405 compiled inputs'):
+            for status, accepted in (('is now the qualified candidate', False),
+                                     ('has an undetermined status', False), ('is unqualified', True)):
+                for first, second in ((fact, status), (status, fact)):
+                    for join in (' and ', '. The current tree '):
+                        with self.subTest(first=first, second=second, join=join):
+                            self.assert_decision(f'Release work is paused. The current tree {first}{join}{second}.',
+                                                 accepted)
+        for first, last, accepted in (('is qualified', 'is unqualified', True),
+                                      ('is unqualified', 'is qualified', False)):
+            for join in (' but ', '. The current tree '):
+                with self.subTest(first=first, join=join):
+                    self.assert_decision(f'Release work is active. The current tree {first}{join}{last}.', accepted)
+        self.assert_decision('Release work is active. The current tree is unqualified. '
+                             'The current tree is built from 405 compiled inputs.', True)
+
+    def test_a_historical_aside_after_a_declaration_preserves_its_verdict(self):
+        aside = 'Historical measurements are recorded below.'
+        for claim, accepted in (('The current tree is the qualified candidate.', False),
+                                ('The current tree is unqualified.', True)):
+            for declaration in (claim, f'**{claim}**'):
+                for history in (aside, f'**{aside}**'):
+                    with self.subTest(declaration=declaration, history=history):
+                        self.assert_decision(f'Release work is paused.\n\n{declaration} {history}', accepted)
+        self.assert_decision('Release work is active. The current tree is qualified.\n\n'
+                             '**Historical correction, 2026-12-11.** **The current tree is unqualified.**', False)
+
+    def test_dated_release_decision_and_decision_headers_have_the_same_precedence(self):
+        for label in ('Decision', 'Release decision'):
+            for date, accepted in (('2026-12-09', False), ('2026-12-11', True)):
+                for prior, decision in (('Release work is active. The current tree is the qualified candidate.',
+                                         'The current tree is unqualified.'),
+                                        ('Release work is active.', 'Release work is paused.')):
+                    with self.subTest(label=label, date=date, decision=decision):
+                        self.assert_decision(f'{prior}\n\n**{label}, {date}.** {decision}', accepted,
+                                             heading='Current development — 2026-12-10')
 
     def test_qualification_page_must_exist_and_supply_the_machine_record(self):
         page = self.page.with_name('qualification-summary.md')

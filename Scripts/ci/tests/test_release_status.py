@@ -12,22 +12,32 @@ sys.path.insert(0, str(CI))
 from qualification_records import sha
 
 ROOT = CI.parents[1]
+LIST_MARKER = r' {0,3}(?:[-*+]|\d+[.)])[ \t]+'
 
 
 def prose(source):
     """Keep Markdown prose and headings, excluding fenced, quoted and indented examples."""
     lines = []
     fence = None
+    quoted = False
     for line in source.splitlines():
         if fence:
             if re.fullmatch(r' {0,3}' + fence[0] + '{' + str(len(fence)) + r',}[ \t]*', line):
                 fence = None
             continue
+        quote = re.match(r' {0,3}>[ \t]?(.*)', line)
+        if quote:
+            quoted = bool(quote[1].strip())
+            lines.append('')
+            continue
         opening = re.match(r' {0,3}(`{3,}|~{3,})', line)
+        if quoted and line.strip() and not (opening or re.match(r' {0,3}#{1,6}\s|' + LIST_MARKER, line)):
+            continue  # A lazy continuation is still part of the quoted paragraph.
+        quoted = False
         if opening:
             fence = opening[1]
             lines.append('')
-        elif re.match(r' {0,3}>| {4}|\t', line):
+        elif re.match(r' {4}|\t', line):
             lines.append('')
         else:
             lines.append(line)
@@ -36,39 +46,47 @@ def prose(source):
 
 RELEASE_SUBJECT = r'(?:stable (?:[\d.]+ )?)?release(?: (?:work|preparation))?(?: and candidate qualification)?'
 TREE_SUBJECT = r'(?:the )?current (?:development )?(?:tree|branch)'
-DECLARATION = re.compile(r'(?:' + RELEASE_SUBJECT + r'|' + TREE_SUBJECT +
-                         r')\s+(?:is|are|remains?|has|have|resumes?|continues?|will)\b', re.I)
-PAUSED_OR_UNQUALIFIED = re.compile(
-    RELEASE_SUBJECT + r' (?:is|are|remains?) paused\b|' +
-    TREE_SUBJECT + r' is (?:unqualified|not the qualified candidate)\b', re.I)
+RELEASE = re.compile(RELEASE_SUBJECT + r'\s+(?:is|are|remains?|has|have|resumes?|continues?|will)\b', re.I)
+PAUSE = re.compile(RELEASE_SUBJECT + r'\s+(?:is|are|remains?) paused\b', re.I)
+TREE = re.compile(TREE_SUBJECT + r'\s+(?:is|remains?) (?:(unqualified|not the qualified candidate)|(?:the )?qualified)\b', re.I)
+DATE = r'\d{4}-\d{2}-\d{2}'
+CORRECTION = re.compile(r'^\*\*(?=[^*]*\b(?:correction|decision|update)\b)[^*]*?(' + DATE + r')[^*]*\*\*\s*', re.I)
+HISTORICAL = re.compile(r'\b(?:archive[d]?|historical|example|previous)\b', re.I)
 
 
 def current_is_paused_or_unqualified(status):
-    section = re.search(r'^## Current [^\n]+\n(.*?)(?=^#{1,3} |\Z)', status, re.M | re.S)
+    section = re.search(r'^## (Current [^\n]+)\n(.*?)(?=^#{1,3} |\Z)', status, re.M | re.S)
     if not section:
         return False
-    effective = None
-    date = ''
-    for paragraph in re.split(r'\n\s*\n', section[1]):
+    heading = re.search(DATE, section[1])
+    heading_date = heading[0] if heading else ''
+    fields = {}
+    decisions = [(heading_date, fields)]
+    body = re.sub('^' + LIST_MARKER, '\n\n', section[2], flags=re.M)
+    for paragraph in re.split(r'\n\s*\n', body):
         text = ' '.join(paragraph.split())
-        text = re.sub(r'^(?:[-*+]|\d+[.)])\s+', '', text)
-        correction = re.match(r'^\*\*(?![^*]*\b(?:archive[d]?|historical|example|previous)\b)'
-                              r'(?=[^*]*\b(?:correction|decision|update)\b)[^*]*?'
-                              r'(\d{4}-\d{2}-\d{2})[^*]*\*\*\s*', text, re.I)
+        correction = CORRECTION.match(text)
         if correction:
-            if correction[1] < date:
-                continue
+            fields = {}
+            if not HISTORICAL.search(correction[0]):
+                decisions.append((correction[1], fields))
             text = text[correction.end():]
-        elif effective is not None:
+        if HISTORICAL.match(text.lstrip('*')):
             continue
-        text = text.replace('**', '')
-        if DECLARATION.match(text):
-            for sentence in re.split(r'(?<=[.!?])\s+', text):
-                if DECLARATION.match(sentence):
-                    effective = bool(PAUSED_OR_UNQUALIFIED.match(sentence))
-            if correction:
-                date = correction[1]
-    return effective is True
+        for sentence in re.split(r'(?<=[.!?])\s+', text.replace('**', '')):
+            if RELEASE.match(sentence):
+                fields['paused'] = bool(PAUSE.match(sentence))
+            tree = TREE.match(sentence)
+            if tree:
+                fields['unqualified'] = bool(tree[1])
+
+    effective = {}
+    latest = heading_date
+    for date, fields in decisions:
+        if fields and date >= latest:
+            latest, effective = date, fields
+    # An explicit qualification claim about this tree is checked against the changed manifest.
+    return effective.get('unqualified', effective.get('paused', False))
 
 
 def check_status(root):
@@ -126,9 +144,9 @@ class ReleaseStatusTests(unittest.TestCase):
         self.status = self.root / 'RELEASE_STATUS.md'
         self.status.write_text(self.qualified)
 
-    def declare(self, decision):
+    def declare(self, decision, heading='Current consumer development'):
         self.package.write_text('changed package')
-        self.status.write_text('## Current consumer development\n\n' + decision + '\n\n' + self.qualified)
+        self.status.write_text('## ' + heading + '\n\n' + decision + '\n\n' + self.qualified)
 
     def test_candidate_and_changed_tree_controls(self):
         check_status(self.root)
@@ -166,6 +184,31 @@ class ReleaseStatusTests(unittest.TestCase):
         self.declare(resume + '\n\n**2026-12-11 correction.** The current branch is unqualified.')
         check_status(self.root)
         self.declare(pause + '\n\n' + resume + '\n\n**Correction, 2026-12-09.** Release work is paused.')
+        with self.assertRaisesRegex(ValueError, 'compiled inputs differ'):
+            check_status(self.root)
+
+    def test_effective_date_includes_the_heading_and_every_sentence_of_a_correction(self):
+        active = 'Release work has resumed. The current tree is the qualified candidate.'
+        pause = 'Release work is paused.'
+        for decision in (pause + '\n\n**2026-12-11 correction.** The review is complete. ' + active,
+                         active + '\n\n**Correction, 2026-12-09.** ' + pause,
+                         active + '\n\n> Historical example.\n**2026-12-11 correction.** ' + pause):
+            with self.subTest(decision=decision):
+                self.declare(decision, heading='Current consumer development — 2026-12-10')
+                with self.assertRaisesRegex(ValueError, 'compiled inputs differ'):
+                    check_status(self.root)
+
+    def test_release_and_tree_declarations_across_prose_and_list_items(self):
+        active = 'Release work is active.'
+        unqualified = 'The current tree is unqualified.'
+        for separator in (' ', '\n\n', '\n- '):
+            for first, second in ((unqualified, active), (active, unqualified)):
+                with self.subTest(separator=separator, first=first):
+                    self.declare(('- ' if separator == '\n- ' else '') + first + separator + second)
+                    check_status(self.root)
+        self.declare('- The review is complete.\n- Release work is paused.')
+        check_status(self.root)
+        self.declare('Release work is paused. The current tree is the qualified candidate.')
         with self.assertRaisesRegex(ValueError, 'compiled inputs differ'):
             check_status(self.root)
 

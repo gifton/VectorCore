@@ -92,6 +92,40 @@ class EnvironmentPolicyTests(unittest.TestCase):
         self.source.write_text('let displayed = Other.snapshot["UI_THEME"]\nconsume(Flags.snapshot)')
         self.assertEqual(self.check(), [])
 
+    def test_associated_value_label_is_not_an_enum_case(self):
+        source = ('enum Flags {\n    case scenario(id: Int, env: Bool), other\n'
+                  '    static let env = ProcessInfo.processInfo.environment\n}\n')
+        self.source.write_text(source + 'let value = Flags.env["UI_THEME"]')
+        self.assertEqual(self.check(), ['unclassified test environment key: UI_THEME'])
+
+    def test_enum_case_exemptions_stay_in_the_declaring_target(self):
+        first = self.root / 'Tests/FirstTests'
+        second = self.root / 'Tests/SecondTests'
+        first.mkdir()
+        second.mkdir()
+        (first / 'Settings.swift').write_text('enum Flags { static let env = ProcessInfo.processInfo.environment }')
+        (second / 'Settings.swift').write_text('enum Flags: String { case debug, env }\nlet label = Flags.env.rawValue')
+        (first / 'Read.swift').write_text('let value = Flags.env["UI_THEME"]')
+        self.assertEqual(self.check(), ['unclassified test environment key: UI_THEME'])
+
+    def test_file_private_enum_cases_stay_with_their_owner(self):
+        self.source.write_text('private enum Flags { static let env = ProcessInfo.processInfo.environment }\n'
+                               'let value = Flags.env["UI_THEME"]')
+        (self.root / 'Tests/Other.swift').write_text('fileprivate enum Flags: String { case other, env }\n'
+                                                    'let label = Flags.env.rawValue')
+        self.assertEqual(self.check(), ['unclassified test environment key: UI_THEME'])
+
+    def test_grouped_receiver_and_subscripted_helper_result(self):
+        (self.root / 'Tests/Flags.swift').write_text('enum Flags { static let snapshot = ProcessInfo.processInfo.environment }')
+        for receiver in ('Flags.snapshot', '(Flags.snapshot)', '((Flags.snapshot))'):
+            with self.subTest(receiver=receiver):
+                self.source.write_text('func read() -> String? { return ' + receiver + '["UI_THEME"] }')
+                self.assertEqual(self.check(), ['unclassified test environment key: UI_THEME'])
+        for argument in ('pi.environment', '(pi.environment)', 'Flags.snapshot'):
+            with self.subTest(argument=argument):
+                self.source.write_text('func display(_ pi: ProcessInfo) -> String? { configuration(' + argument + ')["theme"] }')
+                self.assertEqual(self.check(), [])
+
     def test_unsupported_dynamic_key_fails_closed(self):
         self.source.write_text('let value = ProcessInfo.processInfo.environment[makeKey()]\n')
         self.assertTrue(any('unresolved' in issue for issue in self.check()))

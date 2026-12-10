@@ -25,6 +25,20 @@ def calls(source):
             re.findall(r'tolerance:\s*([\deE.+-]+),\s*caseID:\s*"(.+)"\)\s*$', source, re.M)]
 
 
+def selector_loop(source, name):
+    headers = {
+        'metric': (r'\bfor\s+metric\s*:\s*KNNGraph\s*\.\s*Metric\s*\?', r'\[([^]]*)\]'),
+        'graph': (r'\bfor\s*\(\s*entry\s*,\s*graph\s*\)', r'\[([^]]*)\]\s*\.\s*enumerated\s*\(\s*\)'),
+    }
+    binding, sequence = headers[name]
+    code = _mask(source)
+    bindings = list(re.finditer(binding + r'\s+in\s*', code))
+    header = re.compile(sequence + r'\s*\{').match(code, bindings[0].end()) if len(bindings) == 1 else None
+    if not header:
+        raise ValueError(f'expected one unfiltered {name} selector loop')
+    return header
+
+
 def compilation_paths(body):
     """Expand a Swift function's conditional branches, including the implicit empty else."""
     paths = ['']
@@ -72,7 +86,7 @@ def swift_cases(fixtures=FIXTURES):
     default = re.search(r'default: prefix = "(\w+)"', progress)[1]
     prefixes = {route.strip(' .'): prefix for group, prefix in re.findall(r'case ([.\w, ]+): prefix = "(\w+)"', progress)
                 for route in group.split(',')}
-    metric_loop = re.search(r'for\s+metric:\s*KNNGraph\.Metric\?\s+in\s*\[([^]]*)\]', _mask(progress))
+    metric_loop = selector_loop(progress, 'metric')
     selectors = [{'nil': 'legacy', '.euclidean': 'explicit'}[metric.strip()]
                  for metric in metric_loop[1].split(',') if metric.strip()]
     for route in routes:
@@ -84,9 +98,10 @@ def swift_cases(fixtures=FIXTURES):
 
     graph_call, = calls(graph)
     distances = words(re.search(r'let expected: \[UInt32\] = \[([^]]+)\]', graph)[1])
-    graph_loop = re.search(r'for\s*\(entry,\s*graph\)\s+in\s*\[([^]]*)\]\.enumerated\(\)', _mask(graph))
+    graph_loop = selector_loop(graph, 'graph')
     for index, entry in enumerate(re.split(r'\)\s*,', graph_loop[1].strip().removesuffix(')'))):
-        arguments = re.fullmatch(r'\s*try\s+KNNGraph\.bruteForce\(values,\s*neighbors:\s*3(,\s*metric:\s*\.euclidean)?\s*', entry)
+        arguments = re.fullmatch(r'\s*try\s+KNNGraph\s*\.\s*bruteForce\s*\(\s*values\s*,\s*neighbors\s*:\s*3'
+                                 r'\s*(,\s*metric\s*:\s*\.euclidean)?\s*', entry)
         if not arguments or bool(arguments[1]) != (index != 0):
             raise ValueError('compact graph overload disagrees with the enumerated case ID')
         selector = 'legacy' if index == 0 else 'explicit'
@@ -108,11 +123,10 @@ def swift_cases(fixtures=FIXTURES):
 class FixtureProfileTests(unittest.TestCase):
     def test_ordinary_inventory_loses_only_the_removed_selector_legs(self):
         cases = set(ref.load_profile()['cases'])
-        for filename, before, after, missing in [
-            ('UMAPProgressReferenceTests.swift', '[nil, .euclidean]', '[nil]',
+        for filename, selector, explicit, condition, missing in [
+            ('UMAPProgressReferenceTests.swift', 'metric', r',\s*\.euclidean\s*(?=\])', 'metric == nil',
              {name for name in cases if name.startswith('progress-') and name.endswith('-explicit')}),
-            ('KNNMetricTests.swift', ',\n                      try KNNGraph.bruteForce(values, neighbors: 3, metric: .euclidean)', '',
-             {'knn-explicit'}),
+            ('KNNMetricTests.swift', 'graph', r',\s*try\s+KNNGraph[^\]]*?(?=\])', 'entry == 0', {'knn-explicit'}),
         ]:
             with self.subTest(fixture=filename), tempfile.TemporaryDirectory() as temp:
                 fixtures = Path(temp)
@@ -120,9 +134,15 @@ class FixtureProfileTests(unittest.TestCase):
                     shutil.copyfile(FIXTURES / (name + '.swift'), fixtures / (name + '.swift'))
                 path = fixtures / filename
                 source = path.read_text()
-                self.assertEqual(source.count(before), 1)
-                path.write_text(source.replace(before, after))
+                loop = selector_loop(source, selector)
+                header = source[loop.start():loop.end()]
+                reduced, count = re.subn(explicit, '', header)
+                self.assertEqual(count, 1)
+                path.write_text(source[:loop.start()] + reduced + source[loop.end():])
                 self.assertEqual(set(swift_cases(fixtures)), cases - missing)
+                path.write_text(source[:loop.end() - 1] + ' where ' + condition + ' ' + source[loop.end() - 1:])
+                with self.assertRaisesRegex(ValueError, 'selector loop'):
+                    swift_cases(fixtures)
 
     def test_conditional_pruning_guard_cannot_witness_every_build(self):
         source = (ROOT / 'Sources/VectorCore/ManifoldLearning/UMAP.swift').read_text()

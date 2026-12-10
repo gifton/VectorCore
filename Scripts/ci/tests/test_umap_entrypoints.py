@@ -155,8 +155,11 @@ class EntrypointTests(unittest.TestCase):
             observer.main()
 
     def expect_observer_failure(self, message):
-        with self.assertRaises(SystemExit):
+        with self.assertRaises(SystemExit) as failure:
             self.run_observer()
+        # Python prints a string passed to sys.exit and exits with status 1.
+        code = failure.exception.code
+        self.assertEqual(1 if isinstance(code, str) else code, 1)
         summary = self.summary()
         self.assertFalse(summary['passed'])
         self.assertIn(message, summary.get('error', 'comparison failed'))
@@ -215,6 +218,11 @@ class EntrypointTests(unittest.TestCase):
         pair = summary['controlOnly']['cases']['pca-sketch']
         self.assertEqual({label for label, row in pair.items() if not row['passed']}, {revision})
         self.assertEqual(pair[revision]['coordinates']['maxULP'], 1)
+        rows = [line.strip('|').split('|') for line in (self.out / 'deviations.md').read_text().splitlines()
+                if line.startswith(('| pca-sketch |', '| pruned-multiblock |'))]
+        self.assertCountEqual([(row[0].strip(), row[1].strip(), row[-1].strip()) for row in rows],
+                              [(case, label, 'FAIL' if (case, label) == ('pca-sketch', revision) else 'pass')
+                               for case in ('pca-sketch', 'pruned-multiblock') for label in ('accepted', 'candidate')])
 
     def test_observer_rejects_one_ulp_in_only_a_frozen_case(self):
         def drift(label, attempt, capture):

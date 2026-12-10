@@ -72,11 +72,13 @@ def environment_enum_cases(mask, start):
 
 ACCESS = r'private|fileprivate|internal|package|public|open'
 EXPORTED = {'package', 'public', 'open'}
+TYPE_ALIAS = re.compile(rf'\b(?:(?P<access>{ACCESS})\s+)?typealias\s+(?P<name>\w+)'
+                        r'(?:\s*<[^{};=\n]*>)?\s*=\s*')
 
 
 class TargetMembers:
     def __init__(self):
-        self.types = set()
+        self.types = {}  # Top-level name to its nominal typealias target, or None for a declaration.
         self.dictionaries = set()
         self.enum_cases = set()
         self.exported_dictionaries = set()
@@ -89,14 +91,20 @@ def static_receivers(source, target=None, file_types=None):
     types = {match.end() - 1: match for match in re.finditer(
         rf'\b(?:(?P<access>{ACCESS})\s+)?(?:(?:final|indirect)\s+)*'
         r'(?P<kind>enum|struct|class|actor|extension)\s+(?P<name>[\w.]+)[^{}]*?\{', mask)}
-    if not types:
+    type_aliases = list(TYPE_ALIAS.finditer(mask)) if target is not None else []
+    if not types and not type_aliases:
         return dictionaries, cases
     scopes = _Scopes(source)
     if target is not None:
-        for declaration in types.values():
-            if scopes.at[declaration.start()] == 0 and declaration['kind'] != 'extension':
-                names = file_types if declaration['access'] in ('private', 'fileprivate') else target.types
-                names.add(declaration['name'])
+        declarations = [(decl, None) for decl in types.values() if decl['kind'] != 'extension']
+        for alias in type_aliases:
+            rhs = re.match(r'(\w+(?:\s*\.\s*\w+)*)[ \t]*(?=\n|;|$)', mask[alias.end():])
+            declarations.append((alias, re.sub(r'\s+', '', rhs[1]) if rhs else None))
+        for declaration, nominal in declarations:
+            if scopes.at[declaration.start()] != 0:
+                continue
+            names = file_types if declaration['access'] in ('private', 'fileprivate') else target.types
+            names[declaration['name']] = nominal
     for member in re.finditer(rf'\b(?:(?P<access>{ACCESS})\s+)?static\s+(?:let|var)\s+(?P<property>\w+)(?:\s*:[^=\n]+)?\s*=\s*'
                               r'(?:Foundation\s*\.\s*)?ProcessInfo\s*\.\s*processInfo\s*\.\s*environment\b'
                               r'(?!\s*[.\[])|\bcase\s+(?P<case>\w+)', mask):
@@ -142,6 +150,18 @@ def imported_dictionaries(source, targets, local_types):
                 result.add(module + '.' + name)
                 if owner not in local_types:
                     result.add(name)
+    return result
+
+
+def dictionary_type_aliases(types, dictionaries):
+    """Bind simple nominal aliases to dictionary members of the named Swift type."""
+    result = set()
+    for alias, owner in types.items():
+        seen = {alias}
+        while owner and owner not in seen:
+            seen.add(owner)
+            result.update(alias + name[len(owner):] for name in dictionaries if name.startswith(owner + '.'))
+            owner = types.get(owner)
     return result
 
 
@@ -222,7 +242,11 @@ def discover(source, shared_constants=None, *, static_members=None):
     # Classify the operation on the matched receiver before reviewing unknown members.
     known_members = set()
     for match in re.finditer(receiver, mask):
-        enum_case = re.sub(r'\s+', '', match[0]) in enum_cases
+        spelling = re.sub(r'\s+', '', match[0])
+        dictionary = re.sub(r'\s+', '', match['dictionary'])
+        if dictionary in dictionaries and spelling not in dictionaries:
+            continue
+        enum_case = spelling in enum_cases
         property_access = re.search(r'\.\s*environment$', match[0])
         if property_access:
             known_members.add(match.start() + property_access.start())
@@ -247,7 +271,7 @@ def discover(source, shared_constants=None, *, static_members=None):
         member = re.match(r'\s*\.\s*(\w+)', rest)
         if member:
             unresolved.add(unresolved_site('<environment member:' + member[1] + '>', match.start()))
-        elif re.sub(r'\s+', '', match['dictionary']) in snapshots:
+        elif dictionary in snapshots:
             before = mask[max(0, match.start() - 200):match.start()]
             if re.search(r'\b(?:let|var)\s+\w+(?:\s*:[^=\n]+)?\s*=\s*$', before):
                 continue
@@ -362,19 +386,25 @@ def check(root, controls, special):
         target = parts[0] if len(parts) > 1 else ''
         target_members = members_by_target.setdefault(target, TargetMembers())
         source = path.read_text()
-        file_types = set()
+        file_types = {}
         local = static_receivers(source, target_members, file_types)
-        files.append((path, source, local, file_types, target_members))
+        files.append((path, source, local, file_types, target))
         # Only file-level declarations may supply keys in a different source file.
         values = string_constants(source)
         for match in re.finditer(r'^(?:(?:public|package|internal) )?(?:let|var)\s+(\w+)\b', source, re.M):
             name = match[1]
             value = values.get(name)
             shared[name] = value if name not in shared or shared[name] == value else None
-    for path, source, local, file_types, target_members in files:
+    for path, source, local, file_types, target in files:
         relative = path.relative_to(root).as_posix()
-        imported = imported_dictionaries(source, members_by_target, file_types | target_members.types)
-        members = (local[0] | target_members.dictionaries | imported, local[1] | target_members.enum_cases)
+        target_members = members_by_target[target]
+        types = target_members.types | file_types
+        dictionaries = local[0] | target_members.dictionaries
+        if target:
+            dictionaries |= {target + '.' + name for name in dictionaries}
+        dictionaries |= imported_dictionaries(source, members_by_target, types)
+        dictionaries |= dictionary_type_aliases(types, dictionaries)
+        members = (dictionaries, local[1] | target_members.enum_cases)
         reads, _, unresolved = discover(source, shared, static_members=members)
         for expression in unresolved:
             entry = special.get(relative, {}).get(expression)

@@ -1,4 +1,5 @@
 """Check the current release declaration against the qualified compiled-input manifest."""
+from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
@@ -22,31 +23,30 @@ def prose(source):
     """Keep Markdown prose and headings, excluding fenced, quoted and indented examples."""
     lines = []
     fence = None
-    quoted = False
+    paragraph_depth = None
     for line in source.splitlines():
-        if fence:
-            if re.fullmatch(r' {0,3}' + fence[0] + '{' + str(len(fence)) + r',}[ \t]*', line):
+        quote = re.match(r'((?: {0,3}>[ \t]?)+)(.*)', line)
+        depth, content = (quote[1].count('>'), quote[2]) if quote else (0, line)
+        if fence and depth >= fence[0]:
+            marker = fence[1]
+            if depth == fence[0] and re.fullmatch(r' {0,3}' + marker[0] + '{' + str(len(marker)) + r',}[ \t]*', content):
                 fence = None
             continue
-        quote = re.match(r'(?: {0,3}>[ \t]?)+(.*)', line)
-        if quote:
-            content = quote[1]
-            underline = quoted and re.fullmatch(r' {0,3}(?:=+|-+)[ \t]*', content)
-            quoted = bool(content.strip() and not underline
-                          and not re.match(HEADING + '|' + RULE + '|' + FENCE + r'| {4}|\t', content))
+        fence = None
+        opening = re.match(FENCE, content)
+        if opening:
+            fence = (depth, opening[1])
+            paragraph_depth = None
             lines.append('')
             continue
-        opening = re.match(FENCE, line)
-        if quoted and line.strip() and not (opening or re.match(HEADING + '|' + RULE + '|' + LIST_MARKER, line)):
+        block = re.match(HEADING + '|' + RULE, content)
+        if not depth and paragraph_depth and content.strip() and not (block or re.match(LIST_MARKER, content)):
             continue  # A lazy continuation is still part of the quoted paragraph.
-        quoted = False
-        if opening:
-            fence = opening[1]
-            lines.append('')
-        elif re.match(r' {4}|\t', line):
-            lines.append('')
-        else:
-            lines.append(line)
+        continuing = paragraph_depth == depth
+        underline = continuing and re.fullmatch(r' {0,3}(?:=+|-+)[ \t]*', content)
+        indented_code = not continuing and re.match(r' {4}|\t', content)
+        paragraph_depth = None if not content.strip() or block or underline or indented_code else depth
+        lines.append('' if depth or indented_code else line)
     return '\n'.join(lines)
 
 
@@ -55,11 +55,55 @@ TREE_SUBJECT = r'(?:the )?current (?:development )?(?:tree|branch)'
 RELEASE = re.compile(RELEASE_SUBJECT + r'\s+(?:is|are|remains?|has|have|resumes?|continues?|will)\b', re.I)
 PAUSE = re.compile(RELEASE_SUBJECT + r'\s+(?:is|are|remains?) paused\b', re.I)
 TREE = re.compile(TREE_SUBJECT + r'\b', re.I)
+TREE_DETAIL = re.compile(r'\s*(?:contains|includes|adds|uses)\b', re.I)
+TREE_STATUS = re.compile(r'^\s*(?:is|remains?|becomes?)\b|'
+                         r'\b(?:unqualified|qualified|qualifies|qualification|candidate|status|designation|approval)\b', re.I)
 UNQUALIFIED = re.compile(r'\s+(?:is|remains?)\s+(?:(?:now|currently|explicitly)\s+)?'
                          r'(?:unqualified|not the qualified candidate)\b', re.I)
 DATE = r'\d{4}-\d{2}-\d{2}'
-CORRECTION = re.compile(r'^\*\*(?=[^*]*\b(?:correction|decision|update)\b)[^*]*?(' + DATE + r')[^*]*\*\*\s*', re.I)
+LABEL = re.compile(r'\*\*([^*]+)\*\*\s*')
+DATED_LABEL = re.compile(r'\b(?:correction|decision|update)\b', re.I)
 HISTORICAL = re.compile(r'\b(?:archive[d]?|historical|example|previous)\b', re.I)
+
+
+def decision_header(text):
+    """Read the labels together before deciding whether their paragraph is current."""
+    date = None
+    historical = False
+    prose_prefix = []
+    while label := LABEL.match(text):
+        title = label[1]
+        stamp = re.search(DATE, title) if DATED_LABEL.search(title) else None
+        history_label = HISTORICAL.match(title) or (stamp and HISTORICAL.search(title))
+        if stamp:
+            date = stamp[0]
+        if history_label:
+            historical = True
+        if not stamp and not history_label:
+            prose_prefix.append(title)  # Leading emphasis can also be part of a declaration.
+        text = text[label.end():]
+    paragraph = ' '.join([*prose_prefix, text]).strip()
+    return date, historical or bool(HISTORICAL.match(paragraph)), paragraph
+
+
+@dataclass
+class ReleaseDecision:
+    date: str
+    release_paused: bool | None = None
+    tree_unqualified: bool | None = None
+
+    def read(self, paragraph):
+        for sentence in re.split(r'(?<=[.!?])\s+', paragraph.replace('**', '')):
+            if RELEASE.match(sentence):
+                self.release_paused = bool(PAUSE.match(sentence))
+            tree = TREE.match(sentence)
+            if tree:
+                predicate = sentence[tree.end():]
+                if not TREE_DETAIL.match(predicate) and TREE_STATUS.search(predicate):
+                    self.tree_unqualified = bool(UNQUALIFIED.match(predicate))
+
+    def allows_changed_inputs(self):
+        return self.tree_unqualified if self.tree_unqualified is not None else self.release_paused
 
 
 def decision_paragraphs(body):
@@ -91,36 +135,31 @@ def current_is_paused_or_unqualified(status):
         return False
     heading = re.search(DATE, section[1])
     heading_date = heading[0] if heading else ''
-    fields = {}
-    decisions = [(heading_date, fields)]
+    current = ReleaseDecision(heading_date)
+    decisions = [current]
     historical_item = None
     for items, text in decision_paragraphs(section[2]):
         if historical_item in items:
             continue
-        correction = CORRECTION.match(text)
-        if HISTORICAL.match(text.lstrip('*')) or (correction and HISTORICAL.search(correction[0])):
+        date, historical, paragraph = decision_header(text)
+        if historical:
             historical_item = items[-1] if items else None
-            if correction and not items:
-                fields = {}  # Subsequent paragraphs belong to this archived decision.
+            if date and not items:
+                current = None  # Subsequent paragraphs belong to this archived decision.
             continue
-        if correction:
-            fields = {}
-            decisions.append((correction[1], fields))
-            text = text[correction.end():]
-        for sentence in re.split(r'(?<=[.!?])\s+', text.replace('**', '')):
-            if RELEASE.match(sentence):
-                fields['paused'] = bool(PAUSE.match(sentence))
-            tree = TREE.match(sentence)
-            if tree:
-                fields['unqualified'] = bool(UNQUALIFIED.match(sentence, tree.end()))
+        if date:
+            current = ReleaseDecision(date)
+            decisions.append(current)
+        if current is not None:
+            current.read(paragraph)
 
-    effective = {}
+    allowed = False
     latest = heading_date
-    for date, fields in decisions:
-        if fields and date >= latest:
-            latest, effective = date, fields
-    # An explicit qualification claim about this tree is checked against the changed manifest.
-    return effective.get('unqualified', effective.get('paused', False))
+    for decision in decisions:
+        result = decision.allows_changed_inputs()
+        if result is not None and decision.date >= latest:
+            latest, allowed = decision.date, result
+    return allowed
 
 
 def check_status(root):
@@ -290,6 +329,57 @@ class ReleaseStatusTests(unittest.TestCase):
             check_status(self.root)
         self.declare(history + '\n\n**Decision, 2026-12-10.** The current tree is unqualified.')
         check_status(self.root)
+
+    def assert_decision(self, text, accepted):
+        self.declare(text)
+        if accepted:
+            check_status(self.root)
+        else:
+            with self.assertRaisesRegex(ValueError, 'compiled inputs differ'):
+                check_status(self.root)
+
+    def test_only_open_quoted_prose_owns_the_following_dated_pause(self):
+        active = 'Release work is active. The current tree is the qualified candidate.'
+        pause = '**Correction, 2026-12-11.** Release work is paused.'
+        for quote, accepted in (
+            ('> Earlier decision\n>     supporting detail', False),
+            ('> Earlier decision\n> supporting detail', False),
+            ('> Earlier decision\n>\n>     supporting detail', True),
+            ('> ### Earlier decision', True),
+            ('> ~~~text\n> supporting detail', True),
+        ):
+            with self.subTest(quote=quote):
+                self.assert_decision(f'{active}\n\n{quote}\n{pause}', accepted)
+
+    def test_whole_decision_header_controls_its_date_and_history(self):
+        active = 'Release work is active. The current tree is the qualified candidate.'
+        update = '**Update, 2026-12-11.**'
+        archived = '**Archived example.**'
+        for labels, accepted in (
+            (update, True),
+            (f'{update} {archived}', False),
+            (f'{archived} {update}', False),
+            (f'{update} Archived example.', False),
+            ('**Archived update, 2026-12-11.**', False),
+        ):
+            for marker in ('', '- '):
+                with self.subTest(labels=labels, marker=marker):
+                    self.assert_decision(f'{active}\n\n{marker}{labels} Release work is paused.', accepted)
+
+    def test_tree_details_preserve_a_declaration_and_status_predicates_update_it(self):
+        decision = 'Release work is active. The current tree is unqualified.'
+        for predicate, accepted in (
+            ('contains the new fixtures', True),
+            ('includes the qualification fixtures', True),
+            ('has 405 compiled inputs', True),
+            ('is now the qualified candidate', False),
+            ('has an undetermined status', False),
+            ('has been qualified', False),
+            ('now represents the qualified candidate', False),
+        ):
+            with self.subTest(predicate=predicate):
+                self.assert_decision(f'{decision} The current tree {predicate}.', accepted)
+        self.assert_decision('**The current tree is unqualified.** Historical measurements are recorded below.', True)
 
     def test_qualification_page_must_exist_and_supply_the_machine_record(self):
         page = self.page.with_name('qualification-summary.md')

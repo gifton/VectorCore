@@ -140,6 +140,34 @@ class EnvironmentPolicyTests(unittest.TestCase):
                                             'let theme = shared["UI_THEME"]')
         self.assertEqual(self.check(), ['unclassified test environment key: UI_THEME'])
 
+    def test_imported_dictionary_uses_the_complete_owner_and_visible_type_name(self):
+        support = self.root / 'Tests/VectorCoreTestSupport'
+        consumer = self.root / 'Tests/ComprehensiveTests'
+        support.mkdir()
+        consumer.mkdir()
+        (support / 'Flags.swift').write_text('import Foundation\npublic enum SharedFlags {\n'
+                                            '    public static let snapshot = ProcessInfo.processInfo.environment\n}')
+        (consumer / 'Defaults.swift').write_text('enum LocalDefaults { static let snapshot = ["theme": "fixed"] }')
+        real_read = 'func actual() -> String? { VectorCoreTestSupport.SharedFlags.snapshot["UI_THEME"] }'
+        for declaration, receiver, is_environment in (
+            ('enum Preview { enum SharedFlags { static let snapshot = ["theme": "fixed"] } }',
+             'Preview.SharedFlags', False),
+            ('enum Preview { enum SharedFlags { static let snapshot = ProcessInfo.processInfo.environment } }',
+             'Preview.SharedFlags', True),
+            ('enum Preview { enum Options { enum SharedFlags { static let snapshot = ["theme": "fixed"] } } }',
+             'Preview.Options . SharedFlags', False),
+            ('typealias SharedFlags = LocalDefaults', 'SharedFlags', False),
+            ('typealias SharedFlags = VectorCoreTestSupport.SharedFlags', 'SharedFlags', True),
+            ('typealias LiveOptions = VectorCoreTestSupport.SharedFlags', 'LiveOptions', True),
+            ('', 'SharedFlags', True),
+        ):
+            with self.subTest(declaration=declaration, receiver=receiver):
+                (consumer / 'Owners.swift').write_text('import Foundation\nimport VectorCoreTestSupport\n' + declaration)
+                (consumer / 'Read.swift').write_text('import VectorCoreTestSupport\n' + real_read
+                                                     + f'\nfunc theme() -> String? {{ {receiver}.snapshot["theme"] }}')
+                keys = ['UI_THEME', 'theme'] if is_environment else ['UI_THEME']
+                self.assertEqual(self.check(), ['unclassified test environment key: ' + key for key in keys])
+
     def test_associated_value_label_is_not_an_enum_case(self):
         source = ('enum Flags {\n    case scenario(id: Int, env: Bool), other\n'
                   '    static let env = ProcessInfo.processInfo.environment\n}\n')

@@ -6,18 +6,26 @@
 - **Compiled:** 2026-10-16, from four sources: `CHANGELOG.md` `[Unreleased]` at the target; `git log --first-parent v0.3.3..codex/vectorcore-stabilization-2026-09-18`; the task closures with the D01-L04 decision packet; and a mechanical diff of the public symbol graphs and C headers (Appendix C).
 - **Updated:** 2026-10-23 for the PR #56 review (headline items 1 to 7): rows BH-53 to BH-61 added; Appendices A and B are regenerated from `CHANGELOG.md` at the current commit by `Scripts/ci/downstream_appendices.py` (checked by `Scripts/ci/tests/test_downstream_appendices.py`); the row-count table is recomputed with them. Sections 1 to 7 retain the original inventory and now include the 2026-10-27 audit repair rows (CB-43/44, BH-62 through BH-66, AB-09 and NA-14). The 2026-11-06 by-value SIMDStorage migration adds CB-45 and AB-10. The original symbol-graph inventory in Appendix C predates this migration; its new rows are sourced to the current declaration and migration compile contracts.
 
+- **Deployment update, 2026-12-08.** CB-47 records the iOS and Mac Catalyst 18.0 minimum for clients upgrading from v0.3.3.
+
+- **Consumer API update, 2026-11-18:** Namespace removal (CB-46) and public curve calibration (NA-15) are included below. These development changes do not admit a release. Appendix C remains the historical symbol inventory.
+
+- **Consumer metric update, 2026-11-23:** NA-17 adds opt-in cosine graph construction. PCA still consumes original vectors and supplied graphs remain authoritative. Consumer corpus digest checks and release qualification remain outside this delivery.
+
+- **Consumer API update, 2026-11-22:** UMAP progress (NA-16) and cooperative cancellation (BH-68) are included below. LM-09 records the earlier limitation; its UMAP cancellation portion is superseded by BH-68. Corpus budgets and the other manifold/PCA APIs remain outside this delivery. Release qualification stays paused.
+
 ## How to use this
 
 Upgrade in this order. (1) Make the client compile: work through section 1 (removed or renamed API, each with its replacement) and section 2 (changed signatures: new parameters, types, `throws`/`async`). (2) Rebuild every binary that links VectorCore from source: the package is not built with library evolution, and section 4 lists the layout and mangled-name changes that make old binaries invalid. (3) Audit section 3 line by line against the client's tests and assumptions: those changes compile silently and alter scores, rankings, NaN and tie handling, defaults, validation order, error kinds and traps. (4) Re-measure anything section 5 touches. (5) Consider section 6. (6) If the client uses `VectorCoreBenchmarking`, `vectorcore-bench` reports or the C headers, read section 7. (7) Read Appendix E for what the target does not promise. Each row has an ID, the change, the consumer action, its source and a tag; a row that names symbols lists them in backticks as `Type.member` paths from the public symbol graph. Rows never state an impact the sources do not state.
 
 | Section | Rows |
 |---|---|
-| 1. Compile-breaking | 22 |
+| 1. Compile-breaking | 24 |
 | 2. Signature changes | 12 |
-| 3. Behaviour changes | 67 |
+| 3. Behaviour changes | 68 |
 | 4. ABI/layout | 10 |
 | 5. Performance | 10 |
-| 6. New APIs | 14 |
+| 6. New APIs | 17 |
 | 7. Benchmarking and C | 14 |
 | Appendix E. Limitations | 10 |
 
@@ -55,6 +63,8 @@ Upgrade in this order. (1) Make the client compile: work through section 1 (remo
 | CB-43 | Public dynamic storage classes are now copy-on-write structs. Mutation through a `let` binding and class identity/weak-reference usage no longer compile. | Use `var`; place shared mutable state behind synchronized ownership. | `AlignedDynamicArrayStorage`, `DynamicArrayStorage` | VC-F001 (1ad233b) | stated; observed |
 | CB-44 | watchOS is no longer a supported platform. | Remove watchOS from clients' required VectorCore platform set or retain a separately maintained older dependency. Incidental compilation is not a support contract. | `Package.platforms` | Platform retirement (f88d797) | stated |
 | CB-45 | `SIMDStorage.withUnsafeMutableBufferPointer` is replaced by the distinct `withUnsafeMutableElements` requirement, whose callback receives its descriptor by value. There is no legacy fallback. | Rename generic calls and implement the new requirement in custom conformers; pass element-only writer buffers without `&`. See `Docs/SIMDStorage_Migration.md`. Concrete ContiguousArray stdlib calls remain available; the compiler gate is unchanged. | `SIMDStorage.withUnsafeMutableBufferPointer(_:)`, `SIMDStorage.withUnsafeMutableElements(_:)` | SIMDStorage migration (2026-11-06); `SIMDStorageMutationTests`; external compile contracts | stated |
+| CB-46 | The redundant `VectorCore` enum and its five convenience members are removed without an alias. | Use the five replacement mappings in `Docs/API_Overview_Map.md`; map row-based batches through the checked factory, then rebuild consumers. `Array<Float>.toVector()` remains available. | `VectorCore.createVector`, `createBatch`, `version`, `hasOptimizedSupport`, `optimalDimension` | CA01 (2026-11-18); `ModuleQualification.swift`; `D02FactoryContractTests` | stated |
+| CB-47 | The iOS deployment minimum rises from 17.0 at `v0.3.3` to 18.0. Mac Catalyst inherits the iOS minimum and also requires 18.0. | Raise the client's iOS deployment target to 18.0 or later, including for Mac Catalyst, or stay on the 0.3 line to support iOS 17. | `Package.platforms` | Platform coverage decision (510ea02), CL-06. Xcode 27.2 Release compilation for the generic Mac Catalyst destination targets `arm64-apple-ios18.0-macabi` and `x86_64-apple-ios18.0-macabi`. | stated; observed |
 
 ## 2. Signature changes
 
@@ -125,7 +135,7 @@ These compile unchanged and return different results, throw or trap in new place
 | BH-29 | Linear algebra. QR and SVD reject nonfinite input; eigen validates only the referenced lower triangle; both providers reject nonfinite or unrepresentable Float results with typed errors. Arithmetic is widened to Double working storage (more temporary memory). PCA: nonfinite input is `invalidData`; internal invalid shapes and representability failures are `invalidDimension`; valid-shape wrong flat counts and ragged rows are `dimensionMismatch`; unrepresentable residuals or nonfinite published statistics are stage-specific `operationFailed`; public `n < 2` stays `invalidOperation`; all nonnegative oversampling values (including `Int.max`) clamp to the remaining sketch width; provider errors propagate unchanged. | Handle the typed errors from QR/SVD/eigen/PCA on nonfinite data; re-check error-kind switches. (`PCAModel.mean` type change: SG-06.) | L01 (ed95f95), L02 (6ac9c8a); closures L01 migrations[0], limitations[0]; L02 migration; report L02-implementation-report.md | stated |
 | BH-30 | UMAP and manifold: curve fitting is dimensionless and throws instead of publishing its initial guess; smooth-kNN calibration is bracketed; public entry points validate finite floating configuration, checked output count/bytes and the scheduling domain before allocation; SGD rejects nonfinite intermediates. Public signatures are unchanged. A runtime failure may partially mutate an internal optimizer buffer. | Re-baseline UMAP outputs: the L03 RED records that the base's scale-dependent curve SSE and smooth memberships failed the new tests, so these computations changed. Expect nonfinite configuration to be rejected with an error. | L03 (9f5fda2); closure L03 migrations[0], limitations[1]; commit 9f5fda2 message; report L03-implementation.md | stated |
 | BH-31 | Logging and timing. `Logger` snapshots its minimum level under its lock and evaluates a message only when admitted, exactly once, outside the lock, across every wrapper and the `VectorError` overload. `PerformanceTimer` measures cumulative elapsed time from one `ContinuousClock` instant and suppresses invalid (negative, NaN, infinite) thresholds without formatting. Public signatures unchanged. | Do not rely on side effects inside gated log-message closures. | D03 (baf8bbb); commit baf8bbb message; closure D03 limitations | stated |
-| BH-32 | `createVector(dimension:data:)` and `VectorTypeFactory`: the documentation now states `createVector`'s preconditions (`dimension >= 0`; `data`, when given, has `dimension` elements) and that a violation stops the process, with `VectorTypeFactory.vector(of:from:)` as the throwing alternative; `VectorTypeFactory.isSupported(dimension:)` names the actual results (`Vector<DimN>` for 128, 256, 384, 512, 768, 1536 and 3072, `DynamicVector` otherwise, never a `Vector*Optimized` type); `hasOptimizedSupport(for:)` names the seven `Vector<DimN>` widths. Documented contracts; the CHANGELOG records no code change. | Use `VectorTypeFactory.vector(of:from:)` where malformed input must be recoverable; do not expect the factory to return optimized types. | D02 (93e08c4); CL-53; CL-55 | stated |
+| BH-32 | `VectorTypeFactory` returns `Vector<DimN>` for 128, 256, 384, 512, 768, 1536 and 3072, and `DynamicVector` otherwise. The former namespace conveniences are removed (CB-46). | Use `VectorTypeFactory.vector(of:from:)` for checked construction and `zeros(dimension:)` for zero construction; see the migration table for throwing and trapping behavior. | D02; CA01; `D02FactoryContractTests.concreteResults`, `checkedEntryThrows`, `zerosTrapsOnNegativeDimension` | stated |
 | BH-54 | Release builds trap on an undersized output buffer in the fifteen public `MixedPrecisionKernels` SoA batch kernels (`batchEuclidean*`, `batchDotProductSoA`, `batchEuclideanBlocked*`), the six public `batchDotFP16_*`/`batchDotMixed*` array kernels and the internal SoA kernels behind the optimized batch routes (named `fatalError` before any write; Debug-only asserts before), and `MatrixDistance` rejects rows whose `elementCount` differs from the first row's with a named `fatalError` in every build (it read past a shorter row before). | Size `results` to at least `candidates.vectorCount`; give `MatrixDistance` rows of one dimension. Both were already the documented contract. | PR #56 review AP2, CV1 (2026-10-23) | stated |
 | BH-55 | `ComputeProvider`'s chunk-hinted defaults (`parallelForEach(items:minChunk:)`, `parallelReduce(items:initial:minChunk:_:_:)`) validate `minChunk` and then call the hint-less requirements, as 0.3.3 did; a conformer implementing only the hint-less overloads is reached by the optimized search routes and its `maxConcurrency` is not consulted by those defaults. | None for 0.3.3 conformers. A conformer that overrides only the hinted overloads is reached by hinted calls only; override the hint-less overloads to be reached by every default. | PR #56 review CM1, AM3 (2026-10-23) | stated |
 | BH-57 | `BufferConfiguration.init` stops with a named `fatalError`, in every build, for a negative `maxPoolSize` or `maxBufferSize` or an `alignment` that is not a power of two of at least 16 (0.3.3 accepted them). | Audit stored or computed configurations: `alignment: 8` and negative budgets abort at construction. | PR #56 review BMem1 (2026-10-23); CHANGELOG E04 entry | stated |
@@ -161,7 +171,7 @@ These compile unchanged and return different results, throw or trap in new place
 | BH-48 | Tiered and compact storage: copies of compact storage are isolated (uniqueness checks the real owner) and compact allocations destroy exactly their initialized elements; standard and inline scalar/bulk mutations persist partial writes on normal and throwing exits (no rollback) and detach shared heap storage once. `TriangularMatrix` singleton import now succeeds instead of trapping. | None required; do not expect rollback of partial writes on throw. | O01 (312bec8), O02 (6f364ba); reports O01.md, O02.md | stated |
 | BH-49 | FP16 storage on Intel macOS and Mac Catalyst: unconditional uses of native `Float16` are removed; the 512/768/1536 FP16 buffers keep portable `UInt16` storage and classify finite values from their exponent bits; native conversion remains opt-in. `NormalizationCore`'s Float16 identity check is guarded on those targets (arm64 behaviour unchanged). | On those targets use `canRepresent(_:)` or `validateBatch(values:)` for FP32 range checks (`detectOverflow(value:)` is excluded there: CB-14). | #41 (f4d5b49); CL-43; T07 (23959c9) commit message | stated |
 | BH-50 | Optimized vector types' `Mirror` and `dump` output no longer show a `scalarCount` child (it is computed). Equality and hashing never read it; JSON and binary encodings are byte-identical. | Update snapshot tests of `dump`/`Mirror` output. (Layout: AB-01.) | P02 (1544ab4); CL-11 | stated |
-| BH-51 | `Logger` next to `os.Logger`: `Logger` keeps its name. In a file importing both `os` and VectorCore, `import struct VectorCore.Logger` makes `Logger` name VectorCore's type; `VectorCore.Logger` cannot be spelled because `VectorCore` resolves to the `VectorCore` enum; a bare `Logger` is ambiguous under Swift 6.4 and accepted by Swift 6.0, so use the scoped import. Checked by the compile contracts on Xcode 16.2 and Swift 6.4. | Use the scoped import in files that import `os`. | D02 (93e08c4); CL-56 | stated |
+| BH-51 | `Logger` next to `os.Logger`: module qualification is now available after namespace removal. The scoped import remains available. | Use `VectorCore.Logger` and `os.Logger`, or `import struct VectorCore.Logger` for the bare Core name. | CA01; `LoggerModuleQualification.swift`, `LoggerQualification.swift` executable consumers | stated |
 | BH-52 | Defaulted requirements added to existing public protocols: `DistanceMetric.relevanceScore(for:)` and `VectorCollection.search(query:k:metric:)` (see CB-07, SG-05). Both have default implementations, so conformers still compile. But a conforming type that ALREADY declared a method with the same signature now becomes that requirement's witness, so calls through the protocol (generic or existential) dispatch to the client's method instead of the default. Root's mechanical check: these are the only 2 new requirements on the 33 public protocols that existed at v0.3.3. | Review any client method with these signatures on conforming types; rename it if it was not meant to be the protocol implementation. | symbol graph (requirementOf plus defaultImplementationOf), root check 2026-10-16 | observed |
 | BH-56 | Destroying a `TypedBufferPool`, `SwiftBufferPool` or the internal `BufferPool` with leases still checked out leaks those leases instead of freeing them (cached allocations are still freed), so a handle that outlived its pool no longer points at freed memory. `MemoryPool`'s cleanup-timer bound is the 64-bit nanosecond horizon on every platform; on arm64_32 the default 30 s interval previously disabled automatic cleanup. | Release every handle before dropping the pool (unchanged contract); an escaped handle now leaks its lease rather than dangling. No action for the timer. | PR #56 review AM1, DP1 (2026-10-23) | stated |
 ### 3h. Audit repairs, 2026-10-27
@@ -174,6 +184,12 @@ These compile unchanged and return different results, throw or trap in new place
 | BH-65 | The squared-distance batch shortcut applies only to coordinate-zero queries. | Tiny nonzero queries now retain their identity (`BatchZeroQueryContractTests`). | VC-F005 (433ffa0) | stated |
 | BH-66 | Precision diagnostics retain Double statistics through outlier classification. | Re-baseline variance/outlier expectations for large finite inputs (`PrecisionStatisticsRangeTests`). Recommendations remain heuristic. | VC-F006 (d643292) | stated |
 | BH-67 | `OperationProgress.percentage` saturates at `Int.max` when its floating-point result cannot be represented. Ordinary truncation and percentages above 100 are preserved. | No source migration. Extreme overcomplete progress returns a capped integer (`OperationProgressSuite.testOperationProgress_PercentageRange`, `testOperationProgress_PercentageConversionBoundary`). | VC-F007 | stated |
+
+### 3i. Consumer UMAP execution, 2026-11-22
+
+| ID | Change | Consumer action | Source | Tag |
+|---|---|---|---|---|
+| BH-68 | All UMAP overloads, including legacy and nil-handler calls, check current-task cancellation. An already-cancelled task throws `CancellationError` before validation; cancellation from the final callback also throws. | Handle `CancellationError` separately from `VectorError`. Preparation/vendor calls complete before their next checkpoint; do not infer a response-time bound or a resumable result. Standalone graph construction is unchanged. | CA03 (2026-11-22); `UMAPCancellationTests`; `Docs/Linear_Algebra_and_Projection.md` | stated |
 
 ## 4. ABI and layout: rebuild-required changes
 
@@ -229,6 +245,9 @@ A curated subset of the 280 added symbol-graph keys (all are in `symbol-diff/add
 | NA-12 | `Vector512INT8`/`Vector768INT8`/`Vector1536INT8` explicit `encode(to:)` / `init(from:)`. | Shape-checked INT8 decoding that throws on malformed storage (BH-21); keys `storage` and `quantizationParams` unchanged. | S01 (7c211d9); report S01.md | stated; observed |
 | NA-13 | Benchmarking (`VectorCoreBenchmarking`): `MeasurementBoundary`, `BoundaryInclusions`, `Inclusion`, `TimingScope`, `FixtureIdentity`, `ComparisonMembership`, `ComparisonFamilies`, `UnavailableCase`, `BenchmarkFailure`, `BenchmarkReportError`, `ABReport` and `ABComparisons.report(cases:)`, `ABComparisons.missingSides(boundaries:)`, `PerOperationStatistics`, `RuntimeObservation`, `EnvCapture.thermalState()`, `EnvCapture.lowPowerMode()`, `CorrectnessStats.Status`/`init(invalidReason:)`, and the new report fields. | Required to produce schema-3 reports (BC-01). | V01, V02, V04; CL-14 | stated; observed |
 | NA-14 | Public initializers for `Tuning` and `CalibrationProbes`. | Construct manual overrides or callback observations. Tuning requires nonnegative `breakEvenN` and positive `minChunk`; invalid raw probes retain the existing fallback policy. | VC-F008 (a8f1fd5) | stated |
+| NA-15 | `Operations.umapCurveParameters(spread:minDist:)`. | Obtain the throwing Float `(a, b)` tuple used by both UMAP entry points; handle invalid inputs and coefficient-range failures. | CA02 (2026-11-18); `UMAPCurveFitSuite`, `UMAPRangeContractTests`, `UMAPCurveConsumer.swift` | stated |
+| NA-16 | `UMAPProgress` with nested `Stage`, immutable fields and public `init(stage:completed:total:)` preserving supplied counts; final `progress:` overloads for both `Operations.umap` entries. | Optionally observe synchronous stage counts or construct synthetic mapping inputs. Real events have positive totals; synthetic values need not. The four stages are closed from a676d97 through pre-release 0.4.0 and all 0.4.x. Existing calls/function references remain; cancellation also changes for those calls (BH-68). | CA03 (2026-11-22); `UMAPProgressTests`; `UMAPProgressConsumer.swift` | stated |
+| NA-17 | `KNNGraph.Metric` (`.euclidean`, `.cosine`), final `metric:` builder overload, and `UMAPConfig.metric` with an additive initializer. | Opt in with `metric: .cosine`. Zero/nonfinite rows throw `.invalidData` identifying the row. Default construction remains Euclidean; supplied graphs ignore the field, and PCA uses original vectors. Old callable signatures remain available. | CA04 (2026-11-23); `KNNMetricTests`; `UMAPMetricTests`; `KNNMetricConsumer.swift` | stated |
 
 ## 7. VectorCoreBenchmarking, `vectorcore-bench` and C-surface changes
 
@@ -271,162 +290,168 @@ CL keys number the top-level bullets of `CHANGELOG.md` `[Unreleased]` at the cur
 | CL-03 | Added | `ComputeDevice.isSupportedByCore` and `ComputeDevice.coreSupportedDevices`. | D02 (93e08c4) | NA-02 |
 | CL-04 | Added | `BatchSearchCPUStrategy` and the `cpuStrategy:` parameter of `Operations.findNearestBatch`. | P02 (1544ab4) | NA-01, SG-01, PF-10 |
 | CL-05 | Added | Opt-in `boundary` benchmark suite. | V04 (2179a19; entry fcb6c34) | BC-08 |
-| CL-06 | Changed | Breaking: `SIMDStorage` uses `withUnsafeMutableElements`. | SIMDStorage migration (2026-11-06) | CB-45, AB-10 |
-| CL-07 | Changed | Breaking: dynamic storage uses value semantics (VC-F001). | VC-F001 (1ad233b) | CB-43, BH-62, AB-09 |
-| CL-08 | Changed | watchOS support retired. | Platform retirement (f88d797) | CB-44 |
-| CL-09 | Changed | Breaking: fixed-size vector storage must have the type's lane count (S01). | S01 | BH-21, NA-12 |
-| CL-10 | Changed | Breaking: `Operations.centroid(of:)` and `Operations.statistics(for:)` now throw, and dimensions are checked before mutation and aggregation (S02). | S02 | BH-22 |
-| CL-11 | Changed | Decoding a `TopKResult` with mismatched counts throws (S03). | S03 | BH-07 |
-| CL-12 | Changed | Breaking: the Float search facades take `any DistanceMetric<Float>` and use the supplied metric (R01). | R01 | BH-04, NA-11 |
-| CL-13 | Changed | Two defaulted protocol requirements can bind an existing client method (R01, R05). | R01, R05 | BH-04, BH-05, NA-03, NA-11 |
-| CL-14 | Changed | Breaking: `MutableVectorCollection.update(id:vector:)` has no default implementation, and collection IDs are not reused (R02). | R02 | BH-26, NA-11 |
-| CL-15 | Changed | Breaking: matrix diagonals are the metric's self score, and `cosineSimilarityMatrix` returns similarity (R03). | R03 | BH-10 |
-| CL-16 | Changed | `KNearestHeap` and the bounded heaps share one ordering and reject negative sizes (R04). | R04 | BH-06 |
-| CL-17 | Changed | Execution domains are validated (E01, E02). | E01, E02 | BH-23, BH-24 |
-| CL-18 | Changed | Throwing execution routes honor cancellation, and reductions combine in range order (E02). | E02 | BH-23, BH-24 |
-| CL-19 | Changed | Breaking: `BatchOperations.updateConfiguration(_:)` is `async throws` and validates the whole update (E03, E06). | E03, E06 | BH-25, NA-05 |
-| CL-20 | Changed | Breaking: `TypedBufferPool` has a byte cap and returns lease handles, and the actor pools own their allocations (E04). | E04 | BH-44, BH-45, BH-57, CB-19, NA-06 |
-| CL-21 | Changed | Breaking (source-compatible): AutoTuning calibration is reentrant and accepts throwing calibrators (E05). | E05 | BH-27 |
-| CL-22 | Changed | Breaking (binary layout): `NormalizationHint` clears its hints before mutable access and when decoded (I01). | I01 | BH-34 |
-| CL-23 | Changed | Breaking: `SoAFP16Cache512` is a caller-owned cache with a byte budget (I02). | I02 | BH-46, NA-07 |
-| CL-24 | Changed | `TriangularMatrix` storage copies are isolated, and partial writes persist (O01, O02). | O01, O02 | BH-48 |
-| CL-25 | Changed | Redundant storage detaches and unused result-array initializations are removed (O03). | O03 | none |
-| CL-26 | Changed | Breaking (source-compatible): aligned-memory helpers validate their inputs and leave initialization to the caller (O04). | O04 | BH-47 |
-| CL-27 | Changed | Breaking: the FP16 vector types' `fp16Storage` getters are replaced by a scoped accessor (O05). | O05 | NA-08 |
-| CL-28 | Changed | Normalization follows one range policy (N01). | N01 | BH-33, BH-61 |
-| CL-29 | Changed | Breaking: approximate equality, precision validation and `safeLog` check their domains (N02). | N02 | BH-35 |
-| CL-30 | Changed | Batch magnitude statistics accumulate in Double and return NaN for a nonfinite magnitude (N03). | N03 | BH-36 |
-| CL-31 | Changed | Vector entropy is scale-invariant truncated entropy (N04). | N04 | BH-37 |
-| CL-32 | Changed | Breaking: INT8 quantization calibrates around zero and validates its inputs (Q01). | Q01 | BH-39, BH-59 |
-| CL-33 | Changed | Breaking: the kernel, mixed-precision and quantized auto-tuner APIs are reshaped (Q02). | Q02 | BH-40, NA-09 |
-| CL-34 | Changed | FP16 conversion diagnostics are synchronized and classify rounded outputs (Q03). | Q03 | BH-41 |
-| CL-35 | Changed | The FP16 candidate-range wrappers validate the range before any work (Q04). | Q04 | BH-28 |
-| CL-36 | Changed | Breaking: `PCAModel.mean` is `[Double]`, and QR, SVD, eigen and PCA reject nonfinite data with typed errors (L01, L02). | L01, L02 | BH-29 |
-| CL-37 | Changed | UMAP curve fitting and smooth-kNN calibration changed, and manifold entry points validate their configuration (L03). | L03 | BH-30, BH-58 |
-| CL-38 | Changed | Empty `DynamicVector` binary frames decode (B01). | B01 | BH-43 |
-| CL-39 | Changed | `Logger` evaluates admitted messages once, and `PerformanceTimer` uses a monotonic clock (D03). | D03 | BH-31 |
-| CL-40 | Changed | Breaking (benchmark support products): `RunFlags`, `CorrectnessOut` and the report initializers (V01, V02). | V01, V02 | BC-02, BC-03, NA-10, NA-13 |
-| CL-41 | Changed | Breaking: `StaticDimension` requires only `value`. | D02 (93e08c4) | CB-01, AB-02, BH-20 |
-| CL-42 | Changed | `minElement()` and `maxElement()` state their width-0 precondition. | D02 (93e08c4) | BH-20 |
-| CL-43 | Changed | Breaking: `isNormalized`, and four norms in code generic over the dimension, bind to `Vector`'s own members. | D02 (93e08c4) | BH-19, AB-02 |
-| CL-44 | Changed | `entropyFast` is deprecated, renamed `entropy`. | D02 (93e08c4) | SG-02, NA-04 |
-| CL-45 | Changed | VectorCoreC: `vc_dot_int8` has a defined result for every input. | D02 (93e08c4) | BC-12 |
-| CL-46 | Changed | `PrecisionProfile.summary` reasoning text. | D02 (93e08c4) | BH-42 |
-| CL-47 | Changed | Breaking: `Operations.findNearestBatch` no longer switches to a GEMM route by itself. | P02 (1544ab4) | BH-01, SG-01, PF-01 |
-| CL-48 | Changed | Breaking: `BatchOperations.pairwiseDistances` no longer takes the GEMM route by default. | PR #56 review AB1, AL2a | BH-09, BH-53 |
-| CL-49 | Changed | Breaking (binary layout): the optimized vector types no longer store `scalarCount`. | P02 (1544ab4) | AB-01, BH-50, PF-05 |
-| CL-50 | Changed | `BatchOperations.pairwiseDistances` builds its matrix-route rows one query row at a time. | P02 (1544ab4) | BH-09, PF-02 |
-| CL-51 | Changed | Optimized routes test an array's element type without a conditional cast. | P02 (1544ab4) | BH-08, PF-04 |
-| CL-52 | Changed | Breaking (benchmark support products): benchmark report schema 3 and `JSONWriter.toCases` now throws. | V04 (d2d579a) | BC-01, SG-40, SG-42 |
-| CL-53 | Changed | Breaking: `VectorCoreBenchmarking.ProgressReporter` is now `BenchmarkProgressReporter` | T01 (e6e1bae) | CB-40 |
-| CL-54 | Changed | Breaking: `SearchResult.computedScore` is replaced by `computedScore(using:)`, and search results now carry relevance scores. | R05 (cd13e1c) | CB-07, BH-05, NA-03 |
-| CL-55 | Changed | Breaking: `VectorMath.nearestNeighbors(query:in:k:using:)` now follows the shared Top-K selection policy. | P01 (a5b2189) | BH-03 |
-| CL-56 | Changed | Breaking: generic small-`k` `Operations.findNearest` streams each candidate through `parallelReduce`, without AutoTuning calibration. | P01 (a5b2189) | BH-02, PF-07 |
-| CL-57 | Changed | Optimized-vector hashing now covers every coordinate. | P01 (a5b2189) | BH-11, PF-03 |
-| CL-58 | Changed | Benchmark auto-scaling calibration (`V04-calibration-2`). | V04 (2179a19; entry fcb6c34) | BC-04 |
-| CL-59 | Changed | Benchmark consumers fold every produced output. | V04 (d2d579a; entry fcb6c34) | BC-05 |
-| CL-60 | Changed | arm64 batch FP16 encoding canonicalizes NaN. | T12 (d7f4f3d) | BH-17 |
-| CL-61 | Changed | Euclidean and dot-product scores on the optimized types now use one arithmetic. | T14 phase 2 (819d3fe) | BH-12 |
-| CL-62 | Changed | Cosine scores on the optimized types now use one arithmetic, and no longer depend on a candidate's position or on k. | T14 phase 3 (2cccd8c) | BH-13, PF-08 |
-| CL-63 | Changed | Breaking: cosine distance no longer turns NaN or infinite inputs into a perfect match. | T15 (e2414e3) | BH-14 |
-| CL-64 | Changed | Breaking: `ChebyshevDistance` and `HammingDistance` return NaN for a NaN coordinate. | T15 (e2414e3) | BH-15 |
-| CL-65 | Changed | Breaking: min/max reductions, index reductions, element statistics, element-wise min/max and clip propagate NaN. | T16 (614c670) | BH-16, PF-09 |
-| CL-66 | Removed | Breaking: the `StaticDimension.Storage` requirement and the `Dim2` … `Dim3072` `Storage` aliases. | D02 (93e08c4) | CB-01, AB-02 |
-| CL-67 | Removed | Breaking: `ComputeDevice` discovery members and `DeviceCapabilities`. | D02 (93e08c4) | CB-02, NA-02 |
-| CL-68 | Removed | Breaking (C): 18 proposed declarations in `VectorCoreC.h`. | D02 (93e08c4) | BC-11 |
-| CL-69 | Removed | Breaking: `Operations.bufferProvider`, `VectorCore.Configuration` and `VectorCore.configuration`. | D02 (93e08c4) | CB-03 |
-| CL-70 | Removed | Breaking: the flag helpers `isSIMDEnabled`, `isReleaseMode`, `releaseOnly` and `performancePrecondition`. | D02 (93e08c4) | CB-04 |
-| CL-71 | Removed | Breaking: `SoA.memoryEfficiency`. | D02 (93e08c4) | CB-05 |
-| CL-72 | Removed | Breaking: `BatchKernels_SoA.estimatePerformanceGain`. | D02 (93e08c4) | CB-05 |
-| CL-73 | Removed | The internal `SIMDMemoryUtilities` helpers. | none | none |
-| CL-74 | Removed | Breaking (source-compatible): 24 concrete metric overloads. | T14 phase 2 (819d3fe) | CB-06, AB-03, BH-12 |
-| CL-75 | Removed | Breaking (source-compatible): the 6 concrete `CosineDistance` overloads. | T14 phase 3 (2cccd8c) | CB-06, AB-03, BH-13 |
-| CL-76 | Removed | The native `Float16` branch of the FP16 scalar converters, never enabled by default. | T12 (d7f4f3d) | BH-18 |
-| CL-77 | Removed | Two unused internal quantization analyzers. | none | none |
-| CL-78 | Fixed | Precision analysis returns an FP32 sentinel with zero statistics for samples | none | none |
-| CL-79 | Fixed | UMAP preflights curve coefficient publication after cheap input validation and | none | none |
-| CL-80 | Fixed | `OperationProgress.percentage` saturates at `Int.max` (VC-F007). | VC-F007 | BH-67 |
-| CL-81 | Fixed | Collection replacement and clearing release displaced values after unlocking | VC-F002 (0e7e377) | BH-63 |
-| CL-82 | Fixed | Finite-endpoint interpolation widens before subtraction (VC-F004), preserving | VC-F004 (043c4e7) | BH-64 |
-| CL-83 | Fixed | Batch squared-distance shortcuts require coordinate zero (VC-F005); tiny | VC-F005 (433ffa0) | BH-65 |
-| CL-84 | Fixed | Precision diagnostics retain a Double mean, residuals and outlier threshold | VC-F006 (d643292) | BH-66 |
-| CL-85 | Fixed | `vectorcore-bench --ab-only` with an explicit suite list. | none | none |
-| CL-86 | Fixed | `vectorcore-bench` output names the build configuration. | none | none |
-| CL-87 | Fixed | Release builds check the output capacity of the FP16 SoA batch kernels and the row shapes of `MatrixDistance`. | PR #56 review AP2, CV1 | BH-54 |
-| CL-88 | Fixed | Pool teardown leaks active leases instead of freeing them, and the `MemoryPool` cleanup timer no longer depends on the width of `Int`. | PR #56 review AM1, DP1 | BH-56 |
-| CL-89 | Fixed | `ComputeProvider`'s chunk-hinted defaults call the hint-less requirements. | PR #56 review CM1, AM3 | BH-55 |
-| CL-90 | Fixed | The never-run consumer fixtures are gone, and the must-not-compile contracts now run. | none | none |
-| CL-91 | Fixed | `VectorCoreBenchmarking` builds on every declared Apple platform, and normalization builds on Intel macOS and Mac Catalyst (T07). | T07 | BC-09, BH-49 |
-| CL-92 | Fixed | `vectorcore-bench` correctness gate. | T11 (c4305e5) | BC-06 |
-| CL-93 | Fixed | Benchmark metadata `binarySizes.vectorCoreLibraryBytes`. | V04 (fcb6c34) | BC-07 |
-| CL-94 | Fixed | MemoryPool bookkeeping and lifetime. | #41 (f4d5b49; entry text 8b02e75) | BH-44 |
-| CL-95 | Fixed | FP16 portability on Intel macOS and Mac Catalyst. | #41 (f4d5b49; entry text 8b02e75) | BH-49, CB-14 |
-| CL-96 | Fixed | FP16 kernels no longer heap-allocate on each 8-lane load. | T12 (d7f4f3d) | PF-06 |
-| CL-97 | Fixed | LAPACK workspace check on near-square inputs (introduced after `v0.3.3`, fixed before release). | none | none |
-| CL-98 | Documentation | Refresh the README and core references, distinguish current contracts from | none | none |
-| CL-99 | Documentation | Correct historical matrix allocation, accuracy, and routing claims below; | #46 (8b02e75) | none (documentation) |
-| CL-100 | Documentation | Reconcile performance and robustness claims with their evidence. Benchmark | V04 (3f9bf63, fcb6c34) | none (documentation) |
-| CL-101 | Documentation | `Docs/Performance_Guide.md` uses the real `vectorcore-bench` options | V04, T11 | BC-06 |
-| CL-102 | Documentation | `Benchmarks/baselines/README.md` shows the two comparator invocations that run against the | none | none |
-| CL-103 | Documentation | `Docs/Benchmark_Measurement_Boundaries.md` defines `unverified` per case ID, | V04 (fcb6c34) | BC-07 |
-| CL-104 | Documentation | Extend the claim ledger (T13). Qualitative performance and robustness | none | none |
-| CL-105 | Documentation | VectorCoreC contracts. | D02 (93e08c4) | BC-13 |
-| CL-106 | Documentation | Dispatch of protocol members. | D02 (93e08c4) | BH-13 |
-| CL-107 | Documentation | `VectorTypeFactory.isSupported(dimension:)` | D02 (93e08c4) | BH-32 |
-| CL-108 | Documentation | Provider hooks. | D02 (93e08c4) | none (documentation; the `Operations` docs list every public entry that reads `computeProvider`, `simdProvider` or `linearAlgebraProvider`) |
-| CL-109 | Documentation | `VectorCore.createVector(dimension:data:)` and `hasOptimizedSupport(for:)`. | D02 (93e08c4) | BH-32 |
-| CL-110 | Documentation | `Logger` next to `os.Logger`. | D02 (93e08c4) | BH-51 |
-| CL-111 | Documentation | Products and hosts. | D02 (93e08c4) | BC-09 |
-| CL-112 | Documentation | `VectorQualityMetrics.entropy` | D02 (93e08c4) | BH-38 |
-| CL-113 | Documentation | Measured workload envelope for PCA, kNN and UMAP (one host). | none | none |
+| CL-06 | Changed | iOS deployment minimum is now 18.0. | Platform coverage decision (510ea02) | CB-47 |
+| CL-07 | Changed | Breaking: `SIMDStorage` uses `withUnsafeMutableElements`. | SIMDStorage migration (2026-11-06) | CB-45, AB-10 |
+| CL-08 | Changed | Breaking: dynamic storage uses value semantics (VC-F001). | VC-F001 (1ad233b) | CB-43, BH-62, AB-09 |
+| CL-09 | Changed | watchOS support retired. | Platform retirement (f88d797) | CB-44 |
+| CL-10 | Changed | Breaking: fixed-size vector storage must have the type's lane count (S01). | S01 | BH-21, NA-12 |
+| CL-11 | Changed | Breaking: `Operations.centroid(of:)` and `Operations.statistics(for:)` now throw, and dimensions are checked before mutation and aggregation (S02). | S02 | BH-22 |
+| CL-12 | Changed | Decoding a `TopKResult` with mismatched counts throws (S03). | S03 | BH-07 |
+| CL-13 | Changed | Breaking: the Float search facades take `any DistanceMetric<Float>` and use the supplied metric (R01). | R01 | BH-04, NA-11 |
+| CL-14 | Changed | Two defaulted protocol requirements can bind an existing client method (R01, R05). | R01, R05 | BH-04, BH-05, NA-03, NA-11 |
+| CL-15 | Changed | Breaking: `MutableVectorCollection.update(id:vector:)` has no default implementation, and collection IDs are not reused (R02). | R02 | BH-26, NA-11 |
+| CL-16 | Changed | Breaking: matrix diagonals are the metric's self score, and `cosineSimilarityMatrix` returns similarity (R03). | R03 | BH-10 |
+| CL-17 | Changed | `KNearestHeap` and the bounded heaps share one ordering and reject negative sizes (R04). | R04 | BH-06 |
+| CL-18 | Changed | Execution domains are validated (E01, E02). | E01, E02 | BH-23, BH-24 |
+| CL-19 | Changed | Throwing execution routes honor cancellation, and reductions combine in range order (E02). | E02 | BH-23, BH-24 |
+| CL-20 | Changed | Breaking: `BatchOperations.updateConfiguration(_:)` is `async throws` and validates the whole update (E03, E06). | E03, E06 | BH-25, NA-05 |
+| CL-21 | Changed | Breaking: `TypedBufferPool` has a byte cap and returns lease handles, and the actor pools own their allocations (E04). | E04 | BH-44, BH-45, BH-57, CB-19, NA-06 |
+| CL-22 | Changed | Breaking (source-compatible): AutoTuning calibration is reentrant and accepts throwing calibrators (E05). | E05 | BH-27 |
+| CL-23 | Changed | Breaking (binary layout): `NormalizationHint` clears its hints before mutable access and when decoded (I01). | I01 | BH-34 |
+| CL-24 | Changed | Breaking: `SoAFP16Cache512` is a caller-owned cache with a byte budget (I02). | I02 | BH-46, NA-07 |
+| CL-25 | Changed | `TriangularMatrix` storage copies are isolated, and partial writes persist (O01, O02). | O01, O02 | BH-48 |
+| CL-26 | Changed | Redundant storage detaches and unused result-array initializations are removed (O03). | O03 | none |
+| CL-27 | Changed | Breaking (source-compatible): aligned-memory helpers validate their inputs and leave initialization to the caller (O04). | O04 | BH-47 |
+| CL-28 | Changed | Breaking: the FP16 vector types' `fp16Storage` getters are replaced by a scoped accessor (O05). | O05 | NA-08 |
+| CL-29 | Changed | Normalization follows one range policy (N01). | N01 | BH-33, BH-61 |
+| CL-30 | Changed | Breaking: approximate equality, precision validation and `safeLog` check their domains (N02). | N02 | BH-35 |
+| CL-31 | Changed | Batch magnitude statistics accumulate in Double and return NaN for a nonfinite magnitude (N03). | N03 | BH-36 |
+| CL-32 | Changed | Vector entropy is scale-invariant truncated entropy (N04). | N04 | BH-37 |
+| CL-33 | Changed | Breaking: INT8 quantization calibrates around zero and validates its inputs (Q01). | Q01 | BH-39, BH-59 |
+| CL-34 | Changed | Breaking: the kernel, mixed-precision and quantized auto-tuner APIs are reshaped (Q02). | Q02 | BH-40, NA-09 |
+| CL-35 | Changed | FP16 conversion diagnostics are synchronized and classify rounded outputs (Q03). | Q03 | BH-41 |
+| CL-36 | Changed | The FP16 candidate-range wrappers validate the range before any work (Q04). | Q04 | BH-28 |
+| CL-37 | Changed | Breaking: `PCAModel.mean` is `[Double]`, and QR, SVD, eigen and PCA reject nonfinite data with typed errors (L01, L02). | L01, L02 | BH-29 |
+| CL-38 | Changed | UMAP curve fitting and smooth-kNN calibration changed, and manifold entry points validate their configuration (L03). | L03 | BH-30, BH-58 |
+| CL-39 | Changed | Empty `DynamicVector` binary frames decode (B01). | B01 | BH-43 |
+| CL-40 | Changed | `Logger` evaluates admitted messages once, and `PerformanceTimer` uses a monotonic clock (D03). | D03 | BH-31 |
+| CL-41 | Changed | Breaking (benchmark support products): `RunFlags`, `CorrectnessOut` and the report initializers (V01, V02). | V01, V02 | BC-02, BC-03, NA-10, NA-13 |
+| CL-42 | Changed | Breaking: `StaticDimension` requires only `value`. | D02 (93e08c4) | CB-01, AB-02, BH-20 |
+| CL-43 | Changed | `minElement()` and `maxElement()` state their width-0 precondition. | D02 (93e08c4) | BH-20 |
+| CL-44 | Changed | Breaking: `isNormalized`, and four norms in code generic over the dimension, bind to `Vector`'s own members. | D02 (93e08c4) | BH-19, AB-02 |
+| CL-45 | Changed | `entropyFast` is deprecated, renamed `entropy`. | D02 (93e08c4) | SG-02, NA-04 |
+| CL-46 | Changed | VectorCoreC: `vc_dot_int8` has a defined result for every input. | D02 (93e08c4) | BC-12 |
+| CL-47 | Changed | `PrecisionProfile.summary` reasoning text. | D02 (93e08c4) | BH-42 |
+| CL-48 | Changed | Breaking: `Operations.findNearestBatch` no longer switches to a GEMM route by itself. | P02 (1544ab4) | BH-01, SG-01, PF-01 |
+| CL-49 | Changed | Breaking: `BatchOperations.pairwiseDistances` no longer takes the GEMM route by default. | PR #56 review AB1, AL2a | BH-09, BH-53 |
+| CL-50 | Changed | Breaking (binary layout): the optimized vector types no longer store `scalarCount`. | P02 (1544ab4) | AB-01, BH-50, PF-05 |
+| CL-51 | Changed | `BatchOperations.pairwiseDistances` builds its matrix-route rows one query row at a time. | P02 (1544ab4) | BH-09, PF-02 |
+| CL-52 | Changed | Optimized routes test an array's element type without a conditional cast. | P02 (1544ab4) | BH-08, PF-04 |
+| CL-53 | Changed | Breaking (benchmark support products): benchmark report schema 3 and `JSONWriter.toCases` now throws. | V04 (d2d579a) | BC-01, SG-40, SG-42 |
+| CL-54 | Changed | Breaking: `VectorCoreBenchmarking.ProgressReporter` is now `BenchmarkProgressReporter` | T01 (e6e1bae) | CB-40 |
+| CL-55 | Changed | Breaking: `SearchResult.computedScore` is replaced by `computedScore(using:)`, and search results now carry relevance scores. | R05 (cd13e1c) | CB-07, BH-05, NA-03 |
+| CL-56 | Changed | Breaking: `VectorMath.nearestNeighbors(query:in:k:using:)` now follows the shared Top-K selection policy. | P01 (a5b2189) | BH-03 |
+| CL-57 | Changed | Breaking: generic small-`k` `Operations.findNearest` streams each candidate through `parallelReduce`, without AutoTuning calibration. | P01 (a5b2189) | BH-02, PF-07 |
+| CL-58 | Changed | Optimized-vector hashing now covers every coordinate. | P01 (a5b2189) | BH-11, PF-03 |
+| CL-59 | Changed | Benchmark auto-scaling calibration (`V04-calibration-2`). | V04 (2179a19; entry fcb6c34) | BC-04 |
+| CL-60 | Changed | Benchmark consumers fold every produced output. | V04 (d2d579a; entry fcb6c34) | BC-05 |
+| CL-61 | Changed | arm64 batch FP16 encoding canonicalizes NaN. | T12 (d7f4f3d) | BH-17 |
+| CL-62 | Changed | Euclidean and dot-product scores on the optimized types now use one arithmetic. | T14 phase 2 (819d3fe) | BH-12 |
+| CL-63 | Changed | Cosine scores on the optimized types now use one arithmetic, and no longer depend on a candidate's position or on k. | T14 phase 3 (2cccd8c) | BH-13, PF-08 |
+| CL-64 | Changed | Breaking: cosine distance no longer turns NaN or infinite inputs into a perfect match. | T15 (e2414e3) | BH-14 |
+| CL-65 | Changed | Breaking: `ChebyshevDistance` and `HammingDistance` return NaN for a NaN coordinate. | T15 (e2414e3) | BH-15 |
+| CL-66 | Changed | Breaking: min/max reductions, index reductions, element statistics, element-wise min/max and clip propagate NaN. | T16 (614c670) | BH-16, PF-09 |
+| CL-67 | Removed | Breaking: the `StaticDimension.Storage` requirement and the `Dim2` … `Dim3072` `Storage` aliases. | D02 (93e08c4) | CB-01, AB-02 |
+| CL-68 | Removed | Breaking: `ComputeDevice` discovery members and `DeviceCapabilities`. | D02 (93e08c4) | CB-02, NA-02 |
+| CL-69 | Removed | Breaking (C): 18 proposed declarations in `VectorCoreC.h`. | D02 (93e08c4) | BC-11 |
+| CL-70 | Removed | Breaking: `Operations.bufferProvider`, `VectorCore.Configuration` and `VectorCore.configuration`. | D02 (93e08c4) | CB-03 |
+| CL-71 | Removed | Breaking: the flag helpers `isSIMDEnabled`, `isReleaseMode`, `releaseOnly` and `performancePrecondition`. | D02 (93e08c4) | CB-04 |
+| CL-72 | Removed | Breaking: `SoA.memoryEfficiency`. | D02 (93e08c4) | CB-05 |
+| CL-73 | Removed | Breaking: `BatchKernels_SoA.estimatePerformanceGain`. | D02 (93e08c4) | CB-05 |
+| CL-74 | Removed | The internal `SIMDMemoryUtilities` helpers. | none | none |
+| CL-75 | Removed | Breaking (source-compatible): 24 concrete metric overloads. | T14 phase 2 (819d3fe) | CB-06, AB-03, BH-12 |
+| CL-76 | Removed | Breaking (source-compatible): the 6 concrete `CosineDistance` overloads. | T14 phase 3 (2cccd8c) | CB-06, AB-03, BH-13 |
+| CL-77 | Removed | The native `Float16` branch of the FP16 scalar converters, never enabled by default. | T12 (d7f4f3d) | BH-18 |
+| CL-78 | Removed | Two unused internal quantization analyzers. | none | none |
+| CL-79 | Fixed | Precision analysis returns an FP32 sentinel with zero statistics for samples | none | none |
+| CL-80 | Fixed | UMAP preflights curve coefficient publication after cheap input validation and | none | none |
+| CL-81 | Fixed | `OperationProgress.percentage` saturates at `Int.max` (VC-F007). | VC-F007 | BH-67 |
+| CL-82 | Fixed | Collection replacement and clearing release displaced values after unlocking | VC-F002 (0e7e377) | BH-63 |
+| CL-83 | Fixed | Finite-endpoint interpolation widens before subtraction (VC-F004), preserving | VC-F004 (043c4e7) | BH-64 |
+| CL-84 | Fixed | Batch squared-distance shortcuts require coordinate zero (VC-F005); tiny | VC-F005 (433ffa0) | BH-65 |
+| CL-85 | Fixed | Precision diagnostics retain a Double mean, residuals and outlier threshold | VC-F006 (d643292) | BH-66 |
+| CL-86 | Fixed | `vectorcore-bench --ab-only` with an explicit suite list. | none | none |
+| CL-87 | Fixed | `vectorcore-bench` output names the build configuration. | none | none |
+| CL-88 | Fixed | Release builds check the output capacity of the FP16 SoA batch kernels and the row shapes of `MatrixDistance`. | PR #56 review AP2, CV1 | BH-54 |
+| CL-89 | Fixed | Pool teardown leaks active leases instead of freeing them, and the `MemoryPool` cleanup timer no longer depends on the width of `Int`. | PR #56 review AM1, DP1 | BH-56 |
+| CL-90 | Fixed | `ComputeProvider`'s chunk-hinted defaults call the hint-less requirements. | PR #56 review CM1, AM3 | BH-55 |
+| CL-91 | Fixed | The never-run consumer fixtures are gone, and the must-not-compile contracts now run. | none | none |
+| CL-92 | Fixed | `VectorCoreBenchmarking` builds on every declared Apple platform, and normalization builds on Intel macOS and Mac Catalyst (T07). | T07 | BC-09, BH-49 |
+| CL-93 | Fixed | `vectorcore-bench` correctness gate. | T11 (c4305e5) | BC-06 |
+| CL-94 | Fixed | Benchmark metadata `binarySizes.vectorCoreLibraryBytes`. | V04 (fcb6c34) | BC-07 |
+| CL-95 | Fixed | MemoryPool bookkeeping and lifetime. | #41 (f4d5b49; entry text 8b02e75) | BH-44 |
+| CL-96 | Fixed | FP16 portability on Intel macOS and Mac Catalyst. | #41 (f4d5b49; entry text 8b02e75) | BH-49, CB-14 |
+| CL-97 | Fixed | FP16 kernels no longer heap-allocate on each 8-lane load. | T12 (d7f4f3d) | PF-06 |
+| CL-98 | Fixed | LAPACK workspace check on near-square inputs (introduced after `v0.3.3`, fixed before release). | none | none |
+| CL-99 | Documentation | Refresh the README and core references, distinguish current contracts from | none | none |
+| CL-100 | Documentation | Correct historical matrix allocation, accuracy, and routing claims below; | #46 (8b02e75) | none (documentation) |
+| CL-101 | Documentation | Reconcile performance and robustness claims with their evidence. Benchmark | V04 (3f9bf63, fcb6c34) | none (documentation) |
+| CL-102 | Documentation | `Docs/Performance_Guide.md` uses the real `vectorcore-bench` options | V04, T11 | BC-06 |
+| CL-103 | Documentation | `Benchmarks/baselines/README.md` shows the two comparator invocations that run against the | none | none |
+| CL-104 | Documentation | `Docs/Benchmark_Measurement_Boundaries.md` defines `unverified` per case ID, | V04 (fcb6c34) | BC-07 |
+| CL-105 | Documentation | Extend the claim ledger (T13). Qualitative performance and robustness | none | none |
+| CL-106 | Documentation | VectorCoreC contracts. | D02 (93e08c4) | BC-13 |
+| CL-107 | Documentation | Dispatch of protocol members. | D02 (93e08c4) | BH-13 |
+| CL-108 | Documentation | `VectorTypeFactory.isSupported(dimension:)` | D02 (93e08c4) | BH-32 |
+| CL-109 | Documentation | Provider hooks. | D02 (93e08c4) | none (documentation; the `Operations` docs list every public entry that reads `computeProvider`, `simdProvider` or `linearAlgebraProvider`) |
+| CL-110 | Documentation | Factory conveniences after namespace removal. | CA01 | BH-32 |
+| CL-111 | Documentation | `Logger` next to `os.Logger`. | D02 (93e08c4); CA01 | BH-51 |
+| CL-112 | Documentation | Products and hosts. | D02 (93e08c4) | BC-09 |
+| CL-113 | Documentation | `VectorQualityMetrics.entropy` | D02 (93e08c4) | BH-38 |
+| CL-114 | Documentation | Measured workload envelope for PCA, kNN and UMAP (one host). | L04 (08a3be7) | LM-09 |
+| CL-115 | API | Breaking: redundant `VectorCore` namespace enum (CA01). | CA01 | CB-46, BH-32, BH-51 |
+| CL-116 | API | Public UMAP curve calibration (CA02). | CA02 | NA-15 |
+| CL-117 | API | UMAP progress and cancellation (CA03). | CA03 | BH-68, NA-16 |
+| CL-118 | API | Cosine graph metric (CA04). | CA04 | NA-17 |
 
 ## Appendix B. CHANGELOG Breaking lines mapped to rows
 
-Every top-level `[Unreleased]` bullet whose title starts with "Breaking" (41 entries); every one has at least one row.
+Every top-level `[Unreleased]` bullet whose title starts with "Breaking" (42 entries); every one has at least one row.
 
 | CHANGELOG entry | Title | Rows |
 |---|---|---|
-| CL-06 | Breaking: `SIMDStorage` uses `withUnsafeMutableElements`. | CB-45, AB-10 |
-| CL-07 | Breaking: dynamic storage uses value semantics (VC-F001). | CB-43, BH-62, AB-09 |
-| CL-09 | Breaking: fixed-size vector storage must have the type's lane count (S01). | BH-21, NA-12 |
-| CL-10 | Breaking: `Operations.centroid(of:)` and `Operations.statistics(for:)` now throw, and dimensions are checked before mutation and aggregation (S02). | BH-22 |
-| CL-12 | Breaking: the Float search facades take `any DistanceMetric<Float>` and use the supplied metric (R01). | BH-04, NA-11 |
-| CL-14 | Breaking: `MutableVectorCollection.update(id:vector:)` has no default implementation, and collection IDs are not reused (R02). | BH-26, NA-11 |
-| CL-15 | Breaking: matrix diagonals are the metric's self score, and `cosineSimilarityMatrix` returns similarity (R03). | BH-10 |
-| CL-19 | Breaking: `BatchOperations.updateConfiguration(_:)` is `async throws` and validates the whole update (E03, E06). | BH-25, NA-05 |
-| CL-20 | Breaking: `TypedBufferPool` has a byte cap and returns lease handles, and the actor pools own their allocations (E04). | BH-44, BH-45, BH-57, CB-19, NA-06 |
-| CL-21 | Breaking (source-compatible): AutoTuning calibration is reentrant and accepts throwing calibrators (E05). | BH-27 |
-| CL-22 | Breaking (binary layout): `NormalizationHint` clears its hints before mutable access and when decoded (I01). | BH-34 |
-| CL-23 | Breaking: `SoAFP16Cache512` is a caller-owned cache with a byte budget (I02). | BH-46, NA-07 |
-| CL-26 | Breaking (source-compatible): aligned-memory helpers validate their inputs and leave initialization to the caller (O04). | BH-47 |
-| CL-27 | Breaking: the FP16 vector types' `fp16Storage` getters are replaced by a scoped accessor (O05). | NA-08 |
-| CL-29 | Breaking: approximate equality, precision validation and `safeLog` check their domains (N02). | BH-35 |
-| CL-32 | Breaking: INT8 quantization calibrates around zero and validates its inputs (Q01). | BH-39, BH-59 |
-| CL-33 | Breaking: the kernel, mixed-precision and quantized auto-tuner APIs are reshaped (Q02). | BH-40, NA-09 |
-| CL-36 | Breaking: `PCAModel.mean` is `[Double]`, and QR, SVD, eigen and PCA reject nonfinite data with typed errors (L01, L02). | BH-29 |
-| CL-40 | Breaking (benchmark support products): `RunFlags`, `CorrectnessOut` and the report initializers (V01, V02). | BC-02, BC-03, NA-10, NA-13 |
-| CL-41 | Breaking: `StaticDimension` requires only `value`. | CB-01, AB-02, BH-20 |
-| CL-43 | Breaking: `isNormalized`, and four norms in code generic over the dimension, bind to `Vector`'s own members. | BH-19, AB-02 |
-| CL-47 | Breaking: `Operations.findNearestBatch` no longer switches to a GEMM route by itself. | BH-01, SG-01, PF-01 |
-| CL-48 | Breaking: `BatchOperations.pairwiseDistances` no longer takes the GEMM route by default. | BH-09, BH-53 |
-| CL-49 | Breaking (binary layout): the optimized vector types no longer store `scalarCount`. | AB-01, BH-50, PF-05 |
-| CL-52 | Breaking (benchmark support products): benchmark report schema 3 and `JSONWriter.toCases` now throws. | BC-01, SG-40, SG-42 |
-| CL-53 | Breaking: `VectorCoreBenchmarking.ProgressReporter` is now `BenchmarkProgressReporter` | CB-40 |
-| CL-54 | Breaking: `SearchResult.computedScore` is replaced by `computedScore(using:)`, and search results now carry relevance scores. | CB-07, BH-05, NA-03 |
-| CL-55 | Breaking: `VectorMath.nearestNeighbors(query:in:k:using:)` now follows the shared Top-K selection policy. | BH-03 |
-| CL-56 | Breaking: generic small-`k` `Operations.findNearest` streams each candidate through `parallelReduce`, without AutoTuning calibration. | BH-02, PF-07 |
-| CL-63 | Breaking: cosine distance no longer turns NaN or infinite inputs into a perfect match. | BH-14 |
-| CL-64 | Breaking: `ChebyshevDistance` and `HammingDistance` return NaN for a NaN coordinate. | BH-15 |
-| CL-65 | Breaking: min/max reductions, index reductions, element statistics, element-wise min/max and clip propagate NaN. | BH-16, PF-09 |
-| CL-66 | Breaking: the `StaticDimension.Storage` requirement and the `Dim2` … `Dim3072` `Storage` aliases. | CB-01, AB-02 |
-| CL-67 | Breaking: `ComputeDevice` discovery members and `DeviceCapabilities`. | CB-02, NA-02 |
-| CL-68 | Breaking (C): 18 proposed declarations in `VectorCoreC.h`. | BC-11 |
-| CL-69 | Breaking: `Operations.bufferProvider`, `VectorCore.Configuration` and `VectorCore.configuration`. | CB-03 |
-| CL-70 | Breaking: the flag helpers `isSIMDEnabled`, `isReleaseMode`, `releaseOnly` and `performancePrecondition`. | CB-04 |
-| CL-71 | Breaking: `SoA.memoryEfficiency`. | CB-05 |
-| CL-72 | Breaking: `BatchKernels_SoA.estimatePerformanceGain`. | CB-05 |
-| CL-74 | Breaking (source-compatible): 24 concrete metric overloads. | CB-06, AB-03, BH-12 |
-| CL-75 | Breaking (source-compatible): the 6 concrete `CosineDistance` overloads. | CB-06, AB-03, BH-13 |
+| CL-07 | Breaking: `SIMDStorage` uses `withUnsafeMutableElements`. | CB-45, AB-10 |
+| CL-08 | Breaking: dynamic storage uses value semantics (VC-F001). | CB-43, BH-62, AB-09 |
+| CL-10 | Breaking: fixed-size vector storage must have the type's lane count (S01). | BH-21, NA-12 |
+| CL-11 | Breaking: `Operations.centroid(of:)` and `Operations.statistics(for:)` now throw, and dimensions are checked before mutation and aggregation (S02). | BH-22 |
+| CL-13 | Breaking: the Float search facades take `any DistanceMetric<Float>` and use the supplied metric (R01). | BH-04, NA-11 |
+| CL-15 | Breaking: `MutableVectorCollection.update(id:vector:)` has no default implementation, and collection IDs are not reused (R02). | BH-26, NA-11 |
+| CL-16 | Breaking: matrix diagonals are the metric's self score, and `cosineSimilarityMatrix` returns similarity (R03). | BH-10 |
+| CL-20 | Breaking: `BatchOperations.updateConfiguration(_:)` is `async throws` and validates the whole update (E03, E06). | BH-25, NA-05 |
+| CL-21 | Breaking: `TypedBufferPool` has a byte cap and returns lease handles, and the actor pools own their allocations (E04). | BH-44, BH-45, BH-57, CB-19, NA-06 |
+| CL-22 | Breaking (source-compatible): AutoTuning calibration is reentrant and accepts throwing calibrators (E05). | BH-27 |
+| CL-23 | Breaking (binary layout): `NormalizationHint` clears its hints before mutable access and when decoded (I01). | BH-34 |
+| CL-24 | Breaking: `SoAFP16Cache512` is a caller-owned cache with a byte budget (I02). | BH-46, NA-07 |
+| CL-27 | Breaking (source-compatible): aligned-memory helpers validate their inputs and leave initialization to the caller (O04). | BH-47 |
+| CL-28 | Breaking: the FP16 vector types' `fp16Storage` getters are replaced by a scoped accessor (O05). | NA-08 |
+| CL-30 | Breaking: approximate equality, precision validation and `safeLog` check their domains (N02). | BH-35 |
+| CL-33 | Breaking: INT8 quantization calibrates around zero and validates its inputs (Q01). | BH-39, BH-59 |
+| CL-34 | Breaking: the kernel, mixed-precision and quantized auto-tuner APIs are reshaped (Q02). | BH-40, NA-09 |
+| CL-37 | Breaking: `PCAModel.mean` is `[Double]`, and QR, SVD, eigen and PCA reject nonfinite data with typed errors (L01, L02). | BH-29 |
+| CL-41 | Breaking (benchmark support products): `RunFlags`, `CorrectnessOut` and the report initializers (V01, V02). | BC-02, BC-03, NA-10, NA-13 |
+| CL-42 | Breaking: `StaticDimension` requires only `value`. | CB-01, AB-02, BH-20 |
+| CL-44 | Breaking: `isNormalized`, and four norms in code generic over the dimension, bind to `Vector`'s own members. | BH-19, AB-02 |
+| CL-48 | Breaking: `Operations.findNearestBatch` no longer switches to a GEMM route by itself. | BH-01, SG-01, PF-01 |
+| CL-49 | Breaking: `BatchOperations.pairwiseDistances` no longer takes the GEMM route by default. | BH-09, BH-53 |
+| CL-50 | Breaking (binary layout): the optimized vector types no longer store `scalarCount`. | AB-01, BH-50, PF-05 |
+| CL-53 | Breaking (benchmark support products): benchmark report schema 3 and `JSONWriter.toCases` now throws. | BC-01, SG-40, SG-42 |
+| CL-54 | Breaking: `VectorCoreBenchmarking.ProgressReporter` is now `BenchmarkProgressReporter` | CB-40 |
+| CL-55 | Breaking: `SearchResult.computedScore` is replaced by `computedScore(using:)`, and search results now carry relevance scores. | CB-07, BH-05, NA-03 |
+| CL-56 | Breaking: `VectorMath.nearestNeighbors(query:in:k:using:)` now follows the shared Top-K selection policy. | BH-03 |
+| CL-57 | Breaking: generic small-`k` `Operations.findNearest` streams each candidate through `parallelReduce`, without AutoTuning calibration. | BH-02, PF-07 |
+| CL-64 | Breaking: cosine distance no longer turns NaN or infinite inputs into a perfect match. | BH-14 |
+| CL-65 | Breaking: `ChebyshevDistance` and `HammingDistance` return NaN for a NaN coordinate. | BH-15 |
+| CL-66 | Breaking: min/max reductions, index reductions, element statistics, element-wise min/max and clip propagate NaN. | BH-16, PF-09 |
+| CL-67 | Breaking: the `StaticDimension.Storage` requirement and the `Dim2` … `Dim3072` `Storage` aliases. | CB-01, AB-02 |
+| CL-68 | Breaking: `ComputeDevice` discovery members and `DeviceCapabilities`. | CB-02, NA-02 |
+| CL-69 | Breaking (C): 18 proposed declarations in `VectorCoreC.h`. | BC-11 |
+| CL-70 | Breaking: `Operations.bufferProvider`, `VectorCore.Configuration` and `VectorCore.configuration`. | CB-03 |
+| CL-71 | Breaking: the flag helpers `isSIMDEnabled`, `isReleaseMode`, `releaseOnly` and `performancePrecondition`. | CB-04 |
+| CL-72 | Breaking: `SoA.memoryEfficiency`. | CB-05 |
+| CL-73 | Breaking: `BatchKernels_SoA.estimatePerformanceGain`. | CB-05 |
+| CL-75 | Breaking (source-compatible): 24 concrete metric overloads. | CB-06, AB-03, BH-12 |
+| CL-76 | Breaking (source-compatible): the 6 concrete `CosineDistance` overloads. | CB-06, AB-03, BH-13 |
+| CL-115 | Breaking: redundant `VectorCore` namespace enum (CA01). | CB-46, BH-32, BH-51 |
 
 ## Appendix C. Completeness: the mechanical public-API diff
 
@@ -487,6 +512,8 @@ Recompute with `python3 -B check_coverage.py` from `downstream-upgrades/` (exit 
 ## Appendix D. Commit index (git log source)
 
 `git log --first-parent v0.3.3..codex/vectorcore-stabilization-2026-09-18` has 287 commits. The 56 below touch `Sources`, `Benchmarks` or `Package.swift`; the other 231 change only documentation, tests, CI scripts and stabilization records. Tasks whose work is tests, CI or lint only (T02, T03, T04, T05, T06, T08, T09, T10, T17) have no row. D01 is handed off and L04 is planned; neither changed code.
+
+**2026-12-08 note.** The sentence above predates the closure of L04. L04 is accepted as measure-and-document ([closure](closures/L04.json), integration revision `08a3be7`); see LM-09 and CL-114. This index has no row for that revision.
 
 | Commit | Task | Subject | Rows |
 |---|---|---|---|
@@ -561,5 +588,5 @@ From the closures' `limitations` and `routed` fields and the D01-L04 decision pa
 | LM-06 | Performance figures are single-host records: P01's timings were taken under disclosed shared-host load (a quiet-host re-run is the user's option); V04's timing records were taken under contention and support no ratio or baseline use; P02's figures come from a quiet host. Performance targets are deferred by policy. | Re-measure on the consumer's hardware before acting on section 5. | closures P01 limitations[0]; V04 limitations.TOOL-07; P02 limitations[0] | stated |
 | LM-07 | Custom conformers' shape and snapshot obligations (truthful `scalarCount`, buffer shape, stable reference aliases) cannot be mechanically enforced. | Audit any custom `VectorProtocol`/`IndexableVector` conformer against BH-21, BH-22, BH-34. | closures S01 limitations[2]; S02 limitations[0]; I01 limitations[1] | stated |
 | LM-08 | A Swift 6.4.0 optimizer lost-store bug (swiftlang/swift#92562) was hit by one VectorCore test in Release; VectorCore carries a lint and a version-gated canary; filing upstream is pending with the user. The evidence is one host and toolchain (6.4.0). | Informational: the defect is in the Swift 6.4.0 optimizer, not in VectorCore's API; the upstream report is not yet filed. | commit e2414e3 message; closure T15 limitations[1], routed[4]; D01-L04 decision packet | stated |
-| LM-09 | L04 (manifold and PCA memory/work envelope) is undecided: PCA, UMAP and the other manifold algorithms stay synchronous and in-memory with no selected corpus or sample budget and no cancellation contract. | Keep corpus sizes for PCA/UMAP within what the client has measured; expect a later API decision. | D01-L04 decision packet; `current-handoff/state.json` (L04 status `planned`) | stated |
+| LM-09 | L04 (manifold and PCA memory/work envelope) is undecided: PCA, UMAP and the other manifold algorithms stay synchronous and in-memory with no selected corpus or sample budget and no cancellation contract.<br><br>**2026-12-08 amendment.** BH-68 supersedes the UMAP cancellation limitation. L04 closed as measure-and-document. The [Measured Workload Envelope (One Host)](../../../Performance_Guide.md#measured-workload-envelope-one-host) gives the measured grid. Inputs outside it are unmeasured. L04 added no corpus or sample budget API. PCA and standalone `KNNGraph.bruteForce` still run without cancellation checkpoints. | Keep corpus sizes for PCA/UMAP within what the client has measured; expect a later API decision.<br><br>**2026-12-08 amendment.** Use the published grid as the reference. No API decision is pending under L04. See BH-68 for UMAP cancellation. | D01-L04 decision packet; `current-handoff/state.json` (L04 status `planned`)<br><br>**2026-12-08 amendment.** [L04 closure](closures/L04.json), status `accepted`, disposition `L04-MEASURED-ENVELOPE`. See CL-114 for the workload record and BH-68 for cancellation. | stated |
 | LM-10 | Benchmark correctness thresholds are worst-case bounds (8e-6 to 2.5e-4 by route); a defect smaller than its route's threshold can pass, and for the summed statistic at N of about 3,600 or more no sound FP32-sum gate can detect a dropped candidate. | Do not treat a passing `vectorcore-bench` correctness gate as proof of bit-level correctness. | closure T11 limitations[0] | stated |

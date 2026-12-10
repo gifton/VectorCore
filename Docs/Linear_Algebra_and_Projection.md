@@ -164,10 +164,15 @@ let vectors: [DynamicVector] = (0..<12).map { (i: Int) -> DynamicVector in
     return DynamicVector([x, y, z])
 }
 let graph = try KNNGraph.bruteForce(vectors, neighbors: 3)
+var completedEpochs: [Int] = []
 let layout = try Operations.umap(
     graph: graph,
     dimensions: 2,
-    config: UMAPConfig(neighbors: 3, epochs: 20, seed: 7))
+    config: UMAPConfig(neighbors: 3, epochs: 20, seed: 7),
+    progress: { event in
+        if event.stage == .layout { completedEpochs.append(event.completed) }
+    })
+precondition(completedEpochs == Array(0...20))
 precondition(layout.pointCount == vectors.count && layout.dimension == 2)
 precondition(layout.coordinates.allSatisfy { $0.isFinite })
 print("Layout coordinates: \(layout.coordinates.count)")
@@ -187,7 +192,156 @@ points. A low-dimensional visual separation is not proof of semantic clusters.
 See [UMAP implementation](../Sources/VectorCore/ManifoldLearning/UMAP.swift)
 and [UMAPTests](../Tests/ComprehensiveTests/UMAPTests.swift).
 
+### Selecting a graph metric
+
+`KNNGraph.bruteForce(_:neighbors:metric:)` accepts `.euclidean` or `.cosine`.
+The original overload remains Euclidean. `UMAPConfig.metric` also defaults to
+`.euclidean`; it selects the metric only when UMAP builds its own graph.
+Both supplied-graph routes consume the supplied distances unchanged and ignore
+this field. PCA initialization always uses the original vectors.
+
+```swift
+import VectorCore
+
+let vectors = [
+    DynamicVector([Float(1), 0, 1]), DynamicVector([Float(0), 1, 1]),
+    DynamicVector([Float(-1), 0, 1]), DynamicVector([Float(0), -1, 1])
+]
+let graph = try KNNGraph.bruteForce(vectors, neighbors: 2, metric: .cosine)
+let config = UMAPConfig(neighbors: 2, epochs: 10, initialization: .random, metric: .cosine)
+let layout = try Operations.umap(vectors, config: config)
+precondition(graph.distances.allSatisfy { $0.isFinite && $0 >= 0 && $0 <= 2 })
+precondition(layout.pointCount == vectors.count && layout.coordinates.allSatisfy { $0.isFinite })
+print("Cosine graph edges: \(graph.edgeCount)")
+```
+
+Cosine prepares a private packed copy using compensated Double squared norms,
+divides in Double, rounds coordinates to Float, and computes blocked Float dot
+products. Distances are `clamp(1 - dot, 0...2)`, without a square root. Self is
+excluded; neighbors sort by computed Float distance, then ascending source index
+for computed ties. Near ties can order differently across toolchains or BLAS
+providers. Identical arbitrary vectors are not promised an exact zero word.
+
+After complete shape validation, the first invalid row in ascending order throws
+`VectorError.invalidData`, naming its zero-based row and zero-vector or nonfinite
+reason. Signed-zero-only rows are invalid. Finite nonzero rows use no epsilon-based
+zero cutoff. Unexpected nonfinite normalization or dot results throw
+`.operationFailed` before clamping or selection. Input vectors are unchanged.
+Existing scalar/search cosine APIs retain their separate arithmetic and zero rules.
+
+[KNNMetricTests](../Tests/ComprehensiveTests/KNNMetricTests.swift) checks analytic
+distances, numerical extremes, computed ties, block boundaries and a bounded
+dimension matrix from 1 through 4096 against an independent Double oracle at
+absolute tolerance `2e-5`. This is a fixture acceptance tolerance, not a universal
+error bound. The Euclidean Gram-subtraction limitations described below remain.
+
+Cosine preparation adds O(nd) work to the O(n²d) matrix products and O(n²k)
+insertion selection. Storage includes one packed O(nd) copy, O(nk) graph data and
+a Gram panel of at most min(n, 256)·n Floats; these are algorithmic bounds, not an
+allocation budget or measured corpus capacity. Normalization runs once per row.
+
+[UMAPMetricTests](../Tests/ComprehensiveTests/UMAPMetricTests.swift) checks internal
+versus injected cosine graphs for PCA/random initialization, supplied graph
+authority, progress and cancellation. Normalization adds no stage or per-row
+callback; it completes before the next cancellation checkpoint. A cosine graph
+is insensitive to positive row scaling in exact arithmetic, subject to rounding
+here. PCA on original inputs means that the full layout need not be scale
+insensitive. Even unit vectors with matching neighbor sets can produce different
+Euclidean and cosine fuzzy weights and layouts.
+
+### Progress and cancellation
+
+Both entries also accept a final `progress: ((UMAPProgress) -> Void)?` argument.
+The original signatures and defaults remain available, including typed and
+inferred function references. Handlers run synchronously on the calling thread
+and are released when the call returns. `UMAPProgress` and its nested `Stage`
+are Sendable values with immutable `stage`, `completed`, and `total` fields.
+The external [UMAPProgressConsumer.swift](../Scripts/ci/fixtures/compile-contracts/UMAPProgressConsumer.swift)
+checks these contracts and ordinary execution outside a Swift task.
+
+`UMAPProgress(stage:completed:total:)` is public and stores supplied counts
+unchanged, without clamping or validation. It supports synthetic consumer mapping
+tests, including deliberately invalid counts. The external consumer fixture
+constructs these values and compiles an exhaustive stage switch.
+
+The four fit stages are closed from retained revision
+`a676d9745dec60450a2f1ff86da94824eb8b4f5e` through the remaining pre-release 0.4.0
+development and all 0.4.x. Placement cannot add cases to this enum in that interval;
+it must reuse the existing meanings or use a separately designed progress type.
+This is source compatibility, not an ABI guarantee.
+
+Real fit events have `total > 0` and `0 <= completed <= total`. Within an emitted
+stage total is constant, the first count is zero, subsequent counts increase, and
+success reaches total. Unused stages emit nothing; errors/cancellation may stop
+early. These bounds are exercised across routes, dimensions and metrics by
+`stageOrderAndSkippedStages`, `graphReportsBlockBoundaries` and
+`layoutReportsEveryEpoch`. Consumers may divide completed by total for real events;
+arbitrary synthetic values do not carry that guarantee.
+
+Stages follow actual work: `.graph`, `.initialization`, `.fuzzySet`, `.layout`.
+A supplied graph skips `.graph`; supplied coordinates on the graph entry also
+skip `.initialization`. Graph progress counts completed query rows: zero, every
+completed 256-row block, then the final row count after CSR validation, without
+a duplicate final event. Initialization and fuzzy-set construction report 0/1
+then 1/1. Layout reports 0/E then each completed epoch through E/E. See
+`stageOrderAndSkippedStages`, `graphReportsBlockBoundaries`, and
+`layoutReportsEveryEpoch` in [UMAPProgressTests](../Tests/ComprehensiveTests/UMAPProgressTests.swift).
+
+All UMAP calls check current-task cancellation, including legacy calls and
+`progress: nil`. An already-cancelled task throws `CancellationError` before
+validation or work. Later checks occur before/after handlers, between stages,
+graph blocks and epochs, and after preparation passes. Cancellation from the
+final callback still throws: a completion event reports work done, not successful
+return. These boundaries are exercised by
+[UMAPCancellationTests](../Tests/ComprehensiveTests/UMAPCancellationTests.swift),
+including `entryCancellationPrecedesWorkAndValidation`,
+`cancellingEveryProgressEventStopsExecution`, `nilHandlerStillChecksCancellation`,
+and `cancellationFromOnlyEpochCompletionThrows`.
+
+Packing/norm passes, CSR validation, fuzzy-set construction, schedule preparation,
+and PCA/BLAS/LAPACK calls finish before their next checkpoint. PCA checks between
+fit and transform (`cancellationAfterPCAFittingPrecedesTransform`). Cancellation
+has no wall-clock latency guarantee or resumable partial result. Standalone
+`KNNGraph.bruteForce` retains its prior cancellation behavior
+(`standaloneGraphBuilderRetainsCancelledTaskBehavior`).
+
+Uncancelled callback and nil-callback routes retain coordinate words in the
+same build (`handlerPreservesCoordinates`). The frozen tests in
+[UMAPProgressReferenceTests](../Tests/ComprehensiveTests/UMAPProgressReferenceTests.swift),
+`KNNMetricTests.euclideanPreservesReferenceWords` and `UMAPPublicCurveTests` also run
+ordinary tolerance comparisons. The [mandatory reference runner](UMAP_Reference_Checks.md)
+adds exact-word comparisons on the reviewed environment and requires execution
+receipts. These fixture checks do not promise bits across compilers or platforms.
+
+Public fits reject an empty fuzzy edge list before reporting layout; internal
+empty/all-zero optimizer input remains a no-op. A positive maximum-weight edge
+survives epoch pruning, so valid public layout stages reach their total on success.
+`UMAPOptimizerInvariantTests.publicEmptyEdgesFailBeforeLayout`,
+`internalEmptyOrZeroEdgesAreNoOps` and `positiveMaximumSurvivesPruning` exercise this
+chain, including epochs 1/10/11 and the smallest positive Float weight.
+
 ## UMAP calibration and checked numerical domain
+
+`Operations.umapCurveParameters(spread:minDist:)` exposes the existing calibration
+as a throwing `(a: Float, b: Float)` tuple. Both UMAP entry points use this function.
+A consumer can use its coefficients for `q(d) = 1 / (1 + a * d^(2*b))` in a
+separate layout implementation. The function has no default arguments; pass the
+same spread and minimum distance as the layout configuration.
+
+```swift
+import VectorCore
+
+let curve = try Operations.umapCurveParameters(spread: 1, minDist: 0.1)
+precondition(abs(curve.a - 1.57694) < 0.001)
+precondition(abs(curve.b - 0.89506) < 0.001)
+print("UMAP curve: a=\(curve.a), b=\(curve.b)")
+```
+
+Nonfinite inputs, `spread <= 0`, `minDist < 0` and `minDist > spread` throw `invalidOperation`;
+convergence or coefficient-representation failure throws `operationFailed`.
+`UMAPRangeContractTests` and `UMAPCurveFitSuite` exercise the public fitter's
+range and reference cases. Fitting coefficients alone does not validate a
+consumer's layout implementation.
 
 `UMAPRangeContractTests` exercises these explicit contracts; they are not a claim
 of bitwise equivalence to another UMAP implementation or whole-layout convergence.
@@ -246,7 +400,7 @@ nonfinite value can be hidden by clipping. Thus finite extreme input or learning
 rate can throw operationFailed instead of producing a layout. Public input arrays
 remain unmodified; internal inout optimizer mutation on failure is not transactional.
 
-The KNN scoring route is unchanged: Float norms and GEMM dots feed Gram subtraction.
+The Euclidean KNN scoring route is unchanged: Float norms and GEMM dots feed Gram subtraction.
 It exhaustively enumerates computed scores, not stable direct Euclidean distances.
 The pinned `[10000,10002,10001]` characterization compares against independent
 Double differences and records the cancellation divergence. There is no reranking

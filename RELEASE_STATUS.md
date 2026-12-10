@@ -1,8 +1,70 @@
 # VectorCore release status
 
-This is the entry point for the active release-preparation work. Dated reviews
-are historical evidence; directories ending in `-evidence` contain local records
-and build artifacts.
+## Current consumer development — 2026-11-26
+
+Stable 0.4.0 release preparation and candidate qualification are **paused** while
+consumer API work proceeds. Historical qualification below applies only to its
+named candidates and does not admit the current development branch.
+
+VectorAccelerate and SwiftTopics may pin the verified cleanup development snapshot:
+
+```swift
+.package(
+    url: "https://github.com/gifton/VectorCore.git",
+    revision: "59d5f33bb3eb067b47fd6a7b8c008e51b4e31a27"
+)
+```
+
+The independent remote branch
+[`consumer-snapshots/2026-11-26-59d5f33`](https://github.com/gifton/VectorCore/tree/consumer-snapshots/2026-11-26-59d5f33)
+keeps that revision reachable outside the PR stack. It includes the public
+`UMAPProgress(stage:completed:total:)` initializer and maintained reference checks,
+in addition to the reviewed curve API, fit progress/cancellation and cosine metric.
+A fresh isolated SwiftPM consumer resolved this full revision and ran the public
+progress fixture in Debug and Release. [PR #73](https://github.com/gifton/VectorCore/pull/73)
+records the numerical checks, hosted measurements and remaining qualification limits.
+
+The previous snapshot
+[`consumer-snapshots/2026-11-24-a676d97`](https://github.com/gifton/VectorCore/tree/consumer-snapshots/2026-11-24-a676d97)
+remains at `a676d9745dec60450a2f1ff86da94824eb8b4f5e`; it does not expose the new
+progress initializer. Neither snapshot is retargeted. Retain both without rebasing,
+force-updating or deleting until consumers have moved off them and removal is
+explicitly authorized.
+
+Keep `Package.resolved` as the consumer's exact identity: both snapshots report
+version `0.4.0` with no prerelease marker, but are unqualified development revisions,
+not stable releases. The cleanup's local full Release suite still reproduces the
+known Xcode 27.2 lost-store compiler canary failure; its required numerical reference
+checks pass separately. Release and candidate qualification remain paused.
+
+Dated reviews below remain historical evidence. See the
+[required development reference checks](Docs/UMAP_Reference_Checks.md) for the
+current UMAP/graph/PCA merge condition; it is separate from release qualification.
+
+## Platform coverage decision — 2026-11-17
+
+The user adopted the [0.4.0 platform coverage matrix](Docs/reviews/2026-11-17-platform-coverage/decision.md):
+Apple silicon macOS and iOS are the primary targets, iOS requires version 18.0
+or later, and an iOS 18 simulator run is required in addition to the current
+simulator and physical-device scopes. The macOS 14, tvOS 17 and visionOS 1
+deployment declarations and all existing required CI compilation checks remain.
+Minimum-macOS, Intel, tvOS, visionOS and additional Catalyst runtime qualification
+are explicitly deferred for 0.4.0; visionOS remains a future runtime target.
+
+**Required local qualification is complete** for the iOS-18-targeting candidate
+`510ea0259998219ef6c0656a2dfcec76190b518a`. [Recorded results](Docs/reviews/2026-11-17-platform-coverage/results.md)
+cover native macOS, full Debug/Release suites and app matrices on exact iOS 18.0
+and current iOS 27.0 simulators, and a physical iPhone 17 on stable iOS 27.2.
+All consumer checkers return `accepted / known-failing / releaseAdmitted=false`;
+full Release suites retain the known canary failure. Fresh PR/CI, hosted
+numerical qualification and the other release gates remain open. Earlier
+local/hosted results below retain their original candidate and evidence.
+
+**PR CI correction, 2026-12-08.** Required CI passed on the PR #65 head
+`0e7fbf1` and the PR #73 head `f60ccab`. Hosted numerical qualification
+for the changed candidate and the other release gates remain open.
+[PR #65 run 44453336552](https://github.com/gifton/VectorCore/actions/runs/44453336552).
+[PR #73 run 45956455955](https://github.com/gifton/VectorCore/actions/runs/45956455955).
 
 ## Compiler support decision — 2026-11-10
 
@@ -35,8 +97,9 @@ passed both platform jobs and the required aggregate. Both reports return
 
 Stable iOS acceptance additionally requires at least one app-hosted Release
 consumer run on a physical iPhone or iPad. Minimum-OS, Intel and other declared
-platform coverage remain open; existing deployment declarations and required CI
-are unchanged. The [implementation plan](Docs/superpowers/plans/2026-11-10-compiler-acceptance.md)
+platform coverage were still undecided on November 10; the November 17
+[platform decision](Docs/reviews/2026-11-17-platform-coverage/decision.md) above
+now sets their requirements and deferrals. The [implementation plan](Docs/superpowers/plans/2026-11-10-compiler-acceptance.md)
 was approved for native execution on 2026-11-10. No candidate or release is admitted by the policy decision.
 
 ## Historical integration preview: 0.4.0-alpha.1

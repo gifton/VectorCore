@@ -68,6 +68,11 @@ published tag. A dependency resolved to `0.3.3` does not receive them.
 
 ### Changed
 
+- **iOS deployment minimum is now 18.0.** The 0.4.0 platform plan requires
+  iOS 18 simulator execution alongside current simulator and physical-device
+  qualification. See the [platform coverage decision](Docs/reviews/2026-11-17-platform-coverage/decision.md)
+  for the explicitly deferred runtime combinations and current gate status.
+
 - **Breaking: `SIMDStorage` uses `withUnsafeMutableElements`.** The new mutable-borrow
   requirement takes `(UnsafeMutableBufferPointer<Element>) throws -> R` by value and
   remains `rethrows`; the old descriptor-inout requirement is removed, with no default
@@ -86,9 +91,10 @@ published tag. A dependency resolved to `0.3.3` does not receive them.
   mutations must provide synchronized ownership. `COWDynamicStorage` delegates
   to the aligned value. See [migration details](Docs/Memory_Alignment.md#pools-copying-and-concurrency).
 
-- **watchOS support retired.** The supported deployment floors are macOS 14,
-  iOS 17, tvOS 17 and visionOS 1, with Mac Catalyst retained. Historical watchOS
-  findings describe the earlier baseline and are not marked repaired by this scope change.
+- **watchOS support retired.** The declared deployment floors are macOS 14,
+  iOS 18, tvOS 17 and visionOS 1, with Mac Catalyst retained at the
+  iOS-derived minimum of 18.0. Historical watchOS findings describe the earlier
+  baseline and are not marked repaired by this scope change.
 
 - **Breaking: fixed-size vector storage must have the type's lane count (S01).** On the optimized FP32
   types and the INT8 types, a raw, replacement, nested or `inout` storage write with the wrong lane count
@@ -1442,18 +1448,15 @@ coverage is not a claim of runtime coverage on every declared platform.
   `computeProvider`, `simdProvider` or `linearAlgebraProvider`, with the calls a spy installed through
   that hook records at the real route (`D02ProviderHookRouteTests`). `test_d02_surface_guards.py` fails
   when a hook read appears in a function the table does not cover.
-- **`VectorCore.createVector(dimension:data:)` and `hasOptimizedSupport(for:)`.** `createVector` states
-  its preconditions (`dimension >= 0`, and `data`, when given, has `dimension` elements) and that a
-  violation stops the process, with `VectorTypeFactory.vector(of:from:)` as the throwing alternative
-  (`createVectorTrapsOnMalformedInput`). `hasOptimizedSupport(for:)` names the seven `Vector<DimN>`
-  widths it reports and claims no speed difference.
-- **`Logger` next to `os.Logger`.** `Logger` keeps its name. In a file that imports both `os` and
-  VectorCore, `import struct VectorCore.Logger` makes `Logger` name VectorCore's type there, and Apple's
-  stays `os.Logger`. Client code cannot spell it `VectorCore.Logger`: `VectorCore` resolves to the
-  `VectorCore` enum. Without the scoped import a bare `Logger` is ambiguous under Swift 6.4 and accepted
-  by Swift 6.0 (Xcode 16.2), so write the scoped import rather than relying on either. Checked by the D02
-  compile contracts `Scripts/ci/tests/D02/LoggerQualification.swift` and `LoggerNegative.swift`, which the
-  consumer job compiles with Xcode 16.2 and which were also run with Swift 6.4.
+- **Factory conveniences after namespace removal.** `VectorTypeFactory.vector(of:from:)`
+  is the checked replacement for creating a vector from values (`checkedEntryThrows`);
+  `zeros(dimension:)` retains its negative-dimension trap (`zerosTrapsOnNegativeDimension`).
+  Both tests are in `D02FactoryContractTests`. The migration table covers the removed
+  batch, version and dimension-selection members.
+- **`Logger` next to `os.Logger`.** Use `VectorCore.Logger` and `os.Logger` with both
+  modules imported, or use `import struct VectorCore.Logger` for the bare Core spelling.
+  The executable consumers `LoggerModuleQualification.swift` and `LoggerQualification.swift`
+  exercise these forms. The former expected module-qualification failure has been retired.
 - **Products and hosts.** `Docs/Package_Boundaries.md` lists, for each product, the hosts that are
   supported, compiled in CI or not verified. `VectorCoreBenchmarking` and `vectorcore-bench` are macOS
   host tooling; `VectorCoreBenchmarking` compiles in CI for the simulator and Catalyst destinations, but
@@ -1469,6 +1472,52 @@ coverage is not a claim of runtime coverage on every declared platform.
   `VectorError.invalidDimension`, and their time and memory are not promised. Doc comments on
   `PCAModel.fit`, `Operations.pca`, `KNNGraph.bruteForce` and `Operations.umap` point to the record and
   state the work and storage their code implies. No code changed.
+
+### API
+
+- **Breaking: redundant `VectorCore` namespace enum (CA01).** No alias replaces it.
+  Use the module-qualified `VectorCore.UMAPInitialization`, `VectorCore.DynamicVector`
+  and `VectorCore.Logger` spellings, covered by `ModuleQualification.swift`.
+  Replace its five convenience members using the table in `Docs/API_Overview_Map.md`.
+  The row-based batch migration maps each row through the checked factory;
+  `VectorTypeFactory.batch` takes a flat array. `Array<Float>.toVector()` retains
+  its nonthrowing behavior (`D02FactoryContractTests` array-conversion cases).
+
+- **Public UMAP curve calibration (CA02).**
+  `Operations.umapCurveParameters(spread:minDist:)` returns the existing fitter's
+  throwing `(a: Float, b: Float)` tuple. Both UMAP entries use it; the fitter's
+  arithmetic and validation remain unchanged. See the public curve reference
+  and range tests and `UMAPCurveConsumer.swift`.
+
+- **UMAP progress and cancellation (CA03).** Both entries accept an optional
+  synchronous `UMAPProgress` handler; legacy signatures and function references
+  remain available (`UMAPProgressConsumer.swift`). A public `init(stage:completed:total:)`
+  stores synthetic counts unchanged. The four fit stages are closed from retained
+  revision `a676d97` through pre-release 0.4.0 development and all 0.4.x.
+  Stage counts and same-build handler neutrality are exercised by `UMAPProgressTests`
+  (`stageOrderAndSkippedStages`, `handlerPreservesCoordinates`). Historical alpha
+  comparison is exercised separately by `UMAPProgressReferenceTests.frozenReference`,
+  `KNNMetricTests.euclideanPreservesReferenceWords` and
+  `UMAPPublicCurveTests.bothEntryPointsPreserveCurveLayout`: ordinary tolerance
+  checks plus mandatory exact runs on the reviewed environment. All UMAP calls,
+  including nil-handler calls, throw `CancellationError` at cooperative checkpoints
+  (`UMAPCancellationTests.entryCancellationPrecedesWorkAndValidation`,
+  `cancellingEveryProgressEventStopsExecution`, `nilHandlerStillChecksCancellation`,
+  `cancellationFromOnlyEpochCompletionThrows`). Cancellation precedes entry validation
+  and is checked after the final callback. Preparation and vendor calls finish
+  before their next checkpoint; no wall-clock response bound is promised. See
+  `Docs/Linear_Algebra_and_Projection.md` for stage units and checkpoint limits,
+  and `Docs/UMAP_Reference_Checks.md` for required before/after evidence.
+
+- **Cosine graph metric (CA04).** `KNNGraph.Metric` and a final `metric:` builder
+  overload add opt-in cosine graphs; `UMAPConfig.metric` selects internal graph
+  construction only. The default stays Euclidean, PCA uses original vectors,
+  and supplied graphs retain their distances (`UMAPMetricTests.metricControlsOnlyBuiltGraph`).
+  Cosine rejects zero and nonfinite rows with `.invalidData` identifying the row
+  (`KNNMetricTests.cosineRejectsInvalidRows`); finite intermediate checks precede
+  clamping (`cosineRejectsNonfiniteIntermediates`). `KNNMetricConsumer.swift`
+  covers old/new call and initializer references. Numerical tolerance and
+  progress/cancellation limits are in `Docs/Linear_Algebra_and_Projection.md`.
 
 ## [0.3.3] - 2026-09-06
 

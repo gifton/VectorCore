@@ -21,6 +21,10 @@ These consumer priorities do not withdraw the package's declared macOS 14,
 iOS 17, tvOS 17 or visionOS 1 deployment floors, Intel compatibility, or existing
 required CI jobs. Their release coverage remains a separate decision.
 
+**Deployment correction, 2026-12-08.** iOS 17 was the floor on 2026-11-10.
+The [platform decision of 2026-11-17](../2026-11-17-platform-coverage/decision.md)
+raised the package minimum to iOS 18.0.
+
 ## Supported usage boundary
 
 Qualify VectorCore's shipped vector/storage implementations and numerical

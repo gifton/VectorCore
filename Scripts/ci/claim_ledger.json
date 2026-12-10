@@ -31310,7 +31310,19 @@
    "history": {
     "originalStatement": "**not measured.** inputs outside this grid are not measured: n above 100,000, d above 1536, other k, k, epochs or configurations, other linear-algebra providers and other vector types. no size limit applies to them beyond the documented representability checks (lp64 blas dimensions and int element and byte counts, which throw `vectorerror.invaliddimension`; see the `- throws:` lists of these apis and [linear algebra and projection](linear_algebra_and_projection.md)). passing those checks does not promise that allocation succeeds, and their time and memory are not promised. these calls are synchronous and cannot be cancelled.",
     "originalFingerprint": "e1b41029624b23cf",
-    "origin": "L04"
+    "origin": "L04",
+    "correctedIn": "PR #76, 2026-12-08 (44a0e8c)",
+    "originalRevision": "c4ba49f",
+    "originalSymbol": "section VectorCore Performance Guide::section Measured Workload Envelope (One Host)",
+    "reclassified": {
+     "from": {
+      "disposition": "unverified-contract",
+      "evidenceKind": "unverified-contract",
+      "reference": "the statement says \"not measured\" and \"not promised\""
+     },
+     "in": "PR #76, 2026-12-08 (44a0e8c)",
+     "why": "The correction cites existing tests showing that UMAP throws CancellationError at entry in an already-cancelled task and that standalone Euclidean graph construction completes in that task. Standalone PCA cancellation remains unverified."
+    }
    }
   },
   {

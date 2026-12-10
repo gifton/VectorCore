@@ -513,6 +513,8 @@ Recompute with `python3 -B check_coverage.py` from `downstream-upgrades/` (exit 
 
 `git log --first-parent v0.3.3..codex/vectorcore-stabilization-2026-09-18` has 287 commits. The 56 below touch `Sources`, `Benchmarks` or `Package.swift`; the other 231 change only documentation, tests, CI scripts and stabilization records. Tasks whose work is tests, CI or lint only (T02, T03, T04, T05, T06, T08, T09, T10, T17) have no row. D01 is handed off and L04 is planned; neither changed code.
 
+**2026-12-08 note.** The sentence above predates the closure of L04. L04 is accepted as measure-and-document ([closure](closures/L04.json), integration revision `08a3be7`); see LM-09 and CL-114. This index has no row for that revision.
+
 | Commit | Task | Subject | Rows |
 |---|---|---|---|
 | f4d5b49 | #41 | Harden contribution workflows and fix exposed portability and pool defects (#41) | CB-14, BH-44, BH-49 |

@@ -75,10 +75,7 @@ for dimensions in [2, 5] {
 }
 var controlOnly: [String: [String: Any]] = [:]
 for fixture in UMAPControlFixture.allCases {
-    let data = fixture.vectors()
-    let config = fixture.config
-    let neighbors = try KNNGraph.bruteForce(data, neighbors: config.neighbors)
-    let layout = try Operations.umap(data, dimensions: fixture.dimensions, graph: neighbors, config: config)
+    let (neighbors, layout) = try fixture.capture()
     controlOnly[fixture.rawValue] = ["coordinates": layout.coordinates.map(\.bitPattern),
                                      "distances": neighbors.distances.map(\.bitPattern),
                                      "rowOffsets": neighbors.rowOffsets, "neighborIndices": neighbors.neighborIndices]

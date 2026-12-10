@@ -4,6 +4,7 @@ from pathlib import Path
 import struct
 import sys
 import unittest
+from umap_observation_fixture import control_rows
 
 CI = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CI))
@@ -138,9 +139,8 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(control['cases'], expected)
 
     def test_large_controls_compare_both_revisions_to_alpha(self):
-        case = {'coordinates': [word(1), word(2), word(3), word(4)],
-                'distances': [word(1), word(1)], 'neighborIndices': [1, 0], 'rowOffsets': [0, 1, 2]}
-        alpha = {'pca-sketch': case, 'pruned-multiblock': deepcopy(case)}
+        alpha = control_rows()
+        case = alpha['pca-sketch']
         compare = self.module.compare_control_cases
         self.assertTrue(compare(alpha, alpha, alpha)['passed'])
         for label in ('candidate', 'accepted'):
@@ -160,6 +160,17 @@ class ObservationTests(unittest.TestCase):
             del revisions[label]['pca-sketch']
             with self.assertRaisesRegex(ValueError, 'inventory'):
                 compare(**revisions)
+
+    def test_each_revision_requires_complete_control_shapes_even_when_all_agree(self):
+        for name in ('pca-sketch', 'pruned-multiblock'):
+            for field in ('coordinates', 'distances', 'neighborIndices', 'rowOffsets'):
+                for changed in [('alpha',), ('candidate',), ('accepted',), ('alpha', 'candidate', 'accepted')]:
+                    with self.subTest(case=name, field=field, revisions=changed):
+                        revisions = {label: control_rows() for label in ('candidate', 'accepted', 'alpha')}
+                        for label in changed:
+                            revisions[label][name][field] = revisions[label][name][field][:2]
+                        with self.assertRaisesRegex(ValueError, name + '.*' + field):
+                            self.module.compare_control_cases(**revisions)
 
     def test_deviation_table_reports_measured_same_runner_ulp(self):
         control = deepcopy(self.capture)

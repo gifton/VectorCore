@@ -75,6 +75,23 @@ class EnvironmentPolicyTests(unittest.TestCase):
                   'let other = self.snapshot\nlet value = Holder.other["FEATURE"]\nconsume(Holder.other)\n')
         self.assertEqual(self.policy.discover(source), ({'FEATURE'}, set(), set()))
 
+    def test_parenthesized_environment_subscript_is_classified(self):
+        self.source.write_text('func display(_ pi: ProcessInfo) -> String? { (pi.environment)["UI_THEME"] }')
+        self.assertTrue(any('UI_THEME' in issue or 'unresolved environment' in issue for issue in self.check()))
+
+    def test_raw_value_of_env_enum_case_is_not_a_dictionary_operation(self):
+        for name in ('env', 'environment'):
+            with self.subTest(name=name):
+                source = f'enum Source: String {{ case {name} }}\nlet choice = Source.{name}\nlet displayed = choice.rawValue'
+                self.assertEqual(self.policy.discover(source + f'\nlet text = Source.{name}.rawValue'), (set(), set(), set()))
+
+    def test_cross_file_static_environment_alias_is_qualified_by_its_owner(self):
+        (self.root / 'Tests/Preferences.swift').write_text('enum Flags { static let snapshot = ProcessInfo.processInfo.environment }')
+        self.source.write_text('let displayed = Flags.snapshot["UI_THEME"]')
+        self.assertTrue(any('UI_THEME' in issue for issue in self.check()))
+        self.source.write_text('let displayed = Other.snapshot["UI_THEME"]\nconsume(Flags.snapshot)')
+        self.assertEqual(self.check(), [])
+
     def test_unsupported_dynamic_key_fails_closed(self):
         self.source.write_text('let value = ProcessInfo.processInfo.environment[makeKey()]\n')
         self.assertTrue(any('unresolved' in issue for issue in self.check()))

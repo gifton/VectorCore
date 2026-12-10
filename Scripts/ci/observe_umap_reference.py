@@ -19,7 +19,7 @@ import zipfile
 import umap_reference as reference
 
 CONTROL_FIXTURE = 'Tests/ComprehensiveTests/UMAPControlFixtures.swift'
-CONTROL_CASES = {'pca-sketch', 'pruned-multiblock'}
+CONTROL_POINTS = {'pca-sketch': 300, 'pruned-multiblock': 513}
 
 
 def decode_word(word):
@@ -64,10 +64,18 @@ def compare(candidate, control, profile):
 
 
 def compare_control_cases(candidate, accepted, alpha):
-    if any(set(cases) != CONTROL_CASES for cases in (candidate, accepted, alpha)):
+    revisions = {'alpha': alpha, 'candidate': candidate, 'accepted': accepted}
+    if any(cases.keys() != CONTROL_POINTS.keys() for cases in revisions.values()):
         raise ValueError('control-only capture inventory mismatch')
     result = {'passed': True, 'cases': {}}
-    for name in sorted(CONTROL_CASES):
+    for name, points in CONTROL_POINTS.items():
+        lengths = {'coordinates': points * 2, 'distances': points * 15,
+                   'neighborIndices': points * 15, 'rowOffsets': points + 1}
+        for label, cases in revisions.items():
+            for field, count in lengths.items():
+                values = cases[name].get(field)
+                if not isinstance(values, list) or len(values) != count:
+                    raise ValueError(f'{name} {label} {field}: expected {count} entries')
         baseline = alpha[name]
         rows = {}
         for label, sample in [('candidate', candidate[name]), ('accepted', accepted[name])]:

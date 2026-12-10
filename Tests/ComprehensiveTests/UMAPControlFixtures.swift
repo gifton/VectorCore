@@ -23,4 +23,22 @@ enum UMAPControlFixture: String, CaseIterable {
             })
         }
     }
+
+    func capture() throws -> (graph: KNNGraph, layout: UMAPResult) {
+        let data = vectors()
+        let layoutConfig = config
+        let graph = try KNNGraph.bruteForce(data, neighbors: layoutConfig.neighbors)
+        let layout = try Operations.umap(data, dimensions: dimensions, graph: graph, config: layoutConfig)
+        try requireVectorFit(layout)
+        return (graph, layout)
+    }
+
+    // The same client is built three times. Independently fit from the specified
+    // vectors and configuration so a common call-site mistake fails on each runner.
+    func requireVectorFit(_ captured: UMAPResult) throws {
+        let expected = try Operations.umap(vectors(), dimensions: dimensions, config: config)
+        guard captured.coordinates.map(\.bitPattern) == expected.coordinates.map(\.bitPattern) else {
+            throw VectorError.invalidData("\(rawValue) capture differs from the vector fit at \(config.epochs ?? 0) epochs")
+        }
+    }
 }

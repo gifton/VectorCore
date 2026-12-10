@@ -151,9 +151,16 @@ The accepted snapshot controls the public coefficient pair.
 
 The second table compares each larger graph and layout twice, candidate to alpha
 and accepted snapshot to alpha. Every coordinate word, distance word, neighbor
-index and row offset must agree. These cases have no historical words or budgets.
-`UMAPControlCoverageTests` checks the sketch width, intermediate graph block
-boundaries and the presence of positive fuzzy weights below the pruning cutoff.
+index and row offset must agree. Each capture must contain two coordinates and
+15 neighbor indices and distances per point, plus one row offset per point and a
+final offset. These cases have no historical words or budgets.
+The public client also compares its supplied-graph layout with a fit that builds
+the graph from the fixture vectors using the specified configuration. This checks
+the overload and epoch count even when all three revisions run the same client.
+`UMAPControlCoverageTests` exercises that capture, checks the sketch width and
+intermediate graph blocks, and finds positive fuzzy weights below the pruning
+cutoff. The fixture policy checks the optimizer's scheduling guard across builds
+because retaining a weak edge at 12 epochs can leave every coordinate unchanged.
 
 A nonfinite value, missing case, shape/index change, historical budget miss or
 same-runner word mismatch fails the lane and blocks cleanup readiness.

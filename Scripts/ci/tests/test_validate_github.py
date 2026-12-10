@@ -55,11 +55,25 @@ class GithubPolicyTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_matrix_has_time_for_observations_and_strict_performance(self):
-        before, job = WORKFLOW.split('\n  test:\n', 1)
+        self.check_matrix_timeout(WORKFLOW)
+
+    def test_matrix_timeout_with_inline_comment(self):
+        source = self.with_matrix_timeout(WORKFLOW, '    timeout-minutes: 50 # includes performance checks\n')
+        self.write('workflows/ci.yml', source)
+        self.assertEqual(self.validate().returncode, 0)
+        self.check_matrix_timeout(source)
+
+    def with_matrix_timeout(self, source, setting):
+        job = re.search(r'^  test:[ \t]*\n(.*?)(?=^  [\w-]+:|\Z)', source, re.M | re.S)
+        self.assertIsNotNone(job)
+        body, count = re.subn(r'^    timeout-minutes:[^\n]*\n', setting, job[1], flags=re.M)
+        self.assertEqual(count, 1)
+        return source[:job.start(1)] + body + source[job.end(1):]
+
+    def check_matrix_timeout(self, source):
         for limit in ('    timeout-minutes: 35\n', '    timeout-minutes: 49\n', ''):
             with self.subTest(limit=limit):
-                changed = re.sub(r'(?m)^    timeout-minutes: \d+\n', limit, job, count=1)
-                self.write('workflows/ci.yml', before + '\n  test:\n' + changed)
+                self.write('workflows/ci.yml', self.with_matrix_timeout(source, limit))
                 result = self.validate()
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('test job time limit', result.stderr)

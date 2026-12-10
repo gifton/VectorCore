@@ -1,6 +1,5 @@
 """Exercise both CLI entry points, including their summaries, with stand-in processes."""
 from contextlib import redirect_stdout
-from copy import deepcopy
 from io import StringIO
 import json
 from pathlib import Path
@@ -10,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
+from umap_observation_fixture import control_rows
 
 CI = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CI))
@@ -25,7 +25,7 @@ class EntrypointTests(unittest.TestCase):
         self.root = Path(temporary.name)
         self.out = self.root / 'out'
         self.profile = dict(schema=1, id='test-profile', host={'model': 'Mac'}, provider='provider',
-                            alphaRevision='a' * 40, acceptedRevision='b' * 40, words={'gold': [1]},
+                            alphaRevision='a' * 40, acceptedRevision='b' * 40, words={'gold': [1, 2, 3]},
                             cases={'knn-legacy': {'reference': 'gold', 'tolerance': 1e-5}},
                             rowOffsets=[0, 1, 2], neighborIndices=[1, 0])
         self.profile_path = self.root / 'profile.json'
@@ -36,6 +36,7 @@ class EntrypointTests(unittest.TestCase):
         self.command = self.enter_patch(ref, 'command_text', side_effect=self.command_text)
         self.process = self.enter_patch(ref, 'bounded_run', side_effect=self.exact_process)
         self.stdout = StringIO()
+        self.executables = {}
 
     def enter_patch(self, obj, name, **behavior):
         patcher = patch.object(obj, name, **behavior)
@@ -48,7 +49,10 @@ class EntrypointTests(unittest.TestCase):
         if argv[:2] == ['git', 'rev-parse']:
             return argv[2].split('^')[0]
         self.assertEqual(argv[-1], '--show-bin-path')
-        return str(self.root / 'bin')
+        return str(self.binary_directory(argv))
+
+    def binary_directory(self, argv):
+        return Path(argv[argv.index('--package-path') + 1]) / '.build' / argv[argv.index('-c') + 1]
 
     def exact_process(self, argv, log, *, env, **limits):
         data = json.loads(env['VECTORCORE_UMAP_REFERENCE_CONTEXT'])
@@ -74,7 +78,7 @@ class EntrypointTests(unittest.TestCase):
         summary = self.summary()
         self.assertEqual(summary['status'], 'passed')
         self.assertEqual({k: (v['cases'], v['words']) for k, v in summary['configurations'].items()},
-                         {'debug': (1, 1), 'release': (1, 1)})
+                         {'debug': (1, 3), 'release': (1, 3)})
         self.assertEqual(self.process.call_count, 2)
 
     def test_wrong_host_points_to_update_procedure(self):
@@ -115,20 +119,28 @@ class EntrypointTests(unittest.TestCase):
 
     def fake_git(self, argv, **kwargs):
         if argv[:2] == ['git', 'archive']:
-            with zipfile.ZipFile(argv[argv.index('--output') + 1], 'w'):
-                pass
+            with zipfile.ZipFile(argv[argv.index('--output') + 1], 'w') as archive:
+                archive.writestr('revision', argv[-1])
         else:
             self.assertEqual(argv[:2], ['git', 'cat-file'])
         return subprocess.CompletedProcess(argv, 0)
 
     def observation_process(self, argv, log, *, env, timeout=None):
         if argv[:2] == ['swift', 'build']:
+            client = Path(argv[argv.index('--package-path') + 1])
+            manifest = (client / 'Package.swift').read_text()
+            value = manifest.split('.package(name: "VectorCore", path: ', 1)[1]
+            dependency = Path(json.JSONDecoder().raw_decode(value)[0])
+            revision = self.source['revision'] if dependency == ref.ROOT else (dependency / 'revision').read_text()
+            self.executables[self.binary_directory(argv) / 'Capture'] = revision
             return 0
         self.assertEqual(timeout, 60)
-        label, _, attempt = log.stem.split('-')
-        case = dict(coordinates=[1, 2, 3, 4], distances=[1, 1], rowOffsets=[0, 1, 2], neighborIndices=[1, 0])
-        capture = dict(cases={'knn-legacy': [1]}, provider='provider', rowOffsets=[0, 1, 2], neighborIndices=[1, 0],
-                       controlOnly={'pca-sketch': deepcopy(case), 'pruned-multiblock': deepcopy(case)})
+        revision = self.executables[Path(argv[0])]
+        label = {self.profile['alphaRevision']: 'alpha', self.profile['acceptedRevision']: 'accepted',
+                 self.source['revision']: 'candidate'}[revision]
+        attempt = log.stem.rsplit('-', 1)[1]
+        capture = dict(cases={'knn-legacy': [1, 2, 3]}, provider='provider', rowOffsets=[0, 1, 2],
+                       neighborIndices=[1, 0], controlOnly=control_rows(), builtRevision=revision)
         lines = self.capture_lines(label, int(attempt), capture)
         log.write_text(''.join('UMAP_CAPTURE_JSON ' + json.dumps(record) + '\n' for record in lines))
         return 0
@@ -151,10 +163,14 @@ class EntrypointTests(unittest.TestCase):
 
     def test_observer_counts_compared_cases_and_writes_table(self):
         self.run_observer()
-        self.assertIn('1 frozen case', self.stdout.getvalue())
-        self.assertIn('2 control-only cases', self.stdout.getvalue())
+        self.assertEqual(self.stdout.getvalue().splitlines()[-1],
+                         '1 frozen case passed the historical budgets and exact controls. '
+                         '2 control-only cases matched the alpha for both revisions. Each capture ran twice.')
         self.assertTrue(self.summary()['passed'])
         self.assertEqual(self.process.call_count, 9)
+        for label, revision in [('candidate', self.source['revision']), ('accepted', self.profile['acceptedRevision']),
+                                ('alpha', self.profile['alphaRevision'])]:
+            self.assertEqual(json.loads((self.out / (label + '.json')).read_text())['builtRevision'], revision)
         table = (self.out / 'deviations.md').read_text()
         for name in ('knn-legacy', 'pca-sketch', 'pruned-multiblock'):
             self.assertIn(name, table)
@@ -182,10 +198,32 @@ class EntrypointTests(unittest.TestCase):
         self.expect_observer_failure('provider mismatch')
 
     def test_observer_rejects_accepted_control_only_drift(self):
+        self.check_large_drift('accepted')
+
+    def test_observer_rejects_candidate_control_only_drift(self):
+        self.check_large_drift('candidate')
+
+    def check_large_drift(self, revision):
         def drift(label, attempt, capture):
-            if label == 'accepted':
+            if label == revision:
                 capture['controlOnly']['pca-sketch']['coordinates'][1] += 1
             return [capture]
         self.capture_lines = drift
         self.expect_observer_failure('comparison failed')
-        self.assertIn('FAIL', (self.out / 'deviations.md').read_text())
+        summary = self.summary()
+        self.assertTrue(summary['comparison']['passed'])
+        pair = summary['controlOnly']['cases']['pca-sketch']
+        self.assertEqual({label for label, row in pair.items() if not row['passed']}, {revision})
+        self.assertEqual(pair[revision]['coordinates']['maxULP'], 1)
+
+    def test_observer_rejects_one_ulp_in_only_a_frozen_case(self):
+        def drift(label, attempt, capture):
+            if label == 'candidate':
+                capture['cases']['knn-legacy'][1] += 1
+            return [capture]
+        self.capture_lines = drift
+        self.expect_observer_failure('comparison failed')
+        summary = self.summary()
+        self.assertTrue(summary['controlOnly']['passed'])
+        self.assertFalse(summary['comparison']['passed'])
+        self.assertEqual(summary['comparison']['cases']['knn-legacy']['sameRunner']['maxULP'], 1)

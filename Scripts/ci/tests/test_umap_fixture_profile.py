@@ -1,14 +1,16 @@
 """Bind the ordinary Swift literals and comparison inventory to the frozen profile."""
 from pathlib import Path
 import re
+import shutil
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
 CI = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CI))
 import umap_reference as ref
-from swift_lexing import _mask
+from swift_lexing import _mask, _Scopes
 
 ROOT = CI.parents[1]
 FIXTURES = ROOT / 'Tests/ComprehensiveTests'
@@ -23,11 +25,36 @@ def calls(source):
             re.findall(r'tolerance:\s*([\deE.+-]+),\s*caseID:\s*"(.+)"\)\s*$', source, re.M)]
 
 
-def swift_cases():
-    progress = (FIXTURES / 'UMAPProgressReferenceTests.swift').read_text()
-    definitions = (FIXTURES / 'UMAPProgressFixtures.swift').read_text()
-    graph = (FIXTURES / 'KNNMetricTests.swift').read_text()
-    curve = (FIXTURES / 'UMAPPublicCurveTests.swift').read_text()
+def compilation_paths(body):
+    """Expand a Swift function's conditional branches, including the implicit empty else."""
+    paths = ['']
+    stack = []
+    for line in _mask(body).splitlines():
+        directive = re.match(r'\s*#(if|elseif|else|endif)\b', line)
+        if not directive:
+            tokens = ''.join(line.split())
+            paths = [path + tokens for path in paths]
+        elif directive[1] == 'if':
+            stack.append((paths, [], False))
+            paths = ['']
+        elif directive[1] in ('elseif', 'else'):
+            prefix, finished, _ = stack[-1]
+            stack[-1] = (prefix, finished + paths, directive[1] == 'else')
+            paths = ['']
+        else:
+            prefix, finished, has_else = stack.pop()
+            alternatives = set(finished + paths + ([] if has_else else ['']))
+            paths = [start + branch for start in prefix for branch in alternatives]
+    if stack:
+        raise ValueError('unterminated Swift build condition in optimizer')
+    return paths
+
+
+def swift_cases(fixtures=FIXTURES):
+    progress = (fixtures / 'UMAPProgressReferenceTests.swift').read_text()
+    definitions = (fixtures / 'UMAPProgressFixtures.swift').read_text()
+    graph = (fixtures / 'KNNMetricTests.swift').read_text()
+    curve = (fixtures / 'UMAPPublicCurveTests.swift').read_text()
     inventory = {}
 
     def add(call, expected, **values):
@@ -45,16 +72,24 @@ def swift_cases():
     default = re.search(r'default: prefix = "(\w+)"', progress)[1]
     prefixes = {route.strip(' .'): prefix for group, prefix in re.findall(r'case ([.\w, ]+): prefix = "(\w+)"', progress)
                 for route in group.split(',')}
+    metric_loop = re.search(r'for\s+metric:\s*KNNGraph\.Metric\?\s+in\s*\[([^]]*)\]', _mask(progress))
+    selectors = [{'nil': 'legacy', '.euclidean': 'explicit'}[metric.strip()]
+                 for metric in metric_loop[1].split(',') if metric.strip()]
     for route in routes:
         for dimension in dimensions:
             expected = progress_words[f'{prefixes.get(route, default)}-{dimension}']
-            for selector in ('legacy', 'explicit'):
+            for selector in selectors:
                 add(progress_call, expected, route=route, dimensions=dimension,
                     **{'metric == nil ? "legacy" : "explicit"': selector})
 
     graph_call, = calls(graph)
     distances = words(re.search(r'let expected: \[UInt32\] = \[([^]]+)\]', graph)[1])
-    for selector in ('legacy', 'explicit'):
+    graph_loop = re.search(r'for\s*\(entry,\s*graph\)\s+in\s*\[([^]]*)\]\.enumerated\(\)', _mask(graph))
+    for index, entry in enumerate(re.split(r'\)\s*,', graph_loop[1].strip().removesuffix(')'))):
+        arguments = re.fullmatch(r'\s*try\s+KNNGraph\.bruteForce\(values,\s*neighbors:\s*3(,\s*metric:\s*\.euclidean)?\s*', entry)
+        if not arguments or bool(arguments[1]) != (index != 0):
+            raise ValueError('compact graph overload disagrees with the enumerated case ID')
+        selector = 'legacy' if index == 0 else 'explicit'
         add(graph_call, distances, **{'entry == 0 ? "legacy" : "explicit"': selector})
 
     coefficient_call, curve_call = calls(curve)
@@ -71,6 +106,37 @@ def swift_cases():
 
 
 class FixtureProfileTests(unittest.TestCase):
+    def test_ordinary_inventory_loses_only_the_removed_selector_legs(self):
+        cases = set(ref.load_profile()['cases'])
+        for filename, before, after, missing in [
+            ('UMAPProgressReferenceTests.swift', '[nil, .euclidean]', '[nil]',
+             {name for name in cases if name.startswith('progress-') and name.endswith('-explicit')}),
+            ('KNNMetricTests.swift', ',\n                      try KNNGraph.bruteForce(values, neighbors: 3, metric: .euclidean)', '',
+             {'knn-explicit'}),
+        ]:
+            with self.subTest(fixture=filename), tempfile.TemporaryDirectory() as temp:
+                fixtures = Path(temp)
+                for name in ('UMAPProgressReferenceTests', 'UMAPProgressFixtures', 'KNNMetricTests', 'UMAPPublicCurveTests'):
+                    shutil.copyfile(FIXTURES / (name + '.swift'), fixtures / (name + '.swift'))
+                path = fixtures / filename
+                source = path.read_text()
+                self.assertEqual(source.count(before), 1)
+                path.write_text(source.replace(before, after))
+                self.assertEqual(set(swift_cases(fixtures)), cases - missing)
+
+    def test_conditional_pruning_guard_cannot_witness_every_build(self):
+        source = (ROOT / 'Sources/VectorCore/ManifoldLearning/UMAP.swift').read_text()
+        guard = 'guard weight > 0, Double(weight) >= pruneBelow else { continue }'
+        self.assertEqual(source.count(guard), 1)
+        for condition in ('DEBUG', '!DEBUG'):
+            conditional = f'#if {condition}\n{guard}\n#else\nguard weight > 0 else {{ continue }}\n#endif'
+            with self.subTest(condition=condition), patch.object(Path, 'read_text', return_value=source.replace(guard, conditional)):
+                with self.assertRaises(AssertionError):
+                    self.test_positive_pruning_witness_uses_the_optimizer_cutoff()
+        both = f'#if DEBUG\n{guard}\n#else\n{guard}\n#endif'
+        with patch.object(Path, 'read_text', return_value=source.replace(guard, both)):
+            self.test_positive_pruning_witness_uses_the_optimizer_cutoff()
+
     def test_profile_matches_swift_words_budgets_and_case_names(self):
         profile = ref.load_profile()
         inventory = swift_cases()
@@ -101,7 +167,9 @@ class FixtureProfileTests(unittest.TestCase):
         # its first sampling interval already exceeds the epoch count. Keep the
         # cutoff used by graphControlCrossesBlocksAndPrunesPositiveEdges bound to
         # the actual scheduling gate, which has no public edge-count observation.
-        optimizer = _mask((ROOT / 'Sources/VectorCore/ManifoldLearning/UMAP.swift').read_text())
-        tokens = ''.join(optimizer.split())
-        self.assertIn('letpruneBelow=parameters.epochs>10?Double(maxWeight)/Double(parameters.epochs):0', tokens)
-        self.assertIn('guardweight>0,Double(weight)>=pruneBelowelse{continue}', tokens)
+        source = (ROOT / 'Sources/VectorCore/ManifoldLearning/UMAP.swift').read_text()
+        optimizer, = [source[start:end] for name, start, end in _Scopes(source).bodies() if name == 'optimize']
+        for tokens in compilation_paths(optimizer):
+            self.assertIn('guardmaxWeight>0else{return}letpruneBelow=parameters.epochs>10?Double(maxWeight)/Double(parameters.epochs):0', tokens)
+            self.assertIn('forein0..<edges.count{letweight=edges.weights[e]'
+                          'guardweight>0,Double(weight)>=pruneBelowelse{continue}letinterval=Double(maxWeight)/Double(weight)', tokens)

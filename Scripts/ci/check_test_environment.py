@@ -51,12 +51,38 @@ def qualified_alias(chain, names):
     return any(chain == name or chain.endswith('.' + name) for name in names)
 
 
-def discover(source, shared_constants=None):
+def static_receivers(source):
+    """Qualified stored environment dictionaries and enum cases with dictionary-like names."""
+    dictionaries, cases = set(), set()
+    if 'static' not in source and not re.search(r'\bcase\b[^\n{}]*\b(?:env|environment)\b', source):
+        return dictionaries, cases
+    mask = _mask(source)
+    scopes = _Scopes(source)
+    types = {match.end() - 1: (match[1], match[2]) for match in re.finditer(
+        r'\b(enum|struct|class|actor|extension)\s+([\w.]+)[^{}]*?\{', mask)}
+    for member in re.finditer(r'\bstatic\s+(?:let|var)\s+(\w+)(?:\s*:[^=\n]+)?\s*=\s*'
+                              r'(?:Foundation\s*\.\s*)?ProcessInfo\s*\.\s*processInfo\s*\.\s*environment\b'
+                              r'(?!\s*[.\[])|\bcase\s+([^{}\n]+)', mask):
+        scope = scopes.at[member.start()]
+        if scopes.opens[scope] not in types:
+            continue
+        names = [types[scopes.opens[parent]][1] for parent in sorted(scopes.ancestors[scope]) if scopes.opens[parent] in types]
+        owner = '.'.join(names) + '.'
+        if member[1]:
+            dictionaries.add(owner + member[1])
+        elif types[scopes.opens[scope]][0] == 'enum':
+            for name in re.findall(r'(?:^|,)\s*(env|environment)\b', member[2]):
+                cases.add(owner + name)
+    return dictionaries, cases
+
+
+def discover(source, shared_constants=None, *, static_members=None):
     mask = _unbacktick(_mask(source, keep_interpolations=True))
     constants = dict(shared_constants or {})
     constants.update(string_constants(source))
     info = {'ProcessInfo.processInfo', 'Foundation.ProcessInfo.processInfo'}
     aliases = {'environment', 'env'}
+    dictionaries, enum_cases = static_members if static_members is not None else static_receivers(source)
     assignments = []
     for match in re.finditer(r'\b(?:let|var)\s+(\w+)(?:[ \t]*:[^=\n]+)?\s*=\s*', source):
         if mask[match.start():match.start() + 3] not in ('let', 'var'):
@@ -67,15 +93,16 @@ def discover(source, shared_constants=None):
     for _ in range(len(assignments) + 1):
         prior = (set(info), set(aliases))
         for name, rhs, end in assignments:
-            if re.match(r'\s*\[', mask[end:]):
+            if rhs in enum_cases or re.match(r'\s*\[', mask[end:]):
                 continue  # A subscript value is not an alias of the dictionary.
             if qualified_alias(rhs, info):
                 info.add(name)
-            if qualified_alias(rhs, aliases) or qualified_alias(rhs, (owner + '.environment' for owner in info)):
+            if rhs in dictionaries or qualified_alias(rhs, aliases) or qualified_alias(rhs, (owner + '.environment' for owner in info)):
                 aliases.add(name)
         if prior == (info, aliases):
             break
-    receivers = sorted(aliases | {name + '.environment' for name in info}, key=len, reverse=True)
+    snapshots = {name + '.environment' for name in info}
+    receivers = sorted(aliases | dictionaries | snapshots, key=len, reverse=True)
     receiver = (r'(?<![\w.])(?:\w+\s*\.\s*)*?(?P<dictionary>'
                 + '|'.join(chain_pattern(name) for name in receivers) + r')\b')
     reads, writes, unresolved = set(), set(), set()
@@ -94,6 +121,9 @@ def discover(source, shared_constants=None):
         owner = next((scopes.name[i] for i in sorted(scopes.ancestors[scopes.at[offset]], reverse=True) if scopes.name[i]), '<file>')
         return owner + ':' + expression
     for match in re.finditer(receiver + r'\s*\[', mask):
+        chain = re.sub(r'\s+', '', match[0][:-1])
+        if chain in enum_cases:
+            continue
         end = mask.find(']', match.end())
         expression = source[match.end():end].strip() if end >= 0 else '<unterminated>'
         key = literal(expression) or constants.get(expression)
@@ -118,17 +148,24 @@ def discover(source, shared_constants=None):
     # Other operations on a known environment dictionary require a named review.
     known_members = set()
     for match in re.finditer(receiver, mask):
-        member = re.search(r'\.\s*environment$', match[0])
-        if member:
-            known_members.add(match.start() + member.start())
+        enum_case = re.sub(r'\s+', '', match[0]) in enum_cases
+        property_access = re.search(r'\.\s*environment$', match[0])
+        if enum_case:
+            if property_access:
+                known_members.add(match.start() + property_access.start())
+            continue
         rest = mask[match.end():]
         before = mask[max(0, match.start() - 200):match.start()]
+        # Leave an unrecognized parenthesized object.environment subscript to the
+        # unresolved-receiver check below. Passing the dictionary to a helper is separate.
+        if property_access and (match['dictionary'] != 'environment' or not re.match(r'\s*\)\s*\[', rest)):
+            known_members.add(match.start() + property_access.start())
         if re.match(r'\s*\[', rest):
             continue
         member = re.match(r'\s*\.\s*(\w+)', rest)
         if member:
             unresolved.add(unresolved_site('<environment member:' + member[1] + '>', match.start()))
-        elif '.' in match['dictionary']:
+        elif re.sub(r'\s+', '', match['dictionary']) in snapshots:
             if re.search(r'\b(?:let|var)\s+\w+(?:\s*:[^=\n]+)?\s*=\s*$', before):
                 continue
             unresolved.add(unresolved_site('<environment snapshot>', match.start()))
@@ -234,8 +271,12 @@ def check(root, controls, special):
     issues = []
     used = set()
     shared = {}
+    static_members = (set(), set())
     for path in (root / 'Tests').rglob('*.swift'):
         source = path.read_text()
+        dictionaries, cases = static_receivers(source)
+        static_members[0].update(dictionaries)
+        static_members[1].update(cases)
         # Only file-level declarations may supply keys in a different source file.
         values = string_constants(source)
         for match in re.finditer(r'^(?:(?:public|package|internal) )?(?:let|var)\s+(\w+)\b', source, re.M):
@@ -244,7 +285,7 @@ def check(root, controls, special):
             shared[name] = value if name not in shared or shared[name] == value else None
     for path in sorted((root / 'Tests').rglob('*.swift')):
         relative = path.relative_to(root).as_posix()
-        reads, _, unresolved = discover(path.read_text(), shared)
+        reads, _, unresolved = discover(path.read_text(), shared, static_members=static_members)
         for expression in unresolved:
             entry = special.get(relative, {}).get(expression)
             if (not entry or not entry.get('reason') or not isinstance(entry.get('keys'), list)

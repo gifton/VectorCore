@@ -185,6 +185,29 @@ class CommittedGuideTests(unittest.TestCase):
         self.command('--write')
         self.assertEqual(self.guide.read_bytes(), current)
 
+    def test_check_rejects_unmapped_added_changed_and_api_entries(self):
+        for section in ('Added', 'Changed', 'API'):
+            with self.subTest(section=section):
+                # O03's historical exemption applies only to its named internal storage change.
+                title = 'Independent consumer entry (O03).'
+                self.guide.write_text(GUIDE)
+                self.changelog.write_text(CHANGELOG.replace('## [0.3.3]',
+                    f'### {section}\n\n- **{title}** Body.\n\n## [0.3.3]'))
+                self.command('--write')
+                output = self.command('--check', expected=1)
+                self.assertIn(title, output)
+                self.assertIn(section, output)
+
+    def test_new_item_number_maps_to_its_source_row(self):
+        self.guide.write_text(GUIDE.replace('E02 (0123456)', 'E02 (0123456), item 3.5'))
+        self.changelog.write_text(CHANGELOG)
+        self.command('--write')
+        self.changelog.write_text(CHANGELOG.replace('### Added\n',
+            '### Added\n\n- **UMAP starting positions (item 3.5).** Body.\n'))
+        self.command('--write')
+        self.assertIn('| CL-01 | Added | UMAP starting positions (item 3.5). | item 3.5 | BH-02 |', self.guide.read_text())
+        self.check_idempotence()
+
     def test_check_rejects_and_write_repairs_a_wrong_source_key(self):
         self.guide.write_text(GUIDE.replace('Behaviour.', 'Behaviour described in detail. ' * 8))
         self.changelog.write_text(CHANGELOG)
@@ -322,8 +345,7 @@ class CommittedGuideTests(unittest.TestCase):
         self.changelog.write_text(CHANGELOG)
         self.command('--write')
         current = self.guide.read_text()
-        widget = '- **`Widget` (S01).** Body.'
-        inserted = CHANGELOG.replace(widget, '- **Independent entry.**\n\n' + widget)
+        inserted = CHANGELOG.replace('### Added\n', '### Documentation\n\n- **Independent entry.**\n\n### Added\n', 1)
         self.changelog.write_text(inserted)
         self.command('--check', expected=1)
         self.command('--write')

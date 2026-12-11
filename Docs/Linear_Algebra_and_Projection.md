@@ -187,8 +187,10 @@ packed data and O(n·k) graph. It is not a corpus-scale ANN substitute.
 UMAP builds fuzzy graph weights and optimizes coordinates with seeded SGD.
 A supplied ANN graph can avoid brute-force construction, but layout still
 has graph-sized work/storage and depends on graph quality, configuration, and
-initialization. The API returns coordinates, not a fitted transform for new
-points. A low-dimensional visual separation is not proof of semantic clusters.
+initialization. To place new points on those coordinates, pass the original
+reference vectors and the fitted coordinate array to `Operations.umapPlacementStart`.
+See [UMAP starting positions](UMAP_Placement.md). A low-dimensional visual
+separation is not proof of semantic clusters.
 See [UMAP implementation](../Sources/VectorCore/ManifoldLearning/UMAP.swift)
 and [UMAPTests](../Tests/ComprehensiveTests/UMAPTests.swift).
 
@@ -266,8 +268,9 @@ constructs these values and compiles an exhaustive stage switch.
 
 The four fit stages are closed from retained revision
 `a676d9745dec60450a2f1ff86da94824eb8b4f5e` through the remaining pre-release 0.4.0
-development and all 0.4.x. Placement cannot add cases to this enum in that interval;
-it must reuse the existing meanings or use a separately designed progress type.
+development and all 0.4.x. Placement uses `UMAPPlacementProgress.Stage`.
+Later releases may add placement stages. Include a `default` case in switches
+over the placement stages.
 This is source compatibility, not an ABI guarantee.
 
 Real fit events have `total > 0` and `0 <= completed <= total`. Within an emitted

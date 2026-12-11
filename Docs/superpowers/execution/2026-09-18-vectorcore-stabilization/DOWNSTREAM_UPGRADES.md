@@ -14,6 +14,8 @@
 
 - **Consumer API update, 2026-11-22:** UMAP progress (NA-16) and cooperative cancellation (BH-68) are included below. LM-09 records the earlier limitation; its UMAP cancellation portion is superseded by BH-68. Corpus budgets and the other manifold/PCA APIs remain outside this delivery. Release qualification stays paused.
 
+- **Placement update, 2026-12-10.** NA-18 records starting positions for new points, the caller-supplied neighbor route, placement stages and error handling.
+
 ## How to use this
 
 Upgrade in this order. (1) Make the client compile: work through section 1 (removed or renamed API, each with its replacement) and section 2 (changed signatures: new parameters, types, `throws`/`async`). (2) Rebuild every binary that links VectorCore from source: the package is not built with library evolution, and section 4 lists the layout and mangled-name changes that make old binaries invalid. (3) Audit section 3 line by line against the client's tests and assumptions: those changes compile silently and alter scores, rankings, NaN and tie handling, defaults, validation order, error kinds and traps. (4) Re-measure anything section 5 touches. (5) Consider section 6. (6) If the client uses `VectorCoreBenchmarking`, `vectorcore-bench` reports or the C headers, read section 7. (7) Read Appendix E for what the target does not promise. Each row has an ID, the change, the consumer action, its source and a tag; a row that names symbols lists them in backticks as `Type.member` paths from the public symbol graph. Rows never state an impact the sources do not state.
@@ -25,7 +27,7 @@ Upgrade in this order. (1) Make the client compile: work through section 1 (remo
 | 3. Behaviour changes | 68 |
 | 4. ABI/layout | 10 |
 | 5. Performance | 10 |
-| 6. New APIs | 17 |
+| 6. New APIs | 18 |
 | 7. Benchmarking and C | 14 |
 | Appendix E. Limitations | 10 |
 
@@ -248,6 +250,7 @@ A curated subset of the 280 added symbol-graph keys (all are in `symbol-diff/add
 | NA-15 | `Operations.umapCurveParameters(spread:minDist:)`. | Obtain the throwing Float `(a, b)` tuple used by both UMAP entry points; handle invalid inputs and coefficient-range failures. | CA02 (2026-11-18); `UMAPCurveFitSuite`, `UMAPRangeContractTests`, `UMAPCurveConsumer.swift` | stated |
 | NA-16 | `UMAPProgress` with nested `Stage`, immutable fields and public `init(stage:completed:total:)` preserving supplied counts; final `progress:` overloads for both `Operations.umap` entries. | Optionally observe synchronous stage counts or construct synthetic mapping inputs. Real events have positive totals; synthetic values need not. The four stages are closed from a676d97 through pre-release 0.4.0 and all 0.4.x. Existing calls/function references remain; cancellation also changes for those calls (BH-68). | CA03 (2026-11-22); `UMAPProgressTests`; `UMAPProgressConsumer.swift` | stated |
 | NA-17 | `KNNGraph.Metric` (`.euclidean`, `.cosine`), final `metric:` builder overload, and `UMAPConfig.metric` with an additive initializer. | Opt in with `metric: .cosine`. Zero/nonfinite rows throw `.invalidData` identifying the row. Default construction remains Euclidean; supplied graphs ignore the field, and PCA uses original vectors. Old callable signatures remain available. | CA04 (2026-11-23); `KNNMetricTests`; `UMAPMetricTests`; `KNNMetricConsumer.swift` | stated |
+| NA-18 | `Operations.umapPlacementStart` and `UMAPPlacementConfig` place queries against reference vectors and fixed coordinates. `BipartiteKNNGraph` accepts supplied rows or builds them with `bruteForce(_:referenceVectors:neighbors:metric:progress:)`. | Handle future cases of `UMAPPlacementProgress.Stage` with a `default`. Invalid dimensions or unrepresentable counts throw `.invalidDimension`. Malformed graph rows, ragged vectors, mismatched graph or coordinate counts, nonfinite values and zero cosine vectors throw `.invalidData`. Fit uses `.dimensionMismatch` for corresponding shape mismatches. Numerical failures throw `.operationFailed` and cooperative cancellation throws `CancellationError`. | item 3.5 (5032010), CL-01, [placement contract](../../../UMAP_Placement.md) | stated |
 
 ## 7. VectorCoreBenchmarking, `vectorcore-bench` and C-surface changes
 
@@ -285,7 +288,7 @@ CL keys number the top-level bullets of `CHANGELOG.md` `[Unreleased]` at the cur
 
 | Key | Section | Entry (title as written) | Task (commit) | Rows |
 |---|---|---|---|---|
-| CL-01 | Added | UMAP starting positions (item 3.5). | none | none |
+| CL-01 | Added | UMAP starting positions (item 3.5). | item 3.5 (5032010) | NA-18 |
 | CL-02 | Added | Public initializers for `Tuning` and `CalibrationProbes` (VC-F008). | VC-F008 (a8f1fd5) | NA-14 |
 | CL-03 | Added | `VectorCoreCompiledFeatures` (V02). | V02 | BC-03, NA-10, NA-13 |
 | CL-04 | Added | `ComputeDevice.isSupportedByCore` and `ComputeDevice.coreSupportedDevices`. | D02 (93e08c4) | NA-02 |

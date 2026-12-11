@@ -21,7 +21,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / 'Docs/superpowers/execution/2026-09-18-vectorcore-stabilization/DOWNSTREAM_UPGRADES.md'
 CHANGELOG = ROOT / 'CHANGELOG.md'
-TASK = r'(?:[A-Z]\d{2}|#\d+)'
+TASK = r'(?:[A-Z]\d{2}|#\d+|item \d+(?:\.\d+)+)'
 TRAILING_TASKS = re.compile(r'\((' + TASK + r'(?:,\s*' + TASK + r')*)\)\.?\s*$')
 TABLE_HEADER = re.compile(r'^(?P<heading> {0,3}\|?[ \t]*ID[ \t]*\|[^\n]*)\n(?P<rule>[ \t:|-]+)$', re.M)
 CELL = r'(?:\\[^\n]|[^\\|\n])*'
@@ -31,6 +31,9 @@ ROW = re.compile(r'^ {0,3}\|?[ \t]*(?P<id>(?!CL-)[A-Z]+-\d+)[ \t]*\|'
 CL_KEY = re.compile(r'\bCL-\d+\b')
 APPENDIX_ROW = re.compile(r'^\| (CL-\d+) \| (\w+) \| (.+?) \| (.*?) \| (.*?) \|$', re.M)
 SECTION_TABLE = re.compile(r'^\| Section \| Rows \|\n\|---\|---\|\n(?:\|.*\|\n)+', re.M)
+
+# O03 removed redundant internal allocations and preserved the public call contract.
+ROW_EXEMPTIONS = {('Changed', 'Redundant storage detaches and unused result-array initializations are removed (O03).')}
 
 # Literal citations retained for the attribution decisions recorded on PR 78.
 # Remove a row here when its Source and Appendix A mapping have been reconciled.
@@ -275,6 +278,13 @@ def main(argv=None):
                 print(f'first difference at line {number}:\n  committed:   {old}\n  regenerated: {new}')
                 break
         print('DOWNSTREAM_UPGRADES.md is stale; run: python3 Scripts/ci/downstream_appendices.py --write')
+        return 1
+    index = regenerated.split('## Appendix A.', 1)[1].split('## Appendix B.', 1)[0]
+    unmapped = [f'{key} ({section}): {title}' for key, section, title, _, rows in APPENDIX_ROW.findall(index)
+                if section in {'Added', 'Changed', 'API'} and (not rows.strip() or rows.strip() == 'none')
+                and (section, title) not in ROW_EXEMPTIONS]
+    if unmapped:
+        print('Appendix A needs a downstream row for each entry:\n  ' + '\n  '.join(unmapped), file=sys.stderr)
         return 1
     print('DOWNSTREAM_UPGRADES.md is current')
     return 0

@@ -2,6 +2,18 @@ import Testing
 @testable import VectorCore
 
 @Suite struct PCAControlRouteTests {
+    @Test func capturedTransformsMatchIndependentPublicCalls() throws {
+        let fixture = PCAControlFixture.exactSmall
+        let captured = try fixture.capture()
+        let vectors = fixture.vectors()
+        let model = try PCAModel.fit(vectors, components: fixture.shape.count, config: fixture.config)
+
+        let single = try vectors.flatMap { try model.transform($0.toArray()) }
+        let batch = try model.transform(vectors).flatMap { $0 }
+        #expect(captured["single"] == single.map { UInt64($0.bitPattern) })
+        #expect(captured["batch"] == batch.map { UInt64($0.bitPattern) })
+    }
+
     @Test func alphaFixturesExerciseExactAndSketchFactorizations() throws {
         for fixture in PCAControlFixture.allCases {
             let calls = PCAFactorizationCalls()

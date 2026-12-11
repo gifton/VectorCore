@@ -556,5 +556,75 @@
         }
       }
     }
+  },
+  "capturedTransformRoutes": {
+    "test": "PCAControlRouteTests.capturedTransformsMatchIndependentPublicCalls",
+    "fixture": "exactSmall (8 by 6, 2 components)",
+    "referenceHostSingleAndBatchDifferences": {
+      "exactSmall": 8,
+      "exactSquare": 81,
+      "exactTall": 82,
+      "noPower": 548,
+      "sketchLarge": 2073,
+      "sketchTall": 363,
+      "sketchWide": 32,
+      "uncentered": 539
+    },
+    "exactSmallSingleWords": [
+      1080334230,
+      3228576990,
+      3220487812,
+      1080743872,
+      1066993292,
+      3228456433,
+      3214298578,
+      3223653928,
+      3227613022,
+      1040086602,
+      3231336526,
+      3206956595,
+      1087888352,
+      1077466263,
+      3181940280,
+      1082179901
+    ],
+    "exactSmallBatchWords": [
+      1080334231,
+      3228576990,
+      3220487812,
+      1080743872,
+      1066993294,
+      3228456433,
+      3214298578,
+      3223653928,
+      3227613020,
+      1040086594,
+      3231336526,
+      3206956592,
+      1087888351,
+      1077466262,
+      3181940287,
+      1082179901
+    ],
+    "isolatedRuns": {
+      "single-from-batch": {
+        "replaced": "try projectionWords(data.map { try fit.transform($0.toArray()) })",
+        "withExpression": "try projectionWords(fit.transform(data))",
+        "exitCode": 1,
+        "receipt": "Test capturedTransformsMatchIndependentPublicCalls() recorded an issue at PCAControlRouteTests.swift:13:9: Expectation failed: captured[\"single\"] == single.map { UInt64($0.bitPattern) }"
+      },
+      "batch-from-single": {
+        "replaced": "try projectionWords(fit.transform(data))",
+        "withExpression": "try projectionWords(data.map { try fit.transform($0.toArray()) })",
+        "exitCode": 1,
+        "receipt": "Test capturedTransformsMatchIndependentPublicCalls() recorded an issue at PCAControlRouteTests.swift:14:9: Expectation failed: captured[\"batch\"] == batch.map { UInt64($0.bitPattern) }"
+      },
+      "restored": {
+        "replaced": "",
+        "withExpression": "",
+        "exitCode": 0,
+        "receipt": "Test capturedTransformsMatchIndependentPublicCalls() passed after 0.001 seconds."
+      }
+    }
   }
 }

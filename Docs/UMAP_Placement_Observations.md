@@ -2,7 +2,7 @@
 
 ## 10 December 2026 — row minimum including zero
 
-On the Apple M3 Max reference host, the Release probe built from `4c905e7eec2520fa34344d4c411af87fd52fcf08` used the minimum distance in each row as rho. The script built both the probe and VectorCore from that Git snapshot. A reused probe reports its embedded build revision through `--revision`.
+On the Apple M3 Max reference host, the Release probe built from `4c905e7eec2520fa34344d4c411af87fd52fcf08` used the minimum distance in each row as rho. The script built both the probe and VectorCore from that Git snapshot. For a reused probe, the observer copies the executable into the output directory, reads its embedded build revision with `--revision`, hashes the copy and runs it. Swift and Xcode version queries describe the observer host.
 The executable SHA-256 was `8bbb56b8814a53a033af38aa60e8c9a957739cf545b351f95b0e9eec614f0147`. The machine-readable metadata, inputs, raw outputs and timing samples are retained outside the repository. This page is the committed record.
 
 The host ran macOS 27.0.1 (26A434), Xcode 27.2 (27B52) and Swift 6.4.2. The quality run used Python 3.14.1, NumPy 2.5.5, SciPy 1.18.1 and Numba 0.68.1 with the pinned upstream source and the fixtures described below.
@@ -56,7 +56,7 @@ Each performance process made two warm-up calls and seven timed calls. The p95 i
 
 ## Historical run on 30 November 2026
 
-The following measurements used the earlier nearest-positive rho rule. The December results above use the rule adopted before first use.
+The 30 November development run used the nearest-positive rho rule. The 10 December run above used the row minimum, including zero.
 
 These observations describe the initial [rowLocalMembershipV1](UMAP_Placement.md)
 implementation on one host. They are not a performance gate, Python parity claim,

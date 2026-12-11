@@ -25,6 +25,35 @@ struct UMAPPlacementBatchTests {
                            references: Array(data.prefix(257)), metric: metric)
     }
 
+    private func wideAxis(_ x: Float, _ y: Float) -> DynamicVector {
+        DynamicVector([x, y] + Array(repeating: 0, count: 766))
+    }
+
+    @Test(arguments: [KNNGraph.Metric.euclidean, .cosine])
+    func lastReferenceInTheNextBlockIsTheNearest(metric: KNNGraph.Metric) throws {
+        let references = Array(repeating: wideAxis(0, 1), count: 256) + [wideAxis(1, 0)]
+        let graph = try BipartiteKNNGraph.bruteForce([wideAxis(2, 0)], referenceVectors: references,
+                                                     neighbors: 5, metric: metric)
+        #expect(graph.neighborIndices == [256, 0, 1, 2, 3])
+    }
+
+    @Test(arguments: [KNNGraph.Metric.euclidean, .cosine])
+    func distinctQueryAtTheNextBlockSelectsItsOwnReference(metric: KNNGraph.Metric) throws {
+        let references = [wideAxis(1, 0), wideAxis(0, 1)]
+        let queries = Array(repeating: wideAxis(2, 0), count: 256) + [wideAxis(0, 2)]
+        let expectedIndices: [Int32] = Array(repeating: 0, count: 256) + [1]
+        let built = try BipartiteKNNGraph.bruteForce(queries, referenceVectors: references, neighbors: 1, metric: metric)
+        #expect(built.neighborIndices == expectedIndices)
+        let supplied = try BipartiteKNNGraph(queryCount: queries.count, referenceCount: references.count,
+            rowOffsets: Array(0...queries.count), neighborIndices: expectedIndices,
+            distances: Array(repeating: metric == .cosine ? 0 : 1, count: queries.count))
+        for graph: BipartiteKNNGraph? in [nil, supplied] {
+            let placement = try Operations.umapPlacementStart(queries, referenceVectors: references,
+                referenceCoordinates: [0, 10], dimensions: 1, graph: graph, config: .init(neighbors: 1, metric: metric))
+            #expect(placement.coordinates == Array(repeating: Float(0), count: 256) + [10])
+        }
+    }
+
     private func compareBatches(target: DynamicVector, others: [DynamicVector],
                                 references: [DynamicVector], metric: KNNGraph.Metric) throws {
         let coordinates = UMAPProgressFixtures.initial(count: references.count, dimensions: 3).flatMap { $0 }

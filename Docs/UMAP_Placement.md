@@ -154,7 +154,7 @@ tolerance = 1e-5 * max(1, target)
 ```
 
 The row minimum includes an exact zero distance even when the original vectors differ.
-This rule changed before first use of `rowLocalMembershipV1`. Every entry participates.
+The 30 November 2026 development observation used the nearest positive distance. The 10 December observation uses the row minimum. Every entry participates.
 When all deltas are zero or `z >= target`, the pre-floor bandwidth is zero. Otherwise solve
 `z + sum(exp(-delta[j] / sigma), positive deltas) = target` in log bandwidth.
 With `u[j] = log(delta[j])`, `p = m-z` and
@@ -254,7 +254,7 @@ For R references, Q queries, input dimension D, output dimension L, E supplied
 edges and built degree K, supplied placement has expected work
 `O((R+Q)D + RL + EL)`, including at most 66 membership-sum evaluations per
 nonmatching row (two bracket endpoints and up to 64 bisections).
-Every call validates and indexes references. Fingerprint collisions can increase
+Placement validates the references even for an empty query batch. A nonempty batch also builds the exact-match index. Fingerprint collisions can increase
 lookup work. Building neighbors additionally costs `O(QR(D+K))` with the initial
 sorted bounded top-k implementation. Storage is linear in packed inputs, graph
 entries, reference coordinates and outputs; no dense Q×R distance matrix is used.

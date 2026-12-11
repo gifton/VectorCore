@@ -55,4 +55,35 @@ struct UMAPPlacementInterpolationTests {
         let position = try supplied([1, 1, 1, last], coordinates: [0, 0, 0, 10])
         #expect(abs(position - expected) < 1e-5)
     }
+
+    @Test func coordinateNumeratorRetainsTheUnitBetweenLargeOppositeTerms() throws {
+        // Equal memberships give the mean (2^53 + 1 − 2^53) / 3.
+        let large: Float = 0x1p53
+        let position = try supplied([0, 0, 0], coordinates: [large, 1, -large])
+        #expect(Float(position).bitPattern == Float(1.0 / 3.0).bitPattern)
+    }
+
+    @Test func aFiniteSolvedBandwidthBelowTheRowFloorUsesTheFloor() throws {
+        let high = 1.0001
+        let floor = 1e-3 * (1 + high) / 2
+        // At degree two, exp(-delta / sigma) = log₂(3) − 1 before the floor.
+        let solved = -(high - 1) / log(log2(3.0) - 1)
+        #expect(solved > 0 && solved < floor)
+        let weight = exp(-(high - 1) / floor)
+        let position = try supplied([1, high], coordinates: [0, 10])
+        #expect(abs(position - 10 * weight / (1 + weight)) < 1e-6)
+    }
+
+    @Test func lowerEndpointWithinToleranceSetsThePlacementCoordinate() throws {
+        let zeros = 14, positives = 16_370
+        let target = log2(Double(zeros + positives) + 1)
+        let tolerance = 1e-5 * target
+        let epsilon = min(tolerance / 4, (target - Double(zeros)) / 2)
+        // For equal unit deltas the lower endpoint contributes epsilon in total.
+        #expect(abs(Double(zeros) + epsilon - target) <= tolerance)
+        let expected = Float(epsilon / (Double(zeros) + epsilon))
+        let distances = Array(repeating: 0.0, count: zeros) + Array(repeating: 1.0, count: positives)
+        let position = try supplied(distances, coordinates: distances.map(Float.init))
+        #expect(Float(position).bitPattern == expected.bitPattern)
+    }
 }

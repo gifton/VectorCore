@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / 'Docs/superpowers/execution/2026-09-18-vectorcore-stabilization/DOWNSTREAM_UPGRADES.md'
 CHANGELOG = ROOT / 'CHANGELOG.md'
 TASK = r'(?:[A-Z]\d{2}|#\d+|item \d+(?:\.\d+)+)'
+SOURCE_TASK = re.compile(r'(?:\b|(?=#))' + TASK + r'(?!\w|\.\d)')
 TRAILING_TASKS = re.compile(r'\((' + TASK + r'(?:,\s*' + TASK + r')*)\)\.?\s*$')
 H3 = re.compile(r'^ {0,3}###(?=[ \t]|$)(.*?)(?:[ \t]+#+)?[ \t]*$')
 TABLE_HEADER = re.compile(r'^(?P<heading> {0,3}\|?[ \t]*ID[ \t]*\|[^\n]*)\n(?P<rule>[ \t:|-]+)$', re.M)
@@ -174,7 +175,8 @@ def _rewrite_source_keys(guide, source_rows, entries, previous, carried_keys):
 
 
 def rows_for_tasks(tasks, sources):
-    found = {key for key, source in sources.items() if any(re.search(r'\b' + re.escape(task) + r'\b', source) for task in tasks)}
+    wanted = set(tasks)
+    found = {key for key, source in sources.items() if wanted.intersection(SOURCE_TASK.findall(source))}
     return sorted(found, key=lambda key: (key.split('-')[0], int(key.split('-')[1])))
 
 

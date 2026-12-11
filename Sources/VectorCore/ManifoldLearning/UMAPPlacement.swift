@@ -31,7 +31,7 @@ extension Operations {
     /// Per-query arithmetic is fixed within one binary, platform and floating-point environment.
     /// `correspondingRowsHaveIdenticalWords` and `wideRowsCrossReferenceAndQueryBlocks` compare batch positions.
     ///
-    /// The supplied route still validates original references and constructs a per-call
+    /// The supplied route validates the original references. A nonempty query batch builds an
     /// exact-match index. Expected work is O((R+Q)D + RL + EL), with up to 66 membership-sum
     /// evaluations per nonmatching row (two endpoints and 64 bisections). Hash collisions can increase lookup work.
     /// Building neighbors additionally costs O(QR(D+K)). Storage stays linear in packed

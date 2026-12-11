@@ -60,6 +60,13 @@ struct UMAPPlacementArithmeticTests {
         return deltas.map { $0.isZero ? 1 : exp(-exp(log($0) - effective)) }
     }
 
+    @Test func midpointOrderPreservesTheIndependentlyComputedMembershipWords() throws {
+        let distances: [Double] = [0, 1, 11]
+        let expected = try weights(distances)
+        let actual = try UMAPPlacementCalibration.calibrate(distances[...], query: 0)
+        #expect(actual.memberships.map(\.bitPattern) == expected.map(\.bitPattern))
+    }
+
     @Test(arguments: [KNNGraph.Metric.euclidean, .cosine])
     func orderedArithmeticMatchesDistanceAndCoordinateWords(metric: KNNGraph.Metric) throws {
         func vector(_ row: Int) -> [Float] {

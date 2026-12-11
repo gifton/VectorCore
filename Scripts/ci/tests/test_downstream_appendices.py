@@ -293,6 +293,43 @@ class CommittedGuideTests(unittest.TestCase):
         self.assertIn('| CL-01 | Added | UMAP starting positions (item 3.5). | item 3.5 | BH-02 |', self.guide.read_text())
         self.check_idempotence()
 
+    def test_auto_mapping_requires_the_complete_dotted_item(self):
+        for source, entry, expected in [('3.6.1', '3.6', False), ('3.6', '3.6.1', False),
+                                        ('3.6.1', '3.6.2', False), ('3.6.1', '3.6.1', True)]:
+            with self.subTest(source=source, entry=entry):
+                row = f'| BH-03 | New method. | Call it. | item {source}. | stated |'
+                last = row_line(GUIDE, 'BH-02')
+                self.guide.write_text(GUIDE.replace(last, last + '\n' + row))
+                title = f'An additional method (item {entry}).'
+                self.changelog.write_text(CHANGELOG.replace('## [0.3.3]', f'### Added\n\n- **{title}**\n\n## [0.3.3]'))
+                self.command('--write')
+                if expected:
+                    self.assertIn(f'| {title} | item {entry} | BH-03 |', self.guide.read_text())
+                    self.check_idempotence()
+                else:
+                    self.assertIn(title, self.command('--check', expected=1))
+                    self.assertIn(f'| {title} | item {entry} | none |', self.guide.read_text())
+
+    def test_documentation_only_provider_hooks_needs_a_row_under_api(self):
+        text = self.changelog.read_text()
+        start = text.index('- **Provider hooks.**')
+        end = text.index('\n\n', start)
+        self.changelog.write_text(text[:start] + '### API\n\n' + text[start:end] + '\n\n### Documentation' + text[end:])
+        self.command('--write')
+        self.assertIn('(API): Provider hooks.', self.command('--check', expected=1))
+
+    def test_issue_and_letter_task_ids_still_map_as_complete_ids(self):
+        title = 'Consumer options (X99, #73).'
+        extra = ['| BH-03 | Third. | Do. | X99. | stated |',
+                 '| BH-04 | Fourth. | Do. | issue #73. | stated |',
+                 '| BH-06 | Another change. | Do. | X990, #730. | stated |']
+        last = row_line(GUIDE, 'BH-02')
+        self.guide.write_text(GUIDE.replace(last, '\n'.join([last, *extra])))
+        self.changelog.write_text(CHANGELOG.replace('## [0.3.3]', f'### Added\n\n- **{title}**\n\n## [0.3.3]'))
+        self.command('--write')
+        self.assertIn(f'| {title} | X99, #73 | BH-03, BH-04 |', self.guide.read_text())
+        self.check_idempotence()
+
     def test_check_rejects_and_write_repairs_a_wrong_source_key(self):
         self.guide.write_text(GUIDE.replace('Behaviour.', 'Behaviour described in detail. ' * 8))
         self.changelog.write_text(CHANGELOG)

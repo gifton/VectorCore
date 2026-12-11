@@ -98,6 +98,10 @@ def validate_ci(workflow)
 end
 
 # Deliberately narrow current workflow grammar: these checks do not prove arbitrary shell execution.
+def step_lines(step)
+  step['run'].to_s.gsub(/\\\n\s*/, ' ').lines.map { |line| line.strip.gsub(/[ \t]+/, ' ') }.reject(&:empty?)
+end
+
 def command_lines(job)
   assert_policy(!job.key?('if') && !job.key?('continue-on-error'), 'required jobs cannot be disabled or bypassed')
   job.fetch('steps', []).flat_map do |step|
@@ -105,8 +109,7 @@ def command_lines(job)
     next [] unless step.key?('run')
 
     assert_policy(!step.key?('if') || step['if'] == 'always()', 'required commands cannot be conditional')
-    step['run'].to_s.gsub(/\\
-\s*/, ' ').lines.map { |line| line.strip.gsub(/[ \t]+/, ' ') }.reject(&:empty?)
+    step_lines(step)
   end
 end
 
@@ -152,12 +155,21 @@ def validate_executable_contracts(workflow, workflows, root)
                 consumer.dig('strategy', 'fail-fast') == false, 'preserve both required consumer toolchains')
   command = 'python3 Scripts/ci/consumer_smoke.py'
   steps = consumer.fetch('steps')
-  run_index = steps.index { |step| step['run'].to_s.strip == command }
+  run_index = steps.index { |step| step_lines(step).include?(command) }
   assert_policy(run_index, 'missing executable command: public documentation consumers')
   setups = steps.select { |step| step['uses'].to_s.start_with?('maxim-lobanov/setup-xcode@') }
   assert_policy(setups.length == 1 && steps.index(setups.first) < run_index &&
                 !setups.first.key?('if') && setups.first.dig('with', 'xcode-version') == '${{ matrix.xcode }}',
                 'select the consumer matrix compiler before running public documentation consumers')
+  smoke = steps[run_index]
+  env = [workflow, consumer, smoke].reduce({}) { |scope, node| scope.merge(node.fetch('env', {})) }
+  assert_policy(env['VECTORCORE_CONSUMER_XCODE'] == '${{ matrix.xcode }}',
+                'check the effective consumer matrix compiler at build time')
+  overrides = %w[DEVELOPER_DIR TOOLCHAINS SWIFT_EXEC]
+  preamble = step_lines(smoke).take_while { |line| line != command }
+  assert_policy((env.keys & overrides).empty? &&
+                preamble.none? { |line| line.match?(/\b(?:DEVELOPER_DIR|TOOLCHAINS|SWIFT_EXEC|VECTORCORE_CONSUMER_XCODE)=/) },
+                'do not override the consumer matrix compiler')
   require_command(lines['platforms'], %r{\Axcodebuild -scheme VectorCore -configuration Release .*-destination "generic/platform=\$platform" .*CODE_SIGNING_ALLOWED=NO build -quiet\z}, 'Apple platform library compilation')
   require_command(lines['platforms'], %r{\Aswift build --build-tests --triple x86_64-apple-macosx14\.0 --scratch-path "\$RUNNER_TEMP/intel-test-build"\z}, 'Intel library/test compilation')
   sdk_names = command_lines(jobs.fetch('sdk-names', {}))

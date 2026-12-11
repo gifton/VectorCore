@@ -222,13 +222,15 @@ struct UMAPCancellationTests {
         #expect(witness.snapshot["borrow"] == values.count)
     }
 
-    @Test func standaloneGraphBuilderRetainsCancelledTaskBehavior() async throws {
-        let values = UMAPProgressFixtures.vectors()
+    @Test(arguments: [8, 257])
+    func standaloneGraphBuilderRetainsCancelledTaskBehavior(count: Int) async throws {
+        let values = UMAPProgressFixtures.vectors(count: count)
         let expected = try KNNGraph.bruteForce(values, neighbors: 3)
         let actual = try await Task {
             withUnsafeCurrentTask { $0?.cancel() }
             return try KNNGraph.bruteForce(values, neighbors: 3)
         }.value
+        #expect(actual.rowOffsets == expected.rowOffsets)
         #expect(actual.neighborIndices == expected.neighborIndices)
         #expect(actual.distances.map(\.bitPattern) == expected.distances.map(\.bitPattern))
     }

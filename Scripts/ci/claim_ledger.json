@@ -33216,18 +33216,22 @@
    "id": "ALPHA-INSTALL-C-0003",
    "path": "README.md",
    "symbol": "section VectorCore::section Installation",
-   "fingerprint": "06cf8563c41f4cc0",
-   "statement": "the example below selects the stable 0.3 line. clients moving to 0.4 should also read the [`simdstorage` migration guide](docs/simdstorage_migration.md).",
+   "fingerprint": "387ed03ccc4dad32",
+   "statement": "the example below allows releases from `0.3.3` up to, but excluding, `1.0.0`. this includes `0.4.0` when that release is available. clients moving to 0.4 should also read the [`simdstorage` migration guide](docs/simdstorage_migration.md).",
    "kind": "markdown",
    "lineHint": 25,
    "category": "non-claim",
-   "disposition": "not-a-claim",
-   "reason": "Identifies the stable installation line and links to the SIMDStorage migration guide.",
+   "disposition": "corrected",
+   "reason": "SwiftPM reports the compatible release range for the installation example.",
    "evidence": {
-    "kind": "none",
-    "reference": "",
-    "domain": "",
-    "limitations": ""
+    "kind": "dated-artifact",
+    "reference": {
+     "path": "Docs/reviews/2026-12-11-housekeeping/swiftpm-readme.json",
+     "date": "2026-12-11",
+     "sha256": "8112e7d0a1410420c8b7e130f70e3f627070e9df4b82c60a7b52406f226c9d6c"
+    },
+    "domain": "SwiftPM dump-package reported 0.3.3..<1.0.0. A fresh resolve with local tags 0.3.3 and 0.4.0 selected 0.4.0.",
+    "limitations": "The fixture uses local tags. The release record owns development-pin guidance."
    },
    "acceptedContract": null,
    "history": {
@@ -33236,7 +33240,15 @@
     "origin": "0.4.0-alpha.1 exact-version integration instructions, 2026-11-07",
     "originalRevision": "d33b1dd",
     "originalSymbol": "section VectorCore::section Installation",
-    "correctedIn": "2026-12-11 consumer installation guidance"
+    "correctedIn": "2026-12-11 SwiftPM range verification",
+    "superseded": [
+     {
+      "statement": "the example below selects the stable 0.3 line. clients moving to 0.4 should also read the [`simdstorage` migration guide](docs/simdstorage_migration.md).",
+      "fingerprint": "06cf8563c41f4cc0",
+      "symbol": "section VectorCore::section Installation",
+      "revision": "19a95c7"
+     }
+    ]
    }
   },
   {

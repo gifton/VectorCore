@@ -11,6 +11,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 ROOT = Path(__file__).resolve().parents[3]
 
 
+def target_build_settings(project):
+    """Follow the two native targets' configuration lists in the checked-in OpenStep project."""
+    from package_products import _strip_comments
+
+    object_id = r'[A-F0-9]{24}'
+    kinds = r'PBXNativeTarget|XCConfigurationList|XCBuildConfiguration'
+    # These three record types have flat fields and at most one nested dictionary (buildSettings).
+    records = re.findall(rf'\b({object_id})\s*=\s*\{{\s*isa\s*=\s*({kinds})\s*;'
+                         r'((?:[^{}]|\{[^{}]*\})*)\}\s*;', _strip_comments(project))
+    objects = {key: fields for key, _, fields in records}
+    for _, kind, fields in records:
+        if kind != 'PBXNativeTarget':
+            continue
+        target, = re.findall(r'\bname\s*=\s*([^;]+);', fields)
+        config_list, = re.findall(rf'\bbuildConfigurationList\s*=\s*({object_id})\s*;', fields)
+        configs, = re.findall(r'\bbuildConfigurations\s*=\s*\(([^)]*)\)', objects[config_list])
+        for key in re.findall(object_id, configs):
+            config = objects[key]
+            name, = re.findall(r'\bname\s*=\s*([^;]+);', config)
+            settings, = re.findall(r'\bbuildSettings\s*=\s*\{([^{}]*)\}', config)
+            yield target.strip('"'), name.strip('"'), settings
+
+
 class IOSQualificationTests(unittest.TestCase):
     def setUp(self):
         self.assertIsNotNone(importlib.util.find_spec('qualification_ios'), 'iOS qualification harness missing')
@@ -69,8 +92,16 @@ class IOSQualificationTests(unittest.TestCase):
         target = self.mod.destination_config('platform=iOS,id=' + self.invocation)['target']
         self.assertEqual(target, 'arm64-apple-ios' + floor)
         project = ROOT / 'Scripts/ci/fixtures/compiler-qualification-ios/QualificationHost.xcodeproj/project.pbxproj'
-        settings = re.findall(r'^\s*IPHONEOS_DEPLOYMENT_TARGET\s*=\s*([^;]+);', project.read_text(), re.M)
-        self.assertEqual(settings, [floor] * 4, 'qualification project and package iOS deployment targets')
+        configs = list(target_build_settings(project.read_text()))
+        self.assertCountEqual([(target, name) for target, name, _ in configs],
+                              [(t, n) for t in ('QualificationHost', 'BufferValueWitness') for n in ('Debug', 'Release')])
+        setting = 'IPHONEOS_DEPLOYMENT_TARGET'
+        for target, name, settings in configs:
+            with self.subTest(target=target, configuration=name):
+                versions = re.findall(rf'(?:^|(?<=;))\s*"?({setting}(?:\[[^\]"]+\])*)"?\s*=\s*([^;]+);', settings)
+                self.assertEqual([key for key, _ in versions if key == setting], [setting], 'missing or duplicate base floor')
+                for key, value in versions:
+                    self.assertEqual(value.strip().strip('"'), floor, f'{target} {name} {key}')
 
     def test_explicit_historical_targets_preserve_floor_and_destination_binding(self):
         for platform, suffix in (('iOS Simulator', '-simulator'), ('iOS', '')):

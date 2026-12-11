@@ -14,8 +14,8 @@ domain. Stdlib only. READS: the ledger; the region files; the files named as evi
 `named-test`, `bodyPin` and `flagTests` references, dated artifacts); every Swift file matched by a
 forbidden-phrase path or a caller-inventory glob (with today's ledger that is every Swift file under
 Sources/, Tests/ and Benchmarks/, each read once); the Markdown files named as literal forbidden-phrase
-paths (today README.md, CHANGELOG.md and the 13 maintained documents under Docs/), the cancellation evidence
-link in upgrade row LM-09, and the recorded-site files.
+paths (today README.md, CHANGELOG.md and the 13 maintained documents under Docs/), the amended cancellation
+statements and evidence link in upgrade row LM-09, and the recorded-site files.
 
 STATEMENTS (normalization comment-text-v1). Extracted from `//`, `///` and `/* */` comments and from
 single-line, multi-line (`\"\"\"`) and raw string literals. Code tokens are never inspected (so exact
@@ -154,6 +154,8 @@ LEDGER = 'Scripts/ci/claim_ledger.json'
 _SPEC_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_SPEC_DIR))
 from swift_lexing import _header_chunk  # noqa: E402  (shared, pinned helper)
+from downstream_appendices import lm09_cancellation_problems
+from workload_cancellation import WORKLOAD_TESTS, unsupported_denials, visible_text
 
 DISPOSITIONS = ('retained', 'corrected', 'unverified-contract', 'removed', 'not-a-claim')
 LIVE = ('retained', 'corrected', 'unverified-contract', 'not-a-claim')
@@ -837,71 +839,45 @@ def check_contracts(ledger, entries):
 
 
 UPGRADE_LIST = 'Docs/superpowers/execution/2026-09-18-vectorcore-stabilization/DOWNSTREAM_UPGRADES.md'
-CANCELLATION_DENIAL = re.compile(r"\b(?:cannot be cancell?ed|(?:is|are) (?:not cancell?able|uncancell?able)|"
-                                 r"(?<!had )no (?:task[- ])?cancellation|without (?:task[- ])?cancellation)\b")
-WORKLOAD_TESTS = ('UMAPCancellationTests.entryCancellationPrecedesWorkAndValidation',
-                  'UMAPCancellationTests.standaloneGraphBuilderRetainsCancelledTaskBehavior',
-                  'UMAPMetricTests.standaloneCosineRunsInCancelledTask')
 
 
 def cancellation_claims(repo, ledger, files, exclude):
     """Check present-tense cancellation denials in maintained Markdown and the evidence for L04."""
     problems = []
     entries = ledger.get('entries', [])
-    evidence_by_statement = {}
-    for entry in entries:
-        evidence = entry.get('evidence')
-        if isinstance(evidence, dict) and evidence.get('kind') == 'named-test' and entry.get('disposition') != 'removed':
-            refs = evidence.get('reference', [])
-            methods = [ref.rsplit('::', 1)[-1].rsplit('.', 1)[-1].lower()
-                       for ref in (refs if isinstance(refs, list) else [refs]) if isinstance(ref, str)]
-            evidence_by_statement[(entry.get('path'), entry.get('symbol'), entry.get('fingerprint'))] = methods
     paths = set(files) | {p for rule in ledger.get('forbiddenPhrases', []) for p in rule.get('paths', [])}
     for path in sorted(p for p in paths if p.endswith('.md') and repo.exists(p)):
         for st in parse(repo, path, exclude).statements:
-            if not CANCELLATION_DENIAL.search(st.match):
-                continue
-            methods = evidence_by_statement.get((path, st.symbol, st.fp), [])
-            for sentence in SENTENCE_END.split(st.match):
-                denial = CANCELLATION_DENIAL.search(sentence)
-                if not denial:
-                    continue
-                # Standalone PCA has an explicit unverified contract. UMAP has tested checkpoints.
-                if not re.search(r'\bumap\b', sentence):
-                    if (re.search(r'\bpca(?:model)?\b', sentence[:denial.start()])
-                            and 'unverified for standalone pca' in sentence and 'knngraph' not in sentence):
-                        continue
-                    if any(re.search(rf'\b{re.escape(method)}\b', sentence) for method in methods):
-                        continue
-                problems.append(f'{path}:{st.line}: unsupported cancellation claim: {sentence}')
+            problems.extend(f'{path}:{st.line}: unsupported cancellation claim: {s}'
+                            for s in unsupported_denials(st.match))
 
     guide_path = 'Docs/Performance_Guide.md'
-    workload_section = 'section VectorCore Performance Guide::section Measured Workload Envelope (One Host)'
-    entry = next((e for e in entries if e.get('id') == 'L04-C-0004' and e.get('path') == guide_path
-                  and e.get('symbol') == workload_section), None)
-    if entry is None:
-        if guide_path in files and workload_section in files[guide_path].symbols:
-            problems.append('L04-C-0004: missing cancellation evidence entry for the measured workload section')
+    if guide_path not in files:
         return problems
+    guide = repo.read(UPGRADE_LIST) if repo.exists(UPGRADE_LIST) else ''
+    problems.extend(lm09_cancellation_problems(guide, required=True))
+    workload_section = 'section vectorcore performance guide::section measured workload envelope (one host)'
+    entry = next((e for e in entries if e.get('id') == 'L04-C-0004' and e.get('path') == guide_path
+                  and normalize(e.get('symbol', '')) == workload_section and e.get('disposition') != 'removed'), None)
+    if entry is None:
+        problems.append('L04-C-0004: missing cancellation evidence entry for the measured workload section')
+        return problems
+    statement = visible_text(entry.get('statement', ''))
     evidence = entry.get('evidence') or {}
     for name in WORKLOAD_TESTS:
         suite = name.split('.')[0]
         reference = f'Tests/ComprehensiveTests/{suite}.swift::{name}'
         if (evidence.get('kind') != 'named-test' or reference not in (evidence.get('reference') or [])
-                or name.lower() not in entry['statement']):
+                or name.lower() not in statement):
             problems.append(f'L04-C-0004: cancellation evidence must name {name} in the guide and ledger')
     domain = evidence.get('domain', '').lower()
-    if not all(metric in domain for metric in ('euclidean', 'cosine')):
+    if not re.fullmatch(r'cancellation at operations\.umap entry and completion of standalone '
+                        r'(?:euclidean and cosine|cosine and euclidean) knngraph\.bruteforce builds in an '
+                        r'already-cancelled task\.', normalize(domain)):
         problems.append('L04-C-0004: cancellation evidence domain must cover Euclidean and cosine graph construction')
-    if ('unverified for standalone pca' not in entry['statement'] or
+    if ('unverified for standalone pca' not in statement or
             'standalone pca cancellation is unverified' not in evidence.get('limitations', '').lower()):
         problems.append('L04-C-0004: mark standalone PCA cancellation unverified in the guide and ledger')
-    guide = repo.read(UPGRADE_LIST) if repo.exists(UPGRADE_LIST) else ''
-    row = re.search(r'^\| LM-09 \| ([^|]+)\|', guide, re.M)
-    link = '](../../../Performance_Guide.md#measured-workload-envelope-one-host)'
-    notes = re.split(r'(?:<br\s*/?>\s*){2}', row[1], flags=re.I) if row else []
-    if not any(link in note and 'standalone pca' in note.lower() and 'unverified' in note.lower() for note in notes):
-        problems.append('LM-09: link the cancellation evidence and identify the unverified standalone PCA contract')
     return problems
 
 

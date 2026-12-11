@@ -22,8 +22,9 @@ alongside VectorIndex, VectorAccelerate, EmbedKit, and SwiftTopics.
 While 0.4.0 release preparation is paused, use the development pin and compiler
 and platform guidance in [release status](RELEASE_STATUS.md).
 
-The example below selects the stable 0.3 line. Clients moving to 0.4 should also
-read the [`SIMDStorage` migration guide](Docs/SIMDStorage_Migration.md).
+The example below allows releases from `0.3.3` up to, but excluding, `1.0.0`.
+This includes `0.4.0` when that release is available. Clients moving to 0.4 should
+also read the [`SIMDStorage` migration guide](Docs/SIMDStorage_Migration.md).
 
 Add VectorCore to your Swift Package Manager dependencies:
 

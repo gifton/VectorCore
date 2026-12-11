@@ -2,11 +2,13 @@
 from pathlib import Path
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "consumer_smoke.py"
@@ -136,6 +138,23 @@ class CompileContractTests(unittest.TestCase):
     the fixture has one, compiled by the consumer job. The table is checked here without a compiler; the compiler run
     is the job itself."""
 
+    def test_compiler_selection_uses_the_effective_xcode_version(self):
+        module = load_script()
+        selected = '/Xcode16/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift'
+        for requested in ('16.2', '26.3'):
+            with self.subTest(requested=requested), mock.patch.dict(os.environ, VECTORCORE_CONSUMER_XCODE=requested), \
+                    mock.patch.object(subprocess, 'check_output', side_effect=['Xcode 16.2\nBuild version 16C5032a\n',
+                                                                               selected + '\n']) as lookup:
+                if requested == '26.3':
+                    with self.assertRaisesRegex(SystemExit, 'expected Xcode 26.3, selected Xcode 16.2'):
+                        module.consumer_toolchain()
+                    self.assertEqual(lookup.call_count, 1)
+                else:
+                    swift, env = module.consumer_toolchain()
+                    self.assertEqual(swift, selected)
+                    self.assertEqual(env['SWIFT_EXEC'], str(Path(selected).with_name('swiftc')))
+                    self.assertEqual(lookup.call_args.args[0], ['/usr/bin/xcrun', '--toolchain', 'XcodeDefault', '--find', 'swift'])
+
     def test_table_names_the_negatives_and_their_controls(self):
         module = load_script()
         rows = module.CONTRACTS
@@ -157,6 +176,11 @@ class CompileContractTests(unittest.TestCase):
 
     def test_consumer_api_contracts_run_public_consumers(self):
         rows = {row["id"]: row for row in load_script().CONTRACTS}
+        self.assertEqual(rows['alpha-function-references'], {
+            'id': 'alpha-function-references', 'path': 'Scripts/ci/fixtures/compile-contracts/AlphaFunctionReferences.swift',
+            'expect': 'compile',
+        })
+        self.assertEqual(rows['pca-options']['path'], 'Scripts/ci/fixtures/compile-contracts/PCAOptionsConsumer.swift')
         for name, marker in (("module-qualification", "MODULE_QUALIFICATION_OK"),
                              ("umap-public-curve", "UMAP_PUBLIC_CURVE_OK"),
                              ("umap-progress", "UMAP_PROGRESS_OK"),

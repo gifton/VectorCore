@@ -101,6 +101,8 @@ class GithubPolicyTests(unittest.TestCase):
             (matrix, "xcode: ['26.3']", "consumer toolchains"),
             (matrix, matrix + "\n        exclude: [{xcode: '26.3'}]", "consumer toolchains"),
             (selection, "xcode-version: '16.2'", "select the consumer matrix compiler"),
+            ("VECTORCORE_CONSUMER_XCODE: ${{ matrix.xcode }}", "VECTORCORE_CONSUMER_XCODE: '16.2'",
+             "effective consumer matrix compiler"),
             ("      - uses: maxim-lobanov/setup-xcode@", "      - if: false\n        uses: maxim-lobanov/setup-xcode@",
              "select the consumer matrix compiler"),
         ):
@@ -110,6 +112,32 @@ class GithubPolicyTests(unittest.TestCase):
                 result = self.validate()
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(diagnostic, result.stderr)
+
+    def test_multiline_consumer_runs_on_the_selected_compiler(self):
+        invocation = '        run: python3 Scripts/ci/consumer_smoke.py'
+        script = '        run: |\n          set -e\n          python3 Scripts/ci/consumer_smoke.py'
+        self.assertEqual(WORKFLOW.count(invocation), 1)
+        workflow = WORKFLOW.replace(invocation, script)
+        self.write('workflows/ci.yml', workflow)
+        valid = self.validate()
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+
+    def test_consumer_cannot_override_the_selected_compiler(self):
+        override = 'DEVELOPER_DIR: /Applications/Xcode_16.2.app/Contents/Developer'
+        command = '        run: python3 Scripts/ci/consumer_smoke.py'
+        for original, replacement in (
+            ('\nenv:\n', '\nenv:\n  ' + override + '\n'),
+            ('      VECTORCORE_CONSUMER_XCODE:', '      ' + override + '\n      VECTORCORE_CONSUMER_XCODE:'),
+            (command, '        env:\n          ' + override + '\n' + command),
+            (command, '        run: |\n          export ' + override.replace(': ', '=') +
+             '\n          python3 Scripts/ci/consumer_smoke.py'),
+        ):
+            with self.subTest(replacement=replacement):
+                self.assertEqual(WORKFLOW.count(original), 1)
+                self.write('workflows/ci.yml', WORKFLOW.replace(original, replacement))
+                result = self.validate()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('consumer matrix compiler', result.stderr)
 
     def test_parses_every_yaml_file_and_template_frontmatter(self):
         for path, content in [("other/nested.yaml", "invalid: [\n"),
@@ -153,11 +181,14 @@ class GithubPolicyTests(unittest.TestCase):
         self.assertNotEqual(self.validate().returncode, 0)
 
     def test_required_aggregate_runs_after_failure(self):
-        gate = "    name: CI Required\n    if: always()"
-        self.assertEqual(WORKFLOW.count(gate), 1)
+        job = re.search(r'^  required:\n(.*?)(?=^  [\w-]+:|\Z)', WORKFLOW, re.M | re.S)
+        self.assertIsNotNone(job)
+        self.assertRegex(job[1], r'(?m)^    name: CI Required\s*$')
         for condition in ("success()", "always() && false"):
             with self.subTest(condition=condition):
-                self.write("workflows/ci.yml", WORKFLOW.replace(gate, gate.replace("always()", condition), 1))
+                changed, count = re.subn(r'(?m)^    if: always\(\)(?=[ \t]*(?:#.*)?$)', '    if: ' + condition, job[1])
+                self.assertEqual(count, 1)
+                self.write("workflows/ci.yml", WORKFLOW[:job.start(1)] + changed + WORKFLOW[job.end(1):])
                 result = self.validate()
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("CI Required must run unconditionally", result.stderr)

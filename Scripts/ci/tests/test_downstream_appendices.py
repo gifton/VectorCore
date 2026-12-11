@@ -24,6 +24,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / 'Scripts/ci/downstream_appendices.py'
+sys.path.insert(0, str(SCRIPT.parent))
 
 
 def load():
@@ -167,6 +168,7 @@ class CommittedGuideTests(unittest.TestCase):
         self.script = root / SCRIPT.relative_to(ROOT)
         self.script.parent.mkdir(parents=True)
         shutil.copyfile(SCRIPT, self.script)
+        shutil.copyfile(SCRIPT.with_name('workload_cancellation.py'), self.script.with_name('workload_cancellation.py'))
         guide = load().GUIDE
         self.guide = root / guide.relative_to(ROOT)
         self.guide.parent.mkdir(parents=True)
@@ -198,6 +200,8 @@ class CommittedGuideTests(unittest.TestCase):
             (note, '', 'planned'),
             (note, note.replace('2026-12-08 ', ''), 'planned'),
             (note, note.replace('L04 is accepted', 'L03 is accepted'), 'planned'),
+            ('\n\n' + note, '\n' + note, 'planned'),
+            ('No API decision is pending under L04.', 'An API decision is pending under L04.', 'pending'),
         ):
             with self.subTest(correction=replacement):
                 self.assertEqual(current.count(original), 1)
@@ -206,6 +210,15 @@ class CommittedGuideTests(unittest.TestCase):
                 self.assertIn(f'accepted task L04 described as {status}', output)
         self.guide.write_text(current)
         self.command('--check')
+
+    def test_a_source_cell_cannot_resolve_the_limitation_in_a_pipe_optional_table(self):
+        current = self.guide.read_text()
+        header = '| ID | Limitation | What it means for the upgrade | Source | Tag |'
+        padded = current.replace(header, header[1:])
+        self.guide.write_text(padded)
+        self.command('--check')
+        self.guide.write_text(padded.replace('L04 closed as measure-and-document.', ''))
+        self.assertIn('LM-09: accepted task L04 described as undecided', self.command('--check', 1))
 
     def test_status_rule_uses_the_state_for_each_task(self):
         current = self.guide.read_text()
@@ -217,6 +230,49 @@ class CommittedGuideTests(unittest.TestCase):
         next(task for task in state['tasks'] if task['id'] == 'L03')['status'] = 'planned'
         self.state.write_text(json.dumps(state))
         self.command('--check')
+
+    def test_historical_lm09_open_task_requires_a_dated_resolution(self):
+        # The M39 sentence and the complete row as published at c4ba49f.
+        stale = 'The manifold and PCA memory/work envelope (L04) remains open.'
+        historical_row = (
+            '| LM-09 | ' + stale + ' PCA, UMAP and the other manifold algorithms run synchronously in memory without '
+            'a selected corpus or sample budget. BH-68 supersedes the UMAP cancellation limitation. Cancellation for PCA '
+            'and the other manifold algorithms remains unspecified. | Size PCA/UMAP inputs using client measurements. '
+            'For UMAP cancellation checkpoints, see BH-68. | BH-68, `Docs/Linear_Algebra_and_Projection.md`, '
+            '`UMAPCancellationTests` | stated |')
+        current = self.guide.read_text()
+        for document in (current.replace(row_line(current, 'LM-09'), historical_row), current + '\n' + stale + '\n'):
+            self.guide.write_text(document)
+            self.assertIn('accepted task L04 described as open', self.command('--check', 1))
+        self.guide.write_text(current + '\n' + stale + '\n\n**2026-12-11 correction.** L04 is accepted.\n')
+        self.command('--check')
+
+    def test_possessive_status_and_affirmative_dated_corrections(self):
+        current = self.guide.read_text()
+        for stale in ('L03’s status is pending.', "L03's status is pending.", 'L03 remains pending.'):
+            for note, expected in (
+                ('', 1),
+                ('Check whether L03 is accepted before proceeding.', 1),
+                ('L03 is accepted?', 1),
+                ('L04 is accepted.', 1),
+                ('L03 is accepted.', 0),
+            ):
+                with self.subTest(stale=stale, note=note):
+                    suffix = '\n\n**2026-12-11 note.** ' + note if note else ''
+                    self.guide.write_text(current + '\n' + stale + suffix + '\n')
+                    result = self.command('--check', expected)
+                    if expected:
+                        self.assertIn('accepted task L03 described as pending', result)
+
+    def test_lm09_rejects_a_new_cancellation_denial_in_the_amended_cell(self):
+        current = self.guide.read_text()
+        row = row_line(current, 'LM-09')
+        cells = row.split('|')
+        cells[2] += '<br><br>**2026-12-11 correction.** `Operations.umap` cannot be cancelled. '
+        self.guide.write_text(current.replace(row, '|'.join(cells)))
+        self.assertIn('LM-09', self.command('--check', 1))
+        self.guide.write_text(current)
+        self.check_idempotence()
 
     def test_check_rejects_unmapped_added_changed_and_api_entries(self):
         for section in ('Added', 'Changed', 'API'):

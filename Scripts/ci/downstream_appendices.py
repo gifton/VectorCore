@@ -10,8 +10,10 @@ Source keys follow index order when their indexed entries carry over by title. T
 retain their literal keys. A new attribution conflict stops regeneration while the previous index is still available.
 The header's row-count table is recomputed from the sections. `--check` verifies that the guide is current and that
 Added, Changed and API entries name existing body rows, with one named exception. `--write` can seed an unmapped entry.
+The check also compares task status in the guide with the stabilization state and its dated corrections.
 """
 import argparse
+import json
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -232,6 +234,55 @@ def _check_downstream_rows(entries, sources):
         raise MissingDownstreamRows('Appendix A needs a downstream row for each entry:\n  ' + '\n  '.join(problems))
 
 
+DATED_CORRECTION = re.compile(r'\*\*\d{4}-\d{2}-\d{2}\s+(?:note|amendment|correction|update)\b[^*]*\*\*', re.I)
+TASK_ID = r'\b(?P<task>[A-Z]\d{2})\b'
+STATUS = r'(?P<status>planned|undecided|pending|open)\b'
+STALE_STATUS = (
+    re.compile(TASK_ID + r'(?:\s*\([^()]*\))?(?:\s+(?:task|decision))?\s*[:,=]?\s+'
+               r'(?:(?:is|was|remains?|stays?|status(?:\s+is)?)\s*:?\s*)?(?:(?:still|currently)\s+)?' + STATUS, re.I),
+    re.compile(r'\b' + STATUS + r'\s+(?:task\s+)' + TASK_ID, re.I),
+)
+RESOLVED_STATUS = re.compile(TASK_ID + r'(?:\s+closure)?[\s,]+(?:(?:is|was|has been|status(?:\s+is)?)\s+)?'
+                             r'(?:closed|accepted|resolved)\b', re.I)
+
+
+def _status_text(text):
+    # The closure link's label names its task. An ID appearing only in the URL cannot resolve another task.
+    return re.sub(r'\[([^]]+)\]\([^)]*\)', r'\1', text).replace('`', '').replace('*', '')
+
+
+def accepted_task_problems(guide, state):
+    accepted = {task['id'] for task in state['tasks'] if task['status'] == 'accepted'}
+    problems = []
+
+    def inspect(text, following, location):
+        parts = [_status_text(part) for part in DATED_CORRECTION.split(text)]
+        # Only an immediately following dated paragraph can correct prose. A table cell stands on its own.
+        later = set()
+        if DATED_CORRECTION.match(following):
+            later = {m['task'].upper() for m in RESOLVED_STATUS.finditer(_status_text(following))}
+        for i in reversed(range(len(parts))):
+            for pattern in STALE_STATUS:
+                for match in pattern.finditer(parts[i]):
+                    task = match['task'].upper()
+                    if task in accepted and task not in later:
+                        problems.append(f"{location}: accepted task {task} described as {match['status'].lower()}")
+            if i > 0:
+                later.update(m['task'].upper() for m in RESOLVED_STATUS.finditer(parts[i]))
+
+    blocks = re.split(r'\n[ \t]*\n', guide.strip())
+    for index, block in enumerate(blocks):
+        if block.lstrip().startswith('|'):
+            for line in block.splitlines():
+                cells = re.split(r'(?<!\\)\|', line.strip().strip('|'))
+                for cell in cells:
+                    inspect(cell, '', cells[0].strip())
+        else:
+            following = blocks[index + 1].strip() if index + 1 < len(blocks) else ''
+            inspect(block, following, f'paragraph {index + 1}')
+    return problems
+
+
 def regenerate(guide, changelog, *, check_rows=False):
     bullets = unreleased_bullets(changelog)
     previous = _carry_over(guide)
@@ -289,6 +340,11 @@ def main(argv=None):
     group.add_argument('--write', action='store_true', help='regenerate the committed guide')
     args = parser.parse_args(argv)
     current = GUIDE.read_text()
+    if args.check:
+        problems = accepted_task_problems(current, json.loads(GUIDE.with_name('state.json').read_text()))
+        if problems:
+            print('\n'.join(problems), file=sys.stderr)
+            return 1
     try:
         regenerated = regenerate(current, CHANGELOG.read_text(), check_rows=args.check)
     except (AttributionNeedsReview, MissingDownstreamRows) as error:

@@ -14,6 +14,7 @@ requires a whole-word match in Source. Narrative citations are reviewed against 
 """
 from pathlib import Path
 import importlib.util
+import json
 import re
 import shutil
 import subprocess
@@ -170,6 +171,8 @@ class CommittedGuideTests(unittest.TestCase):
         self.guide = root / guide.relative_to(ROOT)
         self.guide.parent.mkdir(parents=True)
         shutil.copyfile(guide, self.guide)
+        self.state = self.guide.with_name('state.json')
+        shutil.copyfile(guide.with_name('state.json'), self.state)
         self.changelog = root / 'CHANGELOG.md'
         shutil.copyfile(ROOT / 'CHANGELOG.md', self.changelog)
 
@@ -184,6 +187,36 @@ class CommittedGuideTests(unittest.TestCase):
         self.command('--check')
         self.command('--write')
         self.assertEqual(self.guide.read_bytes(), current)
+
+    def test_accepted_task_corrections_are_local_to_the_statement(self):
+        current = self.guide.read_text()
+        note = next(line for line in current.splitlines() if line.startswith('**2026-12-08 note.** The sentence above'))
+        for original, replacement, status in (
+            ('L04 closed as measure-and-document.', '', 'undecided'),
+            ('L04 closed as measure-and-document.', 'L03 closed as measure-and-document.', 'undecided'),
+            ('[L04 closure](closures/L04.json), status `accepted`', '[L04 closure](closures/L04.json)', 'planned'),
+            (note, '', 'planned'),
+            (note, note.replace('2026-12-08 ', ''), 'planned'),
+            (note, note.replace('L04 is accepted', 'L03 is accepted'), 'planned'),
+        ):
+            with self.subTest(correction=replacement):
+                self.assertEqual(current.count(original), 1)
+                self.guide.write_text(current.replace(original, replacement))
+                output = self.command('--check', 1)
+                self.assertIn(f'accepted task L04 described as {status}', output)
+        self.guide.write_text(current)
+        self.command('--check')
+
+    def test_status_rule_uses_the_state_for_each_task(self):
+        current = self.guide.read_text()
+        for status in ('planned', 'undecided', 'pending', 'open'):
+            with self.subTest(status=status):
+                self.guide.write_text(current + f'\nL03 remains {status}.\n')
+                self.assertIn(f'accepted task L03 described as {status}', self.command('--check', 1))
+        state = json.loads(self.state.read_text())
+        next(task for task in state['tasks'] if task['id'] == 'L03')['status'] = 'planned'
+        self.state.write_text(json.dumps(state))
+        self.command('--check')
 
     def test_check_rejects_unmapped_added_changed_and_api_entries(self):
         for section in ('Added', 'Changed', 'API'):

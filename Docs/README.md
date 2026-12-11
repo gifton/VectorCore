@@ -26,6 +26,7 @@ unreleased commits.
 | [Roadmap](ROADMAP.md) | Current documentation priority and explicitly proposed future directions |
 | [Contributing](../CONTRIBUTING.md) | Development, verification, performance evidence, and support policy |
 | [Maintaining and forks](Maintaining.md) | Review, release, and repository-policy maintenance |
+| [Review patterns](audits/REVIEW-PATTERNS.md) | Signs of gaps in numerical comparisons, policy checks and dated records |
 | [Configured CI contracts](executed-ci-contracts.md) | Required commands, selected workloads, and execution limits |
 | [UMAP reference checks](UMAP_Reference_Checks.md) | Mandatory paired exact checks, bit-for-bit same-runner CI comparisons, historical fixture budgets and reviewed environment re-capture |
 | [UMAP starting positions](UMAP_Placement.md) | Stateless membership placement, two-sided graphs, exact matches and lifecycle |

@@ -13,8 +13,14 @@ extension PCAModel {
     /// adds approximation error. See PCAWhiteningTests.uncenteredWhiteningNormalizesEnergyNotCenteredVariance
     /// and poorSketchRetainsItsApproximationError.
     ///
-    /// - Complexity: One fixed-cap fit, O(maxComponents) selection and
-    ///   O(componentCount * inputDimension) prefix storage.
+    /// Identical centered rows miss every legal target with zero cumulative ratio
+    /// and total variance, including when rounding leaves a positive fit statistic.
+    /// PCAIdenticalRowsTests.roundedCenterCannotSupplyVariance and
+    /// publicTargetAndFixedCountOnConstantAndNeighbor exercise this rule.
+    ///
+    /// - Complexity: One fixed-cap fit and O(maxComponents) prefix selection.
+    ///   Checking for identical rows above 2^29 samples takes up to O(n * d)
+    ///   comparisons and O(d) storage for the first row. Prefix axes occupy O(k * d).
     /// - Throws: .invalidData for a nonfinite target or one outside (0, 1],
     ///   before fit validation; otherwise existing fit errors. A missed target
     ///   throws .operationFailed with reason varianceTargetNotReached and
@@ -31,8 +37,27 @@ extension PCAModel {
                 .parameter("varianceTarget", value: String(varianceTarget))
                 .build()
         }
-        return try fit(vectors, components: maxComponents, config: config, countParameter: "maxComponents")
-            .retainingVariance(varianceTarget)
+        let model = try fit(vectors, components: maxComponents, config: config, countParameter: "maxComponents")
+        // For n <= 2^29, each partial sum of an identical Float coordinate fits
+        // in Double's 53 significand bits (24 + 29). Dividing by n recovers it exactly.
+        let exactRepeatLimit = 1 << (Double.significandBitCount - Float.significandBitCount)
+        guard config.center, vectors.count > exactRepeatLimit else {
+            return try model.retainingVariance(varianceTarget)
+        }
+        return try model.retainingVariance(varianceTarget, checkingCenteredRows: vectors)
+    }
+
+    internal func retainingVariance<V: VectorProtocol>(
+        _ target: Float, checkingCenteredRows rows: [V]
+    ) throws -> PCAModel where V.Scalar == Float {
+        if totalVariance > 0, let first = rows.first {
+            let reference = first.withUnsafeBufferPointer { Array($0) }
+            let identical = rows.dropFirst().allSatisfy { row in
+                row.withUnsafeBufferPointer { reference.elementsEqual($0) }
+            }
+            if identical { throw varianceTargetMiss(target, reached: 0, total: 0) }
+        }
+        return try retainingVariance(target)
     }
 
     // PCAVarianceTargetTests.exactBoundaryAndNextFloat exercises the tolerance-free >=
@@ -55,14 +80,18 @@ extension PCAModel {
             }
         }
 
-        let zeroNote = totalVariance == 0 ? "; total variance is zero" : ""
-        throw ErrorBuilder(.operationFailed)
+        throw varianceTargetMiss(target, reached: reached, total: totalVariance)
+    }
+
+    private func varianceTargetMiss(_ target: Float, reached: Double, total: Double) -> VectorError {
+        let zeroNote = total == 0 ? "; total variance is zero" : ""
+        return ErrorBuilder(.operationFailed)
             .message("PCA variance target \(target) was not reached: \(reached) with maxComponents \(componentCount)\(zeroNote)")
             .parameter("reason", value: "varianceTargetNotReached")
             .parameter("varianceTarget", value: String(target))
             .parameter("cumulativeRatio", value: String(reached))
             .parameter("maxComponents", value: String(componentCount))
-            .parameter("totalVariance", value: String(totalVariance))
+            .parameter("totalVariance", value: String(total))
             .build()
     }
 }

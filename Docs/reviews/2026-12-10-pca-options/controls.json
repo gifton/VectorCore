@@ -861,44 +861,6 @@
         "queryBits": 2139095039
       }
     ],
-    "openIdenticalRowObservation": {
-      "columns": 1,
-      "inputBits": 1266679807,
-      "mean": [
-        16777215.000000002
-      ],
-      "ratio": [
-        1.0000001192092896
-      ],
-      "result": "target returned a model",
-      "roundedProductDividedByCount": 16777215.000000002,
-      "rowBytes": 4,
-      "rows": 536870945,
-      "rowsIdentical": true,
-      "trueMean": 16777215,
-      "variance": [
-        3.4694473655439205e-18
-      ]
-    },
-    "identicalRowControl": {
-      "columns": 1,
-      "info": {
-        "cumulativeRatio": "0.0",
-        "maxComponents": "1",
-        "message": "PCA variance target 0.5 was not reached: 0.0 with maxComponents 1; total variance is zero",
-        "reason": "varianceTargetNotReached",
-        "totalVariance": "0.0",
-        "varianceTarget": "0.5"
-      },
-      "inputBits": 1266679807,
-      "result": "threw",
-      "roundedProductDividedByCount": 16777215,
-      "rowBytes": 4,
-      "rows": 33,
-      "rowsIdentical": true,
-      "trueMean": 16777215
-    },
-    "flow": "The large-input observation remains under review. It is not an expected-result test.",
     "cutoffCrossing": [
       {
         "cutoff": 0.898819625377655,
@@ -984,6 +946,320 @@
         "plant": null,
         "exitCode": 0,
         "receipt": "Test uncenteredWhiteningNormalizesEnergyNotCenteredVariance(_:) with 2 test cases passed after 0.001 seconds."
+      }
+    },
+    "identicalCenteredRows": {
+      "date": "2026-12-11",
+      "rule": "After a successful centered cap fit, both variance-target entries report a zero cumulative ratio and total variance when all finite rows are numerically identical. Fixed-count fits retain the existing arithmetic. An uncentered fit selects by energy about the origin.",
+      "host": "Apple M3 Max, macOS 27.0.1 (26A434), Xcode 27.2, Apple Swift 6.4.2, Release, default provider",
+      "source": "identical-row-replay.swift",
+      "arguments": "Use the row count (33 or 536870945), route (fixed, target or oneShot), and dataset (identical, neighbor or uncentered). The one-shot miss uses the identical dataset. The neighbor changes only the last row from 16,777,215 to 16,777,216.",
+      "before": {
+        "revision": "d33b1dd322fda62ca01b2cf2fb0c83eeae0e3578",
+        "target": {
+          "columns": 1,
+          "inputBits": 1266679807,
+          "mean": [
+            16777215.000000002
+          ],
+          "ratio": [
+            1.0000001192092896
+          ],
+          "result": "target returned a model",
+          "roundedProductDividedByCount": 16777215.000000002,
+          "rowBytes": 4,
+          "rows": 536870945,
+          "rowsIdentical": true,
+          "trueMean": 16777215,
+          "variance": [
+            3.4694473655439205e-18
+          ]
+        },
+        "shortTarget": {
+          "columns": 1,
+          "info": {
+            "cumulativeRatio": "0.0",
+            "maxComponents": "1",
+            "message": "PCA variance target 0.5 was not reached: 0.0 with maxComponents 1; total variance is zero",
+            "reason": "varianceTargetNotReached",
+            "totalVariance": "0.0",
+            "varianceTarget": "0.5"
+          },
+          "inputBits": 1266679807,
+          "result": "threw",
+          "roundedProductDividedByCount": 16777215,
+          "rowBytes": 4,
+          "rows": 33,
+          "rowsIdentical": true,
+          "trueMean": 16777215
+        }
+      },
+      "after": {
+        "33": {
+          "target": {
+            "columns": 1,
+            "info": {
+              "cumulativeRatio": "0.0",
+              "maxComponents": "1",
+              "message": "PCA variance target 0.5 was not reached: 0.0 with maxComponents 1; total variance is zero",
+              "reason": "varianceTargetNotReached",
+              "totalVariance": "0.0",
+              "varianceTarget": "0.5"
+            },
+            "inputBits": 1266679807,
+            "result": "threw",
+            "roundedProductDividedByCount": 16777215,
+            "rowBytes": 4,
+            "rows": 33,
+            "rowsIdentical": true,
+            "trueMean": 16777215
+          },
+          "oneShot": {
+            "info": {
+              "cumulativeRatio": "0.0",
+              "maxComponents": "1",
+              "message": "PCA variance target 0.5 was not reached: 0.0 with maxComponents 1; total variance is zero",
+              "reason": "varianceTargetNotReached",
+              "totalVariance": "0.0",
+              "varianceTarget": "0.5"
+            },
+            "inputBits": 1266679807,
+            "kind": "operationFailed",
+            "lastBits": 1266679807,
+            "provider": "default",
+            "result": "threw",
+            "route": "oneShot",
+            "rows": 33
+          },
+          "fixed": {
+            "axesBits": [
+              1065353216
+            ],
+            "count": 1,
+            "inputBits": 1266679807,
+            "lastBits": 1266679807,
+            "mean": [
+              16777215
+            ],
+            "meanBits": [
+              4715268809320038400
+            ],
+            "provider": "default",
+            "ratio": [
+              0
+            ],
+            "ratioBits": [
+              0
+            ],
+            "result": "model",
+            "route": "fixed",
+            "rows": 33,
+            "variance": [
+              0
+            ],
+            "varianceBits": [
+              0
+            ]
+          },
+          "fixedNeighbor": {
+            "axesBits": [
+              1065353216
+            ],
+            "count": 1,
+            "inputBits": 1266679807,
+            "lastBits": 1266679808,
+            "mean": [
+              16777215.030303031
+            ],
+            "meanBits": [
+              4715268809336307216
+            ],
+            "provider": "default",
+            "ratio": [
+              1
+            ],
+            "ratioBits": [
+              1065353216
+            ],
+            "result": "model",
+            "route": "fixed",
+            "rows": 33,
+            "variance": [
+              0.03030303306877613
+            ],
+            "varianceBits": [
+              1022901777
+            ]
+          },
+          "targetNeighbor": {
+            "axesBits": [
+              1065353216
+            ],
+            "count": 1,
+            "inputBits": 1266679807,
+            "lastBits": 1266679808,
+            "mean": [
+              16777215.030303031
+            ],
+            "meanBits": [
+              4715268809336307216
+            ],
+            "provider": "default",
+            "ratio": [
+              1
+            ],
+            "ratioBits": [
+              1065353216
+            ],
+            "result": "model",
+            "route": "target",
+            "rows": 33,
+            "variance": [
+              0.03030303306877613
+            ],
+            "varianceBits": [
+              1022901777
+            ]
+          }
+        },
+        "536870945": {
+          "target": {
+            "columns": 1,
+            "info": {
+              "cumulativeRatio": "0.0",
+              "maxComponents": "1",
+              "message": "PCA variance target 0.5 was not reached: 0.0 with maxComponents 1; total variance is zero",
+              "reason": "varianceTargetNotReached",
+              "totalVariance": "0.0",
+              "varianceTarget": "0.5"
+            },
+            "inputBits": 1266679807,
+            "result": "threw",
+            "roundedProductDividedByCount": 16777215.000000002,
+            "rowBytes": 4,
+            "rows": 536870945,
+            "rowsIdentical": true,
+            "trueMean": 16777215
+          },
+          "oneShot": {
+            "info": {
+              "cumulativeRatio": "0.0",
+              "maxComponents": "1",
+              "message": "PCA variance target 0.5 was not reached: 0.0 with maxComponents 1; total variance is zero",
+              "reason": "varianceTargetNotReached",
+              "totalVariance": "0.0",
+              "varianceTarget": "0.5"
+            },
+            "inputBits": 1266679807,
+            "kind": "operationFailed",
+            "lastBits": 1266679807,
+            "provider": "default",
+            "result": "threw",
+            "route": "oneShot",
+            "rows": 536870945
+          },
+          "fixed": {
+            "axesBits": [
+              1065353216
+            ],
+            "count": 1,
+            "inputBits": 1266679807,
+            "lastBits": 1266679807,
+            "mean": [
+              16777215.000000002
+            ],
+            "meanBits": [
+              4715268809320038401
+            ],
+            "provider": "default",
+            "ratio": [
+              1.0000001192092896
+            ],
+            "ratioBits": [
+              1065353217
+            ],
+            "result": "model",
+            "route": "fixed",
+            "rows": 536870945,
+            "variance": [
+              3.4694473655439205e-18
+            ],
+            "varianceBits": [
+              578813953
+            ]
+          },
+          "fixedNeighbor": {
+            "axesBits": [
+              1065353216
+            ],
+            "count": 1,
+            "inputBits": 1266679807,
+            "lastBits": 1266679808,
+            "mean": [
+              16777215.000000002
+            ],
+            "meanBits": [
+              4715268809320038401
+            ],
+            "provider": "default",
+            "ratio": [
+              1
+            ],
+            "ratioBits": [
+              1065353216
+            ],
+            "result": "model",
+            "route": "fixed",
+            "rows": 536870945,
+            "variance": [
+              1.8626450382086546e-09
+            ],
+            "varianceBits": [
+              822083583
+            ]
+          },
+          "targetNeighbor": {
+            "axesBits": [
+              1065353216
+            ],
+            "count": 1,
+            "inputBits": 1266679807,
+            "lastBits": 1266679808,
+            "mean": [
+              16777215.000000002
+            ],
+            "meanBits": [
+              4715268809320038401
+            ],
+            "provider": "default",
+            "ratio": [
+              1
+            ],
+            "ratioBits": [
+              1065353216
+            ],
+            "result": "model",
+            "route": "target",
+            "rows": 536870945,
+            "variance": [
+              1.8626450382086546e-09
+            ],
+            "varianceBits": [
+              822083583
+            ]
+          }
+        }
+      },
+      "maintainedTests": [
+        "PCAIdenticalRowsTests.roundedCenterCannotSupplyVariance",
+        "PCAIdenticalRowsTests.comparesOneBorrowedRowAtATime",
+        "PCAIdenticalRowsTests.publicTargetAndFixedCountOnConstantAndNeighbor"
+      ],
+      "controlledSpectrum": {
+        "varianceBits": 578813953,
+        "ratioBits": 1065353217,
+        "total": "0x1p-58",
+        "scope": "The small controlled model supplies the positive residual spectrum to the centered identity check. The public 33-row fit has a zero spectrum before and after the change."
       }
     }
   },

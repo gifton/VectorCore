@@ -64,21 +64,25 @@ target throws `VectorError` of kind `.operationFailed` with the following
 |---|---|
 | `reason` | `varianceTargetNotReached` |
 | `varianceTarget` | Requested Float target, round-trip decimal string |
-| `cumulativeRatio` | Ordered Double sum at the cap, round-trip decimal string |
+| `cumulativeRatio` | Ordered Double sum at the cap, or zero for identical centered rows |
 | `maxComponents` | Fitted cap |
-| `totalVariance` | Full-panel Double statistic used by the existing fit |
+| `totalVariance` | Full-panel Double statistic, or zero for identical centered rows |
 
-The message mentions zero total variance only when the stored total is exactly
-zero. With zero computed total, a positive target misses and fixed-count fitting remains
-legal. On a miss, callers can choose a lower target or another cap and fit again.
-Other fit/provider errors propagate.
+Both target entry points report a miss with `cumulativeRatio=0.0` and
+`totalVariance=0.0` when every finite input row has the same coordinates and
+`config.center` is true. Coordinate equality treats `+0` and `-0` as equal.
+Every legal positive target misses, including the smallest positive Float and
+`1`. The same zero-variance diagnostic applies when the fitted total is zero.
+Input, cap, configuration and provider errors retain their usual precedence.
 
-**Open behavior for identical rows.** Identical centered rows are intended to miss a
-positive target. In a public one-column fit with 536,870,945 copies of `16,777,215`,
-rounding the sum before division left a nonzero centering residual. The fit reported
-a ratio of `1.0000001192092896` and returned one component for target `0.5`.
-With 33 copies the fit threw with zero reached. Treatment of the large-input case
-is under review.
+Fixed-count fitting remains available on identical rows. For example, with
+536,870,945 copies of `16,777,215`, the rounded fixed-count mean is
+`16777215.000000002` and the reported ratio is `1.0000001192092896`.
+The centered target fit reports zero reached on those same rows. A difference
+in any column uses ordinary prefix selection. With `center: false`, even a
+constant nonzero input can reach a target through its energy about the origin.
+[PCA identical-row tests](../Tests/ComprehensiveTests/PCAIdenticalRowsTests.swift)
+and the [public fit results](reviews/2026-12-10-pca-options/controls.json) cover these cases.
 
 ## Whitening arithmetic
 

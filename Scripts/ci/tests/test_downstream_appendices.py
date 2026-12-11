@@ -198,6 +198,91 @@ class CommittedGuideTests(unittest.TestCase):
                 self.assertIn(title, output)
                 self.assertIn(section, output)
 
+    def test_unmapped_title_with_a_pipe_is_reported_after_write(self):
+        guide = self.guide.read_text()
+        changelog = self.changelog.read_text()
+        for expression in ('read | write', r'read \| write'):
+            with self.subTest(expression=expression):
+                title = f'An option using the expression `{expression}`.'
+                self.guide.write_text(guide)
+                self.changelog.write_text(changelog.replace('## [0.3.3]',
+                    f'### Added\n\n- **{title}** Example.\n\n## [0.3.3]', 1))
+                self.command('--write')
+                self.assertIn(title, self.command('--check', expected=1))
+
+    def test_required_headings_accept_optional_atx_closing_hashes(self):
+        guide = self.guide.read_text()
+        changelog = self.changelog.read_text()
+        title = 'A new consumer option.'
+        for section, heading in [('Added', '### Added ###'), ('Changed', '  ### Changed  ##'),
+                                 ('API', '###\tAPI\t# \t')]:
+            with self.subTest(heading=heading):
+                self.guide.write_text(guide)
+                self.changelog.write_text(changelog.replace('## [0.3.3]',
+                    f'{heading}\n\n- **{title}** Example.\n\n## [0.3.3]', 1))
+                self.command('--write')
+                self.assertIn(f'({section}): {title}', self.command('--check', expected=1))
+
+    def test_mapped_pipe_title_round_trips_in_both_appendices(self):
+        for expression, escaped in [('read | write', r'read \| write'), (r'read \| write', r'read \\| write')]:
+            with self.subTest(expression=expression):
+                title = f'Breaking changes for `{expression}`.'
+                cell = f'Breaking changes for `{escaped}`.'
+                self.guide.write_text(GUIDE)
+                self.changelog.write_text(CHANGELOG.replace('## [0.3.3]',
+                    f'### API\n\n- **{title}** Example.\n\n## [0.3.3]'))
+                self.command('--write')
+                guide = self.guide.read_text()
+                seed = f'| CL-05 | API | {cell} | none | none |'
+                self.assertIn(seed, guide)
+                row = '| BH-03 | New option. | Choose a mode. | Mode selection | stated |'
+                mapped = f'| CL-05 | API | {cell} | Mode selection | BH-03 |'
+                last = row_line(guide, 'BH-02')
+                self.guide.write_text(guide.replace(last, last + '\n' + row).replace(seed, mapped))
+                self.command('--write')
+                guide = self.guide.read_text()
+                self.assertIn(mapped, guide)
+                self.assertIn(f'| CL-05 | {cell} | BH-03 |', guide)
+                self.check_idempotence()
+
+    def test_write_preserves_a_mapping_from_a_legacy_unescaped_title(self):
+        title = 'Breaking changes for `read | write`.'
+        self.guide.write_text(GUIDE.replace('Breaking: no task here', title))
+        self.changelog.write_text(CHANGELOG.replace('Breaking: no task here.', title))
+        self.command('--write')
+        cell = r'Breaking changes for `read \| write`.'
+        self.assertIn(f'| CL-03 | Changed | {cell} | T07 (fedcba9) | BH-02, CB-01 |', self.guide.read_text())
+        self.check_idempotence()
+
+    def test_removed_placement_body_row_is_reported_after_write(self):
+        guide = self.guide.read_text()
+        self.guide.write_text(guide.replace(row_line(guide, 'NA-18') + '\n', '', 1))
+        self.command('--write')
+        output = self.command('--check', expected=1)
+        self.assertIn('UMAP starting positions (item 3.5).', output)
+        self.assertIn('NA-18', output)
+
+    def test_required_entries_report_a_missing_id_alongside_a_real_row(self):
+        guide = self.guide.read_text()
+        changelog = self.changelog.read_text()
+        entry = next(line for line in guide.splitlines() if ' | UMAP starting positions (item 3.5). | ' in line)
+        for section in ('Added', 'Changed', 'API'):
+            with self.subTest(section=section):
+                self.guide.write_text(guide.replace(entry, entry.replace(' | NA-18 |', ' | NA-18, NA-999 |')))
+                self.changelog.write_text(changelog.replace('### Added', f'### {section}', 1))
+                self.command('--write')
+                output = self.command('--check', expected=1)
+                self.assertIn(f'({section}): UMAP starting positions (item 3.5).', output)
+                self.assertIn('NA-999', output)
+
+    def test_placement_row_and_named_o03_exception_pass(self):
+        guide = self.guide.read_text()
+        self.assertIn('`Operations.umapPlacementStart`', row_line(guide, 'NA-18'))
+        self.assertRegex(guide, r'\| Added \| UMAP starting positions \(item 3\.5\)\. \| [^|\n]+ \| NA-18 \|')
+        self.assertIn('| Changed | Redundant storage detaches and unused result-array initializations are removed '
+                      '(O03). | O03 | none |', guide)
+        self.check_idempotence()
+
     def test_new_item_number_maps_to_its_source_row(self):
         self.guide.write_text(GUIDE.replace('E02 (0123456)', 'E02 (0123456), item 3.5'))
         self.changelog.write_text(CHANGELOG)

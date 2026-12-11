@@ -166,11 +166,24 @@ high = max(u) + log(2)
 S(ell) = z + orderedSum(exp(-exp(u[j] - ell)))
 ```
 
-Evaluate `S(low)`, then `S(high)`, accepting an endpoint if its absolute residual
-is at most `tolerance`. The upper endpoint cannot be accepted on a solving row.
-Each positive delta contributes at least `exp(-1/2)` there, and `z >= 1`, so
-`S(high) >= 1 + (m-1) exp(-1/2)`. At `m = 2` this exceeds `(1+1e-5) log2(m+1)`
-by more than 0.021, and the lower bound grows faster for every `m >= 2`.
+Evaluate `S(low)` and return `low` if its absolute residual is at most
+`tolerance`. Otherwise evaluate `S(high)` and apply the same test. The upper
+endpoint cannot be accepted on a solving row.
+In real arithmetic, each positive delta contributes at least `exp(-1/2)` there.
+Rounding `max(u) + log(2)` in binary64 can lower that contribution slightly.
+For example, on an M3 Max with Xcode 27.2, the row
+`[0, Double.greatestFiniteMagnitude]` gives `0.60653065971261677` for the
+positive term.
+
+Use `0.60` per positive term as a conservative bound. The log of any positive
+finite binary64 delta lies between −745 and 710, so rounding the upper endpoint
+moves it by at most `2^-44`. Even a `2^-43` increase in the inner exponent’s
+argument leaves the smallest membership above `0.6065`. A row has at most
+`Int32.max` terms of size at most one, so the rounding scale for each compensated
+addition is below `1e-6`. With at least one zero delta contributing one,
+`1 + 0.60 (m-1)` exceeds the acceptance threshold `(1+1e-5) log2(m+1)` by
+more than 0.015 at `m = 2`. The bound grows by 0.60 per neighbour, while the
+threshold’s slope is below 0.481 for every `m >= 2`.
 
 Require a strict bracket. Evaluate `middle = low + (high - low) / 2` and accept
 the first midpoint within tolerance. If `S(middle) > target`, set `high = middle`.

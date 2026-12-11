@@ -55,7 +55,8 @@ struct UMAPPlacementProgressTests {
             events.append($0)
         }
         #expect(events == PlacementLifecycle.events(route, count: count))
-        #expect(observed == (try PlacementLifecycle.run(route, count: count)))
+        let withoutHandler = try PlacementLifecycle.run(route, count: count)
+        #expect(observed == withoutHandler)
     }
 
     @Test func validationPrecedesAllCallbacks() throws {

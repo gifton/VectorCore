@@ -370,6 +370,21 @@ class CancellationRecordTests(TemporaryRepository):
             entry.update(statement=claim.norm, fingerprint=claim.fp)
         return self.run_with(GUIDE, lambda text: text.replace(original, replacement), ledger_transform=rebind)
 
+    def test_workload_citations_belong_to_the_operation_they_exercise(self):
+        graph = ('(`UMAPCancellationTests.standaloneGraphBuilderRetainsCancelledTaskBehavior` and\n'
+                 '`UMAPMetricTests.standaloneCosineRunsInCancelledTask`)')
+        entry = '(`UMAPCancellationTests.entryCancellationPrecedesWorkAndValidation`)'
+        middle = '. `Operations.umap`\nchecks task cancellation and throws `CancellationError` '
+        for graph_cites, entry_cites, missing in (
+            (entry, graph, ('KNNGraph.bruteForce', 'Operations.umap')),
+            (entry, entry, ('KNNGraph.bruteForce',)),
+            (graph, graph, ('Operations.umap',)),
+        ):
+            with self.subTest(missing=missing):
+                problems = self.check_workload_edit(graph + middle + entry, graph_cites + middle + entry_cites)
+                for call in missing:
+                    self.assertTrue(any('L04-C-0004' in p and call in p and 'cite' in p for p in problems), problems)
+
     def test_standalone_graph_denial_passes_with_its_metric_evidence(self):
         self.assertEqual(self.check_workload_edit(
             'completes in an already-cancelled task for both Euclidean and cosine graphs',

@@ -117,6 +117,13 @@ def require_command(lines, pattern, label)
   assert_policy(lines.any? { |line| pattern.match?(line) }, "missing executable command: #{label}")
 end
 
+def consumer_invocation?(step)
+  command = 'python3 Scripts/ci/consumer_smoke.py'
+  lines = step['run'].to_s.lines.map { |line| line.strip.gsub(/[ \t]+/, ' ') }
+  lines.reject! { |line| line.empty? || line.start_with?('#') }
+  lines == [command] || lines == ['set -e', command]
+end
+
 def validate_sanitizer_job(job)
   assert_policy(job.dig('strategy', 'matrix', 'sanitizer') == %w[address thread], 'sanitizers require address/thread matrix')
   lines = command_lines(job)
@@ -153,23 +160,21 @@ def validate_executable_contracts(workflow, workflows, root)
   consumer = jobs.fetch('consumer')
   assert_policy(consumer.dig('strategy', 'matrix') == { 'xcode' => ['16.2', '26.3'] } &&
                 consumer.dig('strategy', 'fail-fast') == false, 'preserve both required consumer toolchains')
-  command = 'python3 Scripts/ci/consumer_smoke.py'
   steps = consumer.fetch('steps')
-  run_index = steps.index { |step| step_lines(step).include?(command) }
-  assert_policy(run_index, 'missing executable command: public documentation consumers')
+  run_index = steps.index { |step| consumer_invocation?(step) }
+  assert_policy(run_index, 'run public documentation consumers unconditionally on each consumer matrix compiler')
   setups = steps.select { |step| step['uses'].to_s.start_with?('maxim-lobanov/setup-xcode@') }
   assert_policy(setups.length == 1 && steps.index(setups.first) < run_index &&
                 !setups.first.key?('if') && setups.first.dig('with', 'xcode-version') == '${{ matrix.xcode }}',
                 'select the consumer matrix compiler before running public documentation consumers')
   smoke = steps[run_index]
+  shell = smoke['shell'] || consumer.dig('defaults', 'run', 'shell') || workflow.dig('defaults', 'run', 'shell')
+  assert_policy([nil, 'bash', 'sh'].include?(shell), 'execute public documentation consumers with the runner shell')
   env = [workflow, consumer, smoke].reduce({}) { |scope, node| scope.merge(node.fetch('env', {})) }
   assert_policy(env['VECTORCORE_CONSUMER_XCODE'] == '${{ matrix.xcode }}',
                 'check the effective consumer matrix compiler at build time')
   overrides = %w[DEVELOPER_DIR TOOLCHAINS SWIFT_EXEC]
-  preamble = step_lines(smoke).take_while { |line| line != command }
-  assert_policy((env.keys & overrides).empty? &&
-                preamble.none? { |line| line.match?(/\b(?:DEVELOPER_DIR|TOOLCHAINS|SWIFT_EXEC|VECTORCORE_CONSUMER_XCODE)=/) },
-                'do not override the consumer matrix compiler')
+  assert_policy((env.keys & overrides).empty?, 'do not override the consumer matrix compiler')
   require_command(lines['platforms'], %r{\Axcodebuild -scheme VectorCore -configuration Release .*-destination "generic/platform=\$platform" .*CODE_SIGNING_ALLOWED=NO build -quiet\z}, 'Apple platform library compilation')
   require_command(lines['platforms'], %r{\Aswift build --build-tests --triple x86_64-apple-macosx14\.0 --scratch-path "\$RUNNER_TEMP/intel-test-build"\z}, 'Intel library/test compilation')
   sdk_names = command_lines(jobs.fetch('sdk-names', {}))

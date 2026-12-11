@@ -284,17 +284,34 @@ STALE_STATUS = (
     re.compile(r'\b(?:an?|the) (?:api )?decision is ' + STATUS + r' under ' + TASK_ID, re.I),
 )
 RESOLVED_STATUS = re.compile(
-    r'(?:^|(?<=[.!?;]))\s*' + TASK_ID + r"(?:['’]s status| closure)?[\s,]+"
+    TASK_ID + r"(?:['’]s status| closure)?[\s,]+"
     r'(?:(?:is|was|has been|status(?: is)?)\s+)?(?:closed|accepted|resolved)'
-    r'(?: as measure-and-document(?:\s*\([^)]*\))?|, disposition [\w-]+)?\s*(?=[.;]|$)', re.I)
+    r'(?: as measure-and-document|, disposition [\w-]+)?', re.I)
+CLOSURE_LINK = r'\[[^\]\n]+\]\(([^()\s]+)\)'
+INTEGRATION_REVISION = r'`([0-9a-f]{7,40})`'
+RESOLUTION_CITATION = re.compile(rf'\s+(?:in {CLOSURE_LINK}|at {INTEGRATION_REVISION}|'
+                                 rf'\({CLOSURE_LINK}, integration revision {INTEGRATION_REVISION}\))$', re.I)
 
 
 def accepted_task_problems(guide, state):
-    accepted = {task['id'] for task in state['tasks'] if task['status'] == 'accepted'}
+    accepted = {task['id']: task for task in state['tasks'] if task['status'] == 'accepted'}
     problems = []
 
     def resolutions(text):
-        return {m['task'].upper() for m in RESOLVED_STATUS.finditer(visible_text(text))}
+        resolved = set()
+        for clause in re.split(r'(?<=[.!?;])\s+|<br\s*/?>', text, flags=re.I):
+            clause = clause.strip().removesuffix('.').removesuffix(';')
+            citation = RESOLUTION_CITATION.search(clause)
+            decision = clause[:citation.start()] if citation else clause
+            match = RESOLVED_STATUS.fullmatch(visible_text(decision))
+            if not match:
+                continue
+            task = match['task'].upper()
+            record = accepted.get(task, {})
+            if (all(link == record.get('closure') for link in re.findall(CLOSURE_LINK, clause))
+                    and all(sha == record.get('integration_revision') for sha in re.findall(INTEGRATION_REVISION, clause))):
+                resolved.add(task)
+        return resolved
 
     def inspect(text, later, location):
         text = visible_text(text)

@@ -18,9 +18,32 @@ def visible_text(text):
     return re.sub(r'(?<!\w)_+|_+(?!\w)', '', labels.replace('`', '').replace('*', ''))
 
 
+def sentences(text):
+    return re.split(r'(?<=[.!?])\s+', visible_text(text).lower())
+
+
+def measured_citation_problems(text):
+    """Check the two witnessed assertions in L04-C-0004 against their own trailing citations."""
+    graph = re.compile(r'standalone knngraph\.bruteforce (?:completes in|cannot be cancelled by starting in) '
+                       r'an already-cancelled task (?:for (?:both )?|on (?:the tested )?)'
+                       r'(?:euclidean and cosine|cosine and euclidean) graphs')
+    entry = 'operations.umap checks task cancellation and throws cancellationerror'
+    graph_results, entry_results = [], []
+    for sentence in sentences(text):
+        fact, _, references = sentence.removesuffix('.').partition(' (')
+        cited = set(references.removesuffix(')').split(' and ')) if references.endswith(')') else set()
+        if graph.fullmatch(fact):
+            graph_results.append(cited == {name.lower() for name in GRAPH_TESTS.values()})
+        elif fact == entry:
+            entry_results.append(cited == {ENTRY_TEST.lower()})
+    if not graph_results or not all(graph_results):
+        yield 'cite the Euclidean and cosine graph tests on the standalone KNNGraph.bruteForce completion claim'
+    if not entry_results or not all(entry_results):
+        yield 'cite the entry cancellation test on the Operations.umap CancellationError claim'
+
+
 def unsupported_denials(text):
-    text = visible_text(text).lower()
-    for sentence in re.split(r'(?<=[.!?])\s+', text):
+    for sentence in sentences(text):
         for denial in DENIAL.finditer(sentence):
             subject = sentence[:denial.start()].strip()
             if (re.fullmatch(r'standalone (?:pca|pcamodel\.fit(?: and (?:pcamodel\.)?transform)?)'

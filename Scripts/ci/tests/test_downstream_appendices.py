@@ -220,6 +220,29 @@ class CommittedGuideTests(unittest.TestCase):
         self.guide.write_text(padded.replace('L04 closed as measure-and-document.', ''))
         self.assertIn('LM-09: accepted task L04 described as undecided', self.command('--check', 1))
 
+    def test_lm09_decision_may_cite_its_closure_or_integration_revision(self):
+        current = self.guide.read_text()
+        decision = 'L04 closed as measure-and-document'
+        old = decision + '.'
+        self.assertEqual(current.count(old), 1)
+        for statement, expected in (
+            (decision + ' in [the closure](closures/L04.json).', 0),
+            (decision + ' at `08a3be7`.', 0),
+            (decision + ' in [the closure](closures/L03.json).', 1),
+            (decision + ' at `08a3be8`.', 1),
+            ('See [the closure](closures/L04.json).', 1),
+            ('Check whether ' + decision + ' at `08a3be7`.', 1),
+            (decision + ' in [the closure](closures/L04.json)?', 1),
+            (decision + ' at `08a3be7` if the review passes.', 1),
+        ):
+            with self.subTest(statement=statement):
+                self.guide.write_text(current.replace(old, statement))
+                output = self.command('--check', expected)
+                if expected:
+                    self.assertIn('LM-09: accepted task L04 described as undecided', output)
+        self.guide.write_text(current)
+        self.command('--check')
+
     def test_status_rule_uses_the_state_for_each_task(self):
         current = self.guide.read_text()
         for status in ('planned', 'undecided', 'pending', 'open'):

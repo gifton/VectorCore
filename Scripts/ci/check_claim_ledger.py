@@ -155,7 +155,7 @@ _SPEC_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_SPEC_DIR))
 from swift_lexing import _header_chunk  # noqa: E402  (shared, pinned helper)
 from downstream_appendices import lm09_cancellation_problems
-from workload_cancellation import WORKLOAD_TESTS, unsupported_denials, visible_text
+from workload_cancellation import WORKLOAD_TESTS, measured_citation_problems, unsupported_denials, visible_text
 
 DISPOSITIONS = ('retained', 'corrected', 'unverified-contract', 'removed', 'not-a-claim')
 LIVE = ('retained', 'corrected', 'unverified-contract', 'not-a-claim')
@@ -862,7 +862,9 @@ def cancellation_claims(repo, ledger, files, exclude):
     if entry is None:
         problems.append('L04-C-0004: missing cancellation evidence entry for the measured workload section')
         return problems
-    statement = visible_text(entry.get('statement', ''))
+    statement = entry.get('statement', '')
+    problems.extend(f'L04-C-0004: {issue}' for issue in measured_citation_problems(statement))
+    statement = visible_text(statement)
     evidence = entry.get('evidence') or {}
     for name in WORKLOAD_TESTS:
         suite = name.split('.')[0]

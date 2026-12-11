@@ -96,12 +96,6 @@ env L03_VALID_ONLY="1" swift test --filter UMAPRangeContractTests
 env N01_SKIP_GUARDS="1" swift test --filter NormalizationRangeContractTests
 ```
 
-`P01_RED` — Historical top-k defect reproductions; not ordinary-suite admission.
-
-```sh
-env P01_RED="1" swift test --filter P01
-```
-
 `Q01_CHILD_LOG_DIR` — Optional diagnostic output destination; does not enable numerical coverage.
 
 ```sh

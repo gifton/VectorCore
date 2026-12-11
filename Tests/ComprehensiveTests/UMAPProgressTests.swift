@@ -65,12 +65,11 @@ struct UMAPProgressTests {
         #expect(graph.allSatisfy { $0.total == count })
     }
 
-    @Test(arguments: [1, 3, 10, 11, 0, -1])
-    func layoutReportsEveryEpoch(selection: Int) throws {
-        let count = selection == -1 ? 10_001 : 2
-        let expected = selection == -1 ? 200 : (selection == 0 ? 500 : selection)
+    @Test(arguments: [(2, 1, 1), (2, 3, 3), (2, 10, 10), (2, 11, 11),
+                      (2, nil, 500), (10_000, nil, 500), (10_001, nil, 200)] as [(Int, Int?, Int)])
+    func layoutReportsEveryEpoch(count: Int, epochs: Int?, expected: Int) throws {
         let graph = try UMAPProgressFixtures.ring(count: count)
-        var config = UMAPProgressFixtures.config(epochs: selection > 0 ? selection : nil)
+        var config = UMAPProgressFixtures.config(epochs: epochs)
         config.negativeSampleRate = 0
         var events: [UMAPProgress] = []
         _ = try Operations.umap(graph: graph, dimensions: 1,

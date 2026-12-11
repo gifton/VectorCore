@@ -119,8 +119,6 @@ class GithubPolicyTests(unittest.TestCase):
             ("          persist-credentials: false\n", ""),
             ("persist-credentials: false", "persist-credentials: true"),
             ("branches: [main]", "branches: [main]\n    paths: ['Sources/**']"),
-            ("if: always()", "if: success()"),
-            ("if: always()", "if: always() && false"),
             ("needs: [test, lint, repository-checks, consumer, platforms, benchmark-contracts, sanitizers]", "needs: [test, lint]"),
             ("    name: CI Required\n", ""),
         ]
@@ -132,6 +130,16 @@ class GithubPolicyTests(unittest.TestCase):
     def test_checks_all_workflows_and_job_permissions(self):
         self.write("workflows/secondary.yaml", "name: Other\non: workflow_dispatch\njobs:\n  bad:\n    steps: [{uses: 'actions/upload-artifact@v4'}]\n")
         self.assertNotEqual(self.validate().returncode, 0)
+
+    def test_required_aggregate_runs_after_failure(self):
+        gate = "    name: CI Required\n    if: always()"
+        self.assertEqual(WORKFLOW.count(gate), 1)
+        for condition in ("success()", "always() && false"):
+            with self.subTest(condition=condition):
+                self.write("workflows/ci.yml", WORKFLOW.replace(gate, gate.replace("always()", condition), 1))
+                result = self.validate()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("CI Required must run unconditionally", result.stderr)
 
     def test_allows_scoped_codeql_write_permission(self):
         self.write("workflows/codeql.yml", """name: CodeQL

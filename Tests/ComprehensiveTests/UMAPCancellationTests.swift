@@ -106,8 +106,9 @@ struct UMAPCancellationTests {
     func entryCancellationPrecedesWorkAndValidation(graphOnly: Bool, style: CallStyle) async throws {
         for invalid in [false, true] {
             let witness = UMAPWorkWitness()
-            let values = UMAPProgressFixtures.vectors().map { UMAPAccessVector($0.toArray(), witness: witness) }
-            let graph = try UMAPProgressFixtures.ring(count: values.count)
+            let data = UMAPProgressFixtures.vectors()
+            let values = graphOnly ? [] : data.map { UMAPAccessVector($0.toArray(), witness: witness) }
+            let graph = try UMAPProgressFixtures.ring(count: data.count)
             var config = UMAPProgressFixtures.config(initialization: .pca)
             if invalid { config.epochs = 0 }
             let selected = config
@@ -121,12 +122,14 @@ struct UMAPCancellationTests {
                     Issue.record("A pre-cancelled UMAP call returned a result")
                 } catch is CancellationError {
                 } catch { Issue.record("Expected entry cancellation, received \(error)") }
-                #expect(events.isEmpty)
+                if style == .handler { #expect(events.isEmpty) }
             }.value
-            #expect(witness.snapshot.isEmpty)
+            if !graphOnly { #expect(witness.snapshot.isEmpty) }
         }
     }
 
+    // report() checks cancellation around every handler. Cancelling at a reported
+    // block or epoch boundary does not independently exercise the loop's own check.
     @Test(arguments: UMAPProgressFixtures.Route.allCases)
     func cancellingEveryProgressEventStopsExecution(route: UMAPProgressFixtures.Route) async throws {
         var control: [UMAPProgress] = []

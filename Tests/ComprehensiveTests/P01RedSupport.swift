@@ -10,7 +10,6 @@ import Testing
 // turned green. Phases B (hashing), C (TopKBuffer), D (VectorMath) and E (Operations) have landed, so every P01
 // suite runs by default and P01_RED no longer selects anything.
 enum P01RedGate {
-    static var isEnabled: Bool { ProcessInfo.processInfo.environment["P01_RED"] == "1" }
     /// One gate per suite, so the phase that turned a suite green lifted exactly its own gate.
     /// Phase C lifted `topKBuffer`, phase D lifted `vectorMath` and phase E lifted `operations`. The hash suite's
     /// gate (phase B) is gone.

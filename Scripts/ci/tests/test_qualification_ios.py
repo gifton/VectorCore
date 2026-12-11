@@ -3,6 +3,7 @@ import importlib
 import importlib.util
 import json
 from pathlib import Path
+import re
 import sys
 import unittest
 
@@ -57,6 +58,19 @@ class IOSQualificationTests(unittest.TestCase):
         for mode in ('Release', '-Ounchecked', ''):
             with self.assertRaises(ValueError):
                 self.mod.configurations('release', mode)
+
+    def test_qualification_deployment_target_matches_package(self):
+        from package_products import _section, _strip_comments
+
+        platforms = _section(_strip_comments((ROOT / 'Package.swift').read_text()), 'platforms')
+        versions = re.findall(r'\.iOS\s*\(\s*\.v(\d+)\s*\)', platforms)
+        self.assertEqual(len(versions), 1, 'expected one iOS major version in Package.swift')
+        floor = versions[0] + '.0'
+        target = self.mod.destination_config('platform=iOS,id=' + self.invocation)['target']
+        self.assertEqual(target, 'arm64-apple-ios' + floor)
+        project = ROOT / 'Scripts/ci/fixtures/compiler-qualification-ios/QualificationHost.xcodeproj/project.pbxproj'
+        settings = re.findall(r'^\s*IPHONEOS_DEPLOYMENT_TARGET\s*=\s*([^;]+);', project.read_text(), re.M)
+        self.assertEqual(settings, [floor] * 4, 'qualification project and package iOS deployment targets')
 
     def test_explicit_historical_targets_preserve_floor_and_destination_binding(self):
         for platform, suffix in (('iOS Simulator', '-simulator'), ('iOS', '')):

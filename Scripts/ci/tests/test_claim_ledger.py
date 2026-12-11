@@ -275,6 +275,13 @@ class TemporaryRepository(unittest.TestCase):
 
 
 class CancellationRecordTests(TemporaryRepository):
+    def test_workload_section_keeps_its_reviewed_ledger_id(self):
+        def rename(ledger):
+            entry = next(e for e in ledger['entries'] if e['id'] == 'L04-C-0004')
+            entry['id'] = 'L04-C-9000'
+        problems = self.run_with(None, ledger_transform=rename)
+        self.assertTrue(any('L04-C-0004' in p and 'missing' in p for p in problems), problems)
+
     def test_live_denials_need_evidence_for_the_call(self):
         for path, denial in (
             (README, "`Operations.umap` cannot be cancelled."),

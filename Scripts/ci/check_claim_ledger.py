@@ -4,15 +4,18 @@ reviewed disposition in Scripts/ci/claim_ledger.json, and the evidence each entr
 
 WHAT THIS IS. An inventory and lexical guard backed by a full manual source review. It is not a
 theorem prover and not a semantic detector for arbitrary English: it cannot tell whether a claim is
-true. It enforces only that (a) every comment or string statement in a region that matches the
+true. It checks that (a) every comment or string statement in a region that matches the
 tier-A vocabulary has exactly one reviewed ledger entry, (b) that entry still binds to the current
 text at the same symbol, (c) the evidence the entry names exists, and (d) removed statements and
-forbidden obsolete phrases stay absent. A named test supports its claim only within its own fixture
+forbidden obsolete phrases stay absent. CancellationRecordTests exercises the additional checks on
+live Markdown cancellation denials, the workload guide's named tests and the unverified standalone PCA contract.
+A named test supports its claim only within its own fixture
 domain. Stdlib only. READS: the ledger; the region files; the files named as evidence (test files of
 `named-test`, `bodyPin` and `flagTests` references, dated artifacts); every Swift file matched by a
 forbidden-phrase path or a caller-inventory glob (with today's ledger that is every Swift file under
 Sources/, Tests/ and Benchmarks/, each read once); the Markdown files named as literal forbidden-phrase
-paths (today README.md, CHANGELOG.md and the 13 maintained documents under Docs/); and the recorded-site files.
+paths (today README.md, CHANGELOG.md and the 13 maintained documents under Docs/), the cancellation evidence
+link in upgrade row LM-09, and the recorded-site files.
 
 STATEMENTS (normalization comment-text-v1). Extracted from `//`, `///` and `/* */` comments and from
 single-line, multi-line (`\"\"\"`) and raw string literals. Code tokens are never inspected (so exact
@@ -872,8 +875,13 @@ def cancellation_claims(repo, ledger, files, exclude):
                         continue
                 problems.append(f'{path}:{st.line}: unsupported cancellation claim: {sentence}')
 
-    entry = next((e for e in entries if e.get('id') == 'L04-C-0004'), None)
+    guide_path = 'Docs/Performance_Guide.md'
+    workload_section = 'section VectorCore Performance Guide::section Measured Workload Envelope (One Host)'
+    entry = next((e for e in entries if e.get('id') == 'L04-C-0004' and e.get('path') == guide_path
+                  and e.get('symbol') == workload_section), None)
     if entry is None:
+        if guide_path in files and workload_section in files[guide_path].symbols:
+            problems.append('L04-C-0004: missing cancellation evidence entry for the measured workload section')
         return problems
     evidence = entry.get('evidence') or {}
     for name in WORKLOAD_TESTS:

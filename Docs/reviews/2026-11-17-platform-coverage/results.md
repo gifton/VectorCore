@@ -56,3 +56,7 @@ candidate; the earlier hosted profiles qualify their original inputs only.
 Hosted use of the new private evidence requires a separately reviewed storage
 and publication arrangement. Broader sanitizer, controlled-performance,
 final-release-reference and release-approval gates also remain open.
+
+**PR CI correction, 2026-12-08.** Required CI passed on the PR #65 head
+`0e7fbf1` in [run 44453336552](https://github.com/gifton/VectorCore/actions/runs/44453336552).
+Hosted numerical qualification for the changed candidate remains open.

@@ -27,6 +27,10 @@ numerical acceptance. Benchmark products remain macOS host tooling.
 including exact iOS 18.0 execution and a stable-iOS physical phone. The evidence
 requirements below remain the basis for that assessment.
 
+**PR CI correction, 2026-12-08.** Required CI passed on the PR #65 head
+`0e7fbf1` in [run 44453336552](https://github.com/gifton/VectorCore/actions/runs/44453336552).
+Hosted numerical qualification and final admission remain open for this candidate.
+
 The iOS 18 requirement needs actual test-body execution. Prefer an exact iOS
 18.0 simulator and record its version,
 build and architecture; a later 18.x run must not be called an 18.0-floor test.

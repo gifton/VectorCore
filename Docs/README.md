@@ -25,7 +25,7 @@ unreleased commits.
 | [Contributing](../CONTRIBUTING.md) | Development, verification, performance evidence, and support policy |
 | [Maintaining and forks](Maintaining.md) | Review, release, and repository-policy maintenance |
 | [Configured CI contracts](executed-ci-contracts.md) | Required commands, selected workloads, and execution limits |
-| [UMAP reference checks](UMAP_Reference_Checks.md) | Mandatory paired exact checks, CI budgets and reviewed environment re-capture |
+| [UMAP reference checks](UMAP_Reference_Checks.md) | Mandatory paired exact checks, bit-for-bit same-runner CI comparisons, historical fixture budgets and reviewed environment re-capture |
 | [UMAP starting positions](UMAP_Placement.md) | Stateless membership placement, two-sided graphs, exact matches and lifecycle |
 | [Placement observations](UMAP_Placement_Observations.md) | Reproducible quality comparisons and Release costs on one host |
 | [UMAP placement requirements](UMAP_Placement_Requirements.md) | Resolution of the requirements carried forward from fit cleanup |

@@ -133,6 +133,8 @@ def validate_executable_contracts(workflow, workflows, root)
   end
   lines = REQUIRED_JOBS.to_h { |id| [id, command_lines(jobs.fetch(id))] }
   assert_policy(jobs.dig('test', 'strategy', 'matrix', 'configuration') == %w[debug release], 'tests require Debug and Release')
+  minutes = jobs.dig('test', 'timeout-minutes')
+  assert_policy(minutes.is_a?(Integer) && minutes >= 50, 'test job time limit must allow at least 50 minutes')
   assert_policy(jobs.dig('test', 'strategy', 'matrix', 'xcode') == ['16.2', '26.3'], 'preserve both test toolchains')
   require_command(lines['test'], %r{\Aswift test -c "\$CONFIGURATION" --xunit-output test-results/results\.xml 2>&1 \| tee test-results/output\.log\z}, 'normally enabled Swift tests')
   require_command(lines['test'], %r{\Apython3 -B Scripts/ci/observe_umap_reference\.py --configuration "\$CONFIGURATION" --output "\$RUNNER_TEMP/umap-reference-\$CONFIGURATION"\z}, 'UMAP reference observations')

@@ -394,7 +394,12 @@ configurations, other linear-algebra providers and other vector types. No size l
 documented representability checks (LP64 BLAS dimensions and Int element and byte counts, which throw
 `VectorError.invalidDimension`; see the `- Throws:` lists of these APIs and [Linear Algebra and
 Projection](Linear_Algebra_and_Projection.md)). Passing those checks does not promise that allocation succeeds, and
-their time and memory are not promised. These calls are synchronous and cannot be cancelled.
+their time and memory are not promised. These calls are synchronous. Standalone `PCAModel.fit` and `transform`
+provide no task-cancellation checkpoints (unverified for standalone PCA calls). Standalone `KNNGraph.bruteForce`
+completes in an already-cancelled task (`standaloneGraphBuilderRetainsCancelledTaskBehavior`). `Operations.umap`
+checks task cancellation and throws `CancellationError` (`UMAPCancellationTests.entryCancellationPrecedesWorkAndValidation`).
+See [Progress and cancellation](Linear_Algebra_and_Projection.md#progress-and-cancellation) and row BH-68 in the
+[downstream upgrade list](superpowers/execution/2026-09-18-vectorcore-stabilization/DOWNSTREAM_UPGRADES.md#3-behaviour-changes-with-no-compile-error-the-dangerous-list).
 
 - **Host.** Apple M3 Max (12 performance and 4 efficiency cores), 48 GiB memory, macOS 27.0.1; Xcode 27.0 and Apple
   Swift 6.4; Release build; default linear-algebra provider (LAPACK through Accelerate). High Power Mode (`pmset`

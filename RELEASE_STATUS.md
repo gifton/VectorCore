@@ -60,6 +60,12 @@ full Release suites retain the known canary failure. Fresh PR/CI, hosted
 numerical qualification and the other release gates remain open. Earlier
 local/hosted results below retain their original candidate and evidence.
 
+**PR CI correction, 2026-12-08.** Required CI passed on the PR #65 head
+`0e7fbf1` and the PR #73 head `f60ccab`. Hosted numerical qualification
+for the changed candidate and the other release gates remain open.
+[PR #65 run 44453336552](https://github.com/gifton/VectorCore/actions/runs/44453336552).
+[PR #73 run 45956455955](https://github.com/gifton/VectorCore/actions/runs/45956455955).
+
 ## Compiler support decision — 2026-11-10
 
 The user adopted [bounded compiler qualification](Docs/reviews/2026-11-10-compiler-acceptance/decision.md)

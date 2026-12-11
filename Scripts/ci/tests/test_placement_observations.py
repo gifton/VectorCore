@@ -1,9 +1,12 @@
 """Observation comparisons must fail closed under normal and optimized Python."""
+import importlib.util
 import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[2] / "validation/observe_umap_placement.py"
 DRIVER = r'''
@@ -48,6 +51,28 @@ class PlacementWordObservationTests(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0, result.stdout)
                     self.assertIn("fixture", result.stderr)
                     self.assertIn(key, result.stderr)
+
+
+class PlacementProbeIdentityTests(unittest.TestCase):
+    def test_reused_binary_reports_its_build_revision(self):
+        spec = importlib.util.spec_from_file_location("placement_observations", SCRIPT)
+        observer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(observer)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            binary = root / "Probe"
+            revision = "0123456789abcdef" * 2 + "01234567"
+            binary.write_text('#!/bin/sh\n[ "$1" = "--revision" ] || exit 2\necho ' + revision + '\n')
+            binary.chmod(0o755)
+            output = root / "words"
+            command = observer.command
+            def observed_command(args):
+                return command(args) if args[0] == str(binary) else "observer checkout"
+            with patch.object(sys, "argv", [str(SCRIPT), "--binary", str(binary), "--mode", "words", "--output", str(output)]), \
+                 patch.object(observer, "command", side_effect=observed_command), patch.object(observer, "words", return_value=[]):
+                observer.main()
+            metadata = json.loads((output / "metadata.json").read_text())
+            self.assertEqual(metadata["revision"], revision)
 
 
 if __name__ == "__main__":

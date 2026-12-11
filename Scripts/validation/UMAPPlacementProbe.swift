@@ -27,10 +27,23 @@ struct Observation: Encodable {
     let thermalAfter: Int
 }
 
+if CommandLine.arguments.dropFirst() == ["--revision"] {
+    print(placementBuildRevision)
+    exit(0)
+}
+
 let request = try JSONDecoder().decode(Request.self, from: FileHandle.standardInput.readDataToEndOfFile())
 let references = request.references.map(DynamicVector.init)
 let queries = request.queries.map(DynamicVector.init)
-let config = UMAPPlacementConfig(neighbors: request.neighbors, metric: request.metric == "cosine" ? .cosine : .euclidean)
+let metric: KNNGraph.Metric
+switch request.metric {
+case "cosine": metric = .cosine
+case "euclidean": metric = .euclidean
+default:
+    FileHandle.standardError.write(Data("Unknown placement metric: \(request.metric)\n".utf8))
+    exit(2)
+}
+let config = UMAPPlacementConfig(neighbors: request.neighbors, metric: metric)
 let graph = try BipartiteKNNGraph.bruteForce(queries, referenceVectors: references,
     neighbors: config.neighbors, metric: config.metric)
 func place(supplied: Bool) throws -> UMAPResult {

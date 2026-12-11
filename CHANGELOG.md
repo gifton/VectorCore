@@ -1528,6 +1528,7 @@ coverage is not a claim of runtime coverage on every declared platform.
   overload add opt-in cosine graphs; `UMAPConfig.metric` selects internal graph
   construction only. The default stays Euclidean, PCA uses original vectors,
   and supplied graphs retain their distances (`UMAPMetricTests.metricControlsOnlyBuiltGraph`).
+  The two cases of `KNNGraph.Metric`, `.euclidean` and `.cosine`, are closed through 0.4.x.
   Cosine rejects zero and nonfinite rows with `.invalidData` identifying the row
   (`KNNMetricTests.cosineRejectsInvalidRows`); finite intermediate checks precede
   clamping (`cosineRejectsNonfiniteIntermediates`). `KNNMetricConsumer.swift`

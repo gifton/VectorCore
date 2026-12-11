@@ -2,6 +2,7 @@ import Foundation
 
 extension KNNGraph {
     /// Built-in metrics for exhaustive graph construction, independent of supplied CSR graphs.
+    /// Like `UMAPProgress.Stage`, this enum is closed through 0.4.x. Its cases are `.euclidean` and `.cosine`.
     public enum Metric: Sendable, Equatable {
         case euclidean
         case cosine
@@ -12,7 +13,7 @@ extension KNNGraph {
     ///
     /// Cosine normalizes a private packed copy once per row using Double norms and
     /// Float coordinates, then stores clamped `1 - dot` in [0, 2], without a square root.
-    /// Rows sort by computed Float distance, then source index for computed ties.
+    /// Cosine rows sort by computed Float distance, then source index for computed ties.
     /// `KNNMetricTests` exercises bounded accuracy, ties, extreme values and input preservation.
     /// Near-tie order and exact words across BLAS/toolchain builds are not promised.
     /// Existing scalar/search cosine APIs have their own zero-vector and arithmetic rules.

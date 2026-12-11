@@ -33439,12 +33439,12 @@
    "id": "CA04-C-0001",
    "path": "CHANGELOG.md",
    "symbol": "section Changelog::section [Unreleased]::section API",
-   "fingerprint": "ef68f2b6162cbfd4",
-   "statement": "- **cosine graph metric (ca04).** `knngraph.metric` and a final `metric:` builder overload add opt-in cosine graphs; `umapconfig.metric` selects internal graph construction only. the default stays euclidean, pca uses original vectors, and supplied graphs retain their distances (`umapmetrictests.metriccontrolsonlybuiltgraph`). cosine rejects zero and nonfinite rows with `.invaliddata` identifying the row (`knnmetrictests.cosinerejectsinvalidrows`); finite intermediate checks precede clamping (`cosinerejectsnonfiniteintermediates`). `knnmetricconsumer.swift` covers old/new call and initializer references. numerical tolerance and progress/cancellation limits are in `docs/linear_algebra_and_projection.md`.",
+   "fingerprint": "74c0a32a928b7c9e",
+   "statement": "- **cosine graph metric (ca04).** `knngraph.metric` and a final `metric:` builder overload add opt-in cosine graphs; `umapconfig.metric` selects internal graph construction only. the default stays euclidean, pca uses original vectors, and supplied graphs retain their distances (`umapmetrictests.metriccontrolsonlybuiltgraph`). the two cases of `knngraph.metric`, `.euclidean` and `.cosine`, are closed through 0.4.x. cosine rejects zero and nonfinite rows with `.invaliddata` identifying the row (`knnmetrictests.cosinerejectsinvalidrows`); finite intermediate checks precede clamping (`cosinerejectsnonfiniteintermediates`). `knnmetricconsumer.swift` covers old/new call and initializer references. numerical tolerance and progress/cancellation limits are in `docs/linear_algebra_and_projection.md`.",
    "kind": "markdown",
-   "lineHint": 1504,
+   "lineHint": 1527,
    "category": "robustness",
-   "disposition": "retained",
+   "disposition": "corrected",
    "evidence": {
     "kind": "named-test",
     "reference": [
@@ -33453,12 +33453,12 @@
      "Tests/ComprehensiveTests/KNNMetricTests.swift::KNNMetricTests.cosineRejectsNonfiniteIntermediates"
     ],
     "domain": "Built versus supplied cosine graphs for PCA/random and 2/5 output dimensions; ordered invalid-row rejection and nonfinite dot guards.",
-    "limitations": "KNNMetricConsumer.swift checks external callable forms. Bounded cosine fixtures use absolute error 2e-5; no universal error bound or cross-build ordering guarantee. The tracked exact-reference runner sets the frozen-word flag on the recorded host. CI requires bit-for-bit agreement with the same-runner alpha for Euclidean graph and layout cases and with the accepted snapshot for default coefficients, alongside the historical fixture budgets. No corpus digest checks or release qualification."
+    "limitations": "KNNMetricConsumer.swift checks external callable forms. Bounded cosine fixtures use absolute error 2e-5; no universal error bound or cross-build ordering guarantee. The tracked exact-reference runner sets the frozen-word flag on the recorded host. CI requires bit-for-bit agreement with the same-runner alpha for Euclidean graph and layout cases and with the accepted snapshot for default coefficients, alongside the historical fixture budgets. No corpus digest checks or release qualification. The closed two-case set through 0.4.x is the owner’s source-compatibility commitment documented on KNNGraph.Metric."
    },
    "acceptedContract": null,
    "history": {
-    "originalStatement": null,
-    "originalFingerprint": null,
+    "originalStatement": "- **cosine graph metric (ca04).** `knngraph.metric` and a final `metric:` builder overload add opt-in cosine graphs; `umapconfig.metric` selects internal graph construction only. the default stays euclidean, pca uses original vectors, and supplied graphs retain their distances (`umapmetrictests.metriccontrolsonlybuiltgraph`). cosine rejects zero and nonfinite rows with `.invaliddata` identifying the row (`knnmetrictests.cosinerejectsinvalidrows`); finite intermediate checks precede clamping (`cosinerejectsnonfiniteintermediates`). `knnmetricconsumer.swift` covers old/new call and initializer references. numerical tolerance and progress/cancellation limits are in `docs/linear_algebra_and_projection.md`.",
+    "originalFingerprint": "ef68f2b6162cbfd4",
     "origin": "Consumer cosine graph metric, 2026-11-23"
    }
   },

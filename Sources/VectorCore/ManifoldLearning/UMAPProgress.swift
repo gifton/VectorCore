@@ -24,6 +24,7 @@ public struct UMAPProgress: Sendable, Equatable {
     /// through pre-release 0.4.0 development and all 0.4.x. Placement cannot add
     /// cases to this enum in that interval. `UMAPProgressConsumer.swift` contains
     /// an exhaustive consumer switch. This is a source contract, not an ABI promise.
+    /// The two cases of `KNNGraph.Metric`, `.euclidean` and `.cosine`, are also closed through 0.4.x.
     public enum Stage: Sendable, Equatable {
         /// Exhaustive neighbor construction; units are completed query rows.
         case graph

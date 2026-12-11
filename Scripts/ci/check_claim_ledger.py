@@ -833,6 +833,70 @@ def check_contracts(ledger, entries):
     return problems
 
 
+UPGRADE_LIST = 'Docs/superpowers/execution/2026-09-18-vectorcore-stabilization/DOWNSTREAM_UPGRADES.md'
+CANCELLATION_DENIAL = re.compile(r"\b(?:cannot be cancell?ed|(?:is|are) (?:not cancell?able|uncancell?able)|"
+                                 r"(?<!had )no (?:task[- ])?cancellation|without (?:task[- ])?cancellation)\b")
+WORKLOAD_TESTS = ('UMAPCancellationTests.entryCancellationPrecedesWorkAndValidation',
+                  'UMAPCancellationTests.standaloneGraphBuilderRetainsCancelledTaskBehavior',
+                  'UMAPMetricTests.standaloneCosineRunsInCancelledTask')
+
+
+def cancellation_claims(repo, ledger, files, exclude):
+    """Check present-tense cancellation denials in maintained Markdown and the evidence for L04."""
+    problems = []
+    entries = ledger.get('entries', [])
+    evidence_by_statement = {}
+    for entry in entries:
+        evidence = entry.get('evidence')
+        if isinstance(evidence, dict) and evidence.get('kind') == 'named-test' and entry.get('disposition') != 'removed':
+            refs = evidence.get('reference', [])
+            methods = [ref.rsplit('::', 1)[-1].rsplit('.', 1)[-1].lower()
+                       for ref in (refs if isinstance(refs, list) else [refs]) if isinstance(ref, str)]
+            evidence_by_statement[(entry.get('path'), entry.get('symbol'), entry.get('fingerprint'))] = methods
+    paths = set(files) | {p for rule in ledger.get('forbiddenPhrases', []) for p in rule.get('paths', [])}
+    for path in sorted(p for p in paths if p.endswith('.md') and repo.exists(p)):
+        for st in parse(repo, path, exclude).statements:
+            if not CANCELLATION_DENIAL.search(st.match):
+                continue
+            methods = evidence_by_statement.get((path, st.symbol, st.fp), [])
+            for sentence in SENTENCE_END.split(st.match):
+                denial = CANCELLATION_DENIAL.search(sentence)
+                if not denial:
+                    continue
+                # Standalone PCA has an explicit unverified contract. UMAP has tested checkpoints.
+                if not re.search(r'\bumap\b', sentence):
+                    if (re.search(r'\bpca(?:model)?\b', sentence[:denial.start()])
+                            and 'unverified for standalone pca' in sentence and 'knngraph' not in sentence):
+                        continue
+                    if any(re.search(rf'\b{re.escape(method)}\b', sentence) for method in methods):
+                        continue
+                problems.append(f'{path}:{st.line}: unsupported cancellation claim: {sentence}')
+
+    entry = next((e for e in entries if e.get('id') == 'L04-C-0004'), None)
+    if entry is None:
+        return problems
+    evidence = entry.get('evidence') or {}
+    for name in WORKLOAD_TESTS:
+        suite = name.split('.')[0]
+        reference = f'Tests/ComprehensiveTests/{suite}.swift::{name}'
+        if (evidence.get('kind') != 'named-test' or reference not in (evidence.get('reference') or [])
+                or name.lower() not in entry['statement']):
+            problems.append(f'L04-C-0004: cancellation evidence must name {name} in the guide and ledger')
+    domain = evidence.get('domain', '').lower()
+    if not all(metric in domain for metric in ('euclidean', 'cosine')):
+        problems.append('L04-C-0004: cancellation evidence domain must cover Euclidean and cosine graph construction')
+    if ('unverified for standalone pca' not in entry['statement'] or
+            'standalone pca cancellation is unverified' not in evidence.get('limitations', '').lower()):
+        problems.append('L04-C-0004: mark standalone PCA cancellation unverified in the guide and ledger')
+    guide = repo.read(UPGRADE_LIST) if repo.exists(UPGRADE_LIST) else ''
+    row = re.search(r'^\| LM-09 \| ([^|]+)\|', guide, re.M)
+    link = '](../../../Performance_Guide.md#measured-workload-envelope-one-host)'
+    notes = re.split(r'(?:<br\s*/?>\s*){2}', row[1], flags=re.I) if row else []
+    if not any(link in note and 'standalone pca' in note.lower() and 'unverified' in note.lower() for note in notes):
+        problems.append('LM-09: link the cancellation evidence and identify the unverified standalone PCA contract')
+    return problems
+
+
 def check(repo, ledger_path=LEDGER):
     """List of problem strings (empty when the ledger and the regions agree)."""
     problems = []
@@ -940,6 +1004,7 @@ def check(repo, ledger_path=LEDGER):
         if count > 1:
             problems.append(f'R8 duplicate id {value}')
     problems.extend(check_contracts(ledger, entries))
+    problems.extend(cancellation_claims(repo, ledger, files, exclude))
     for label in sorted(describers - described):
         problems.append(f'R8 bodyPinDescribers {label}: not a named-test entry citing a body-pin test (stale)')
     for key, count in keys.items():

@@ -39,8 +39,9 @@ returned model retains its original axes, mean and statistics.
 dimension `d > 0`, `1...min(n - 1, d)` when centered, or `1...min(n, d)` when
 uncentered. Invalid caps are rejected without clamping.
 
-One existing fixed-count fit runs at the cap. Selection adds reported Float
-`explainedVarianceRatio` entries, in component order, to a Double sum and retains
+One fixed-count fit runs at the cap. A successful centered fit on identical
+rows reports the zero-variance miss described below. For other inputs, selection
+adds the reported Float `explainedVarianceRatio` entries, in component order, to a Double sum and retains
 the smallest prefix whose sum is `>= Double(varianceTarget)`. There is no tolerance,
 renormalization, adaptive cap increase or second factorization. Target `1` uses
 the same comparison and can fail because of truncation, approximation or rounding.
@@ -64,21 +65,27 @@ target throws `VectorError` of kind `.operationFailed` with the following
 |---|---|
 | `reason` | `varianceTargetNotReached` |
 | `varianceTarget` | Requested Float target, round-trip decimal string |
-| `cumulativeRatio` | Ordered Double sum at the cap, round-trip decimal string |
+| `cumulativeRatio` | Ordered Double sum at the cap, or zero for identical centered rows |
 | `maxComponents` | Fitted cap |
-| `totalVariance` | Full-panel Double statistic used by the existing fit |
+| `totalVariance` | Full-panel Double statistic, or zero for identical centered rows |
 
-The message mentions zero total variance only when the stored total is exactly
-zero. With zero computed total, a positive target misses and fixed-count fitting remains
-legal. On a miss, callers can choose a lower target or another cap and fit again.
-Other fit/provider errors propagate.
+After the capped fit succeeds, both target entry points report a miss with
+`cumulativeRatio=0.0` and
+`totalVariance=0.0` when every finite input row has the same coordinates and
+`config.center` is true. Coordinate equality treats `+0` and `-0` as equal.
+Every legal positive target misses, including the smallest positive Float and
+`1`. The same zero-variance diagnostic applies when the fitted total is zero.
+Errors from the capped fit propagate first, including input or configuration
+errors, provider failures and an unrepresentable published Float variance.
 
-**Open behavior for identical rows.** Identical centered rows are intended to miss a
-positive target. In a public one-column fit with 536,870,945 copies of `16,777,215`,
-rounding the sum before division left a nonzero centering residual. The fit reported
-a ratio of `1.0000001192092896` and returned one component for target `0.5`.
-With 33 copies the fit threw with zero reached. Treatment of the large-input case
-is under review.
+Fixed-count fitting remains available on identical rows. For example, with
+536,870,945 copies of `16,777,215`, the rounded fixed-count mean is
+`16777215.000000002` and the reported ratio is `1.0000001192092896`.
+The centered target fit reports zero reached on those same rows. A difference
+in any column uses ordinary prefix selection. With `center: false`, even a
+constant nonzero input can reach a target through its energy about the origin.
+[PCA identical-row tests](../Tests/ComprehensiveTests/PCAIdenticalRowsTests.swift)
+and the [public fit results](reviews/2026-12-10-pca-options/controls.json) cover these cases.
 
 ## Whitening arithmetic
 
@@ -164,8 +171,12 @@ variances with its explicitly specified cutoff.
 
 ## Cost and compatibility
 
-Target selection adds an `O(cap)` scan and `O(k*d)` prefix storage after the
-fixed-cap fit. A smaller returned count does not reduce that initial fit's work.
+After one fixed-cap fit, ordinary prefix selection scans up to `cap` ratios
+and stores `O(k*d)` axis words for the returned prefix. For centered fits with
+more than 2²⁹ rows, the target fit also checks coordinate equality in the same
+column-major input used by the factorization. This stops at the first difference
+and costs at most `O(n*d)` comparisons and `O(1)` extra storage. Through 2²⁹
+rows, repeated Float coordinates sum exactly in Double during centering.
 Whitening adds `O(k)` scales and `O(n*k)` postprocessing after the existing batch
 projection; it neither refits nor projects twice. Fit a representative sample once
 and transform the corpus in caller-sized batches. The immutable model does not

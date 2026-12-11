@@ -148,7 +148,8 @@ public struct PCAModel: Sendable {
     }
 
     internal static func fit<V: VectorProtocol>(
-        _ vectors: [V], components k: Int, config: PCAConfig, countParameter: String
+        _ vectors: [V], components k: Int, config: PCAConfig, countParameter: String,
+        selection: PCAVarianceSelection? = nil
     ) throws -> PCAModel where V.Scalar == Float {
         let n = vectors.count
         guard n >= 2 else {
@@ -160,7 +161,11 @@ public struct PCAModel: Sendable {
         _ = try PCAShape.fit(rows: n, dimension: d, components: k, config: config,
                              flatCount: count, countParameter: countParameter)
         let flat = try flattenColumnMajor(vectors, count: n, dimension: d)
-        return try fit(columnMajor: flat, rows: n, dimension: d, components: k, config: config)
+        func fitPanel() throws -> PCAModel {
+            try fit(columnMajor: flat, rows: n, dimension: d, components: k, config: config)
+        }
+        if let selection { return try selection.select(from: flat, rows: n, fitting: fitPanel) }
+        return try fitPanel()
     }
 
     /// Core fit on an n×d column-major buffer. It centers a local copy

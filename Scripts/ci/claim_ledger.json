@@ -33588,22 +33588,22 @@
    "id": "PCA36-C-0005",
    "path": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
    "symbol": "extension PCAModel::func fit",
-   "fingerprint": "c960c695032e8d0c",
-   "statement": "- complexity: one fixed-cap fit, o(maxcomponents) selection and o(componentcount * inputdimension) prefix storage.",
+   "fingerprint": "18b7406c5bcbeb34",
+   "statement": "- complexity: one fixed-cap fit and o(maxcomponents) prefix selection. checking for identical rows above 2^29 samples takes up to o(n * d) comparisons on the captured panel and o(1) additional storage. prefix axes occupy o(k * d).",
    "kind": "comment",
-   "lineHint": 16,
+   "lineHint": 22,
    "category": "performance-quantitative",
-   "disposition": "retained",
+   "disposition": "corrected",
    "evidence": {
     "kind": "adjacent-invariant",
-    "reference": "fit delegates once at the cap. retainingVariance scans the ratio prefix once and copies its k by d axes.",
-    "domain": "Operation counts from the fit and prefix implementation. No timing bound.",
+    "reference": "The fixed panel is fitted once. For a centered target above the exact repetition limit, selection compares each column with its first coordinate in the existing column-major panel and stops at a mismatch. It stores a Boolean, scans up to the cap and copies k by d output words.",
+    "domain": "Additional work of centered identity checking and prefix selection after a successful capped fit.",
     "limitations": "Scope is limited to the stated implementation or named fixtures."
    },
    "acceptedContract": null,
    "history": {
-    "originalStatement": null,
-    "originalFingerprint": null,
+    "originalStatement": "- complexity: one fixed-cap fit, o(maxcomponents) selection and o(componentcount * inputdimension) prefix storage.",
+    "originalFingerprint": "c960c695032e8d0c",
     "origin": "PCA option source review, 2026-12-10"
    }
   },
@@ -33614,7 +33614,7 @@
    "fingerprint": "4c775cce97c63282",
    "statement": "pca variancetarget must be finite, greater than zero and at most one",
    "kind": "string",
-   "lineHint": 30,
+   "lineHint": 37,
    "category": "robustness",
    "disposition": "retained",
    "evidence": {
@@ -33771,7 +33771,7 @@
    "fingerprint": "7b1bfa131f78ac99",
    "statement": "pcavariancetargettests.exactboundaryandnextfloat exercises the tolerance-free >= boundary. accumulationretainstermslostbyfloat and cumulativemisspreserveslefttorightdoublerounding exercise the precision and order of the double sum.",
    "kind": "comment",
-   "lineHint": 38,
+   "lineHint": 46,
    "category": "robustness",
    "disposition": "retained",
    "evidence": {
@@ -33789,6 +33789,56 @@
     "originalStatement": null,
     "originalFingerprint": null,
     "origin": "PCA option source review, 2026-12-10"
+   }
+  },
+  {
+   "id": "PCA36-C-0013",
+   "path": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+   "symbol": "extension PCAModel::func fit",
+   "fingerprint": "14c813cfae063f66",
+   "statement": "after a successful capped fit, identical centered rows miss every legal target with zero cumulative ratio and total variance, including after centering roundoff. pcaidenticalrowstests.roundedcentercannotsupplyvariance and publictargetandfixedcountonconstantandneighbor exercise this rule. providermutationusescapturedpanel checks that selection uses the fit's captured coordinates.",
+   "kind": "comment",
+   "lineHint": 16,
+   "category": "robustness",
+   "disposition": "corrected",
+   "evidence": {
+    "kind": "named-test",
+    "reference": [
+     "Tests/ComprehensiveTests/PCAIdenticalRowsTests.swift::PCAIdenticalRowsTests.roundedCenterCannotSupplyVariance",
+     "Tests/ComprehensiveTests/PCAIdenticalRowsTests.swift::PCAIdenticalRowsTests.publicTargetAndFixedCountOnConstantAndNeighbor",
+     "Tests/ComprehensiveTests/PCAIdenticalRowsTests.swift::PCAIdenticalRowsTests.providerMutationUsesCapturedPanel"
+    ],
+    "domain": "After a successful capped fit, comparison uses the captured panel. A positive controlled spectrum distinguishes signed-zero equality and a single differing coordinate. Real providers that update caller storage after SVD exercise both transitions.",
+    "limitations": "The centered mean rounding witness with 536,870,945 rows is recorded separately in Docs/reviews/2026-12-10-pca-options/controls.json."
+   },
+   "acceptedContract": null,
+   "history": {
+    "originalStatement": "identical centered rows miss every legal target with zero cumulative ratio and total variance, including when rounding leaves a positive fit statistic. pcaidenticalrowstests.roundedcentercannotsupplyvariance and publictargetandfixedcountonconstantandneighbor exercise this rule.",
+    "originalFingerprint": "140dbf2ed60deacd",
+    "origin": "Centered variance-target contract, 2026-12-11"
+   }
+  },
+  {
+   "id": "PCA36-C-0014",
+   "path": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+   "symbol": "struct PCAVarianceSelection::init",
+   "fingerprint": "9502b0b8ae902163",
+   "statement": "for n <= 2^29, each partial sum of an identical float coordinate fits in double's 53 significand bits (24 + 29). dividing by n recovers it exactly.",
+   "kind": "comment",
+   "lineHint": 88,
+   "category": "robustness",
+   "disposition": "retained",
+   "evidence": {
+    "kind": "adjacent-invariant",
+    "reference": "A finite binary32 significand has at most 24 bits. Multiplication by an integer of magnitude at most 2^29 needs at most 53 significant bits. Each partial sum is exact in binary64, so its compensation is zero and division by n recovers the input coordinate.",
+    "domain": "Numerically identical finite binary32 coordinates, 1 through 2^29 rows in round-to-nearest Double arithmetic. Float exponents and the count fit the Double exponent range.",
+    "limitations": "Above this sufficient bound the centered target selector compares the original column-major coordinates and applies a zero miss only after the cap fit succeeds."
+   },
+   "acceptedContract": null,
+   "history": {
+    "originalStatement": null,
+    "originalFingerprint": null,
+    "origin": "Centered variance-target contract, 2026-12-11"
    }
   }
  ],

@@ -13,8 +13,15 @@ extension PCAModel {
     /// adds approximation error. See PCAWhiteningTests.uncenteredWhiteningNormalizesEnergyNotCenteredVariance
     /// and poorSketchRetainsItsApproximationError.
     ///
-    /// - Complexity: One fixed-cap fit, O(maxComponents) selection and
-    ///   O(componentCount * inputDimension) prefix storage.
+    /// After a successful capped fit, identical centered rows miss every legal target
+    /// with zero cumulative ratio and total variance, including after centering roundoff.
+    /// PCAIdenticalRowsTests.roundedCenterCannotSupplyVariance and
+    /// publicTargetAndFixedCountOnConstantAndNeighbor exercise this rule.
+    /// providerMutationUsesCapturedPanel checks that selection uses the fit's captured coordinates.
+    ///
+    /// - Complexity: One fixed-cap fit and O(maxComponents) prefix selection.
+    ///   Checking for identical rows above 2^29 samples takes up to O(n * d)
+    ///   comparisons on the captured panel and O(1) additional storage. Prefix axes occupy O(k * d).
     /// - Throws: .invalidData for a nonfinite target or one outside (0, 1],
     ///   before fit validation; otherwise existing fit errors. A missed target
     ///   throws .operationFailed with reason varianceTargetNotReached and
@@ -31,8 +38,9 @@ extension PCAModel {
                 .parameter("varianceTarget", value: String(varianceTarget))
                 .build()
         }
-        return try fit(vectors, components: maxComponents, config: config, countParameter: "maxComponents")
-            .retainingVariance(varianceTarget)
+        let selection = PCAVarianceSelection(target: varianceTarget, centered: config.center, sampleCount: vectors.count)
+        return try fit(vectors, components: maxComponents, config: config, countParameter: "maxComponents",
+                       selection: selection)
     }
 
     // PCAVarianceTargetTests.exactBoundaryAndNextFloat exercises the tolerance-free >=
@@ -55,14 +63,48 @@ extension PCAModel {
             }
         }
 
-        let zeroNote = totalVariance == 0 ? "; total variance is zero" : ""
-        throw ErrorBuilder(.operationFailed)
+        throw varianceTargetMiss(target, reached: reached, total: totalVariance)
+    }
+
+    fileprivate func varianceTargetMiss(_ target: Float, reached: Double, total: Double) -> VectorError {
+        let zeroNote = total == 0 ? "; total variance is zero" : ""
+        return ErrorBuilder(.operationFailed)
             .message("PCA variance target \(target) was not reached: \(reached) with maxComponents \(componentCount)\(zeroNote)")
             .parameter("reason", value: "varianceTargetNotReached")
             .parameter("varianceTarget", value: String(target))
             .parameter("cumulativeRatio", value: String(reached))
             .parameter("maxComponents", value: String(componentCount))
-            .parameter("totalVariance", value: String(totalVariance))
+            .parameter("totalVariance", value: String(total))
             .build()
+    }
+}
+
+internal struct PCAVarianceSelection {
+    private let target: Float
+    private let checkIdenticalRows: Bool
+
+    init(target: Float, centered: Bool, sampleCount: Int) {
+        self.target = target
+        // For n <= 2^29, each partial sum of an identical Float coordinate fits
+        // in Double's 53 significand bits (24 + 29). Dividing by n recovers it exactly.
+        let exactRepeatLimit = 1 << (Double.significandBitCount - Float.significandBitCount)
+        checkIdenticalRows = centered && sampleCount > exactRepeatLimit
+    }
+
+    func select(from columnMajor: [Float], rows: Int, fitting fit: () throws -> PCAModel) throws -> PCAModel {
+        let identical = checkIdenticalRows && columnsAreConstant(columnMajor, rows: rows)
+        let model = try fit()
+        if identical { throw model.varianceTargetMiss(target, reached: 0, total: 0) }
+        return try model.retainingVariance(target)
+    }
+
+    private func columnsAreConstant(_ panel: [Float], rows: Int) -> Bool {
+        for start in stride(from: 0, to: panel.count, by: rows) {
+            let first = panel[start]
+            for index in (start + 1)..<(start + rows) where panel[index] != first {
+                return false
+            }
+        }
+        return true
     }
 }

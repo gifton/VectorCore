@@ -319,6 +319,7 @@ class EnvironmentPolicyTests(unittest.TestCase):
                 ('Host', f'{live}\n    != [:] ? {fixed} : {fixed}', False),
                 ('Host', live, True),
             ):
+                owner = 'VectorCoreTestSupport.' + owner
                 for same_file in (False, True):
                     with self.subTest(nested=nested, owner=owner, initializer=initializer, same_file=same_file):
                         declaration = (f'enum SharedFlags {{ static let snapshot = {local} }}\n'
@@ -329,6 +330,28 @@ class EnvironmentPolicyTests(unittest.TestCase):
                                                           + f'func read() -> String? {{ {owner}.selected["STATE"] }}')
                         keys = ['STATE', 'UI_THEME'] if is_live else ['UI_THEME']
                         self.assertEqual(self.check(), ['unclassified test environment key: ' + key for key in keys])
+
+    def test_symbol_imports_leave_the_first_local_nominal_declaration_visible(self):
+        support = self.root / 'Tests/VectorCoreTestSupport'
+        client = self.root / 'Tests/ComprehensiveTests'
+        support.mkdir()
+        client.mkdir()
+        (support / 'Symbols.swift').write_text('public struct Marker {}\npublic enum Mode {}\n'
+                                               'public protocol Named {}\npublic typealias ID = Int\n'
+                                               'public let limit = 3\npublic var size: Int { 3 }\npublic func value() {}')
+        (client / 'Read.swift').write_text('import Foundation\n'
+                                           'func control() -> String? { ProcessInfo.processInfo.environment["UI_THEME"] }\n'
+                                           'func read() -> String? { LocalStore.snapshot["STATE_GATE"] }')
+        imports = ['import Foundation', 'import class Foundation.ProcessInfo']
+        for kind, name in (('struct', 'Marker'), ('enum', 'Mode'), ('protocol', 'Named'), ('typealias', 'ID'),
+                           ('let', 'limit'), ('var', 'size'), ('func', 'value')):
+            imports.append(f'import Foundation\nimport {kind} VectorCoreTestSupport.{name}')
+        for declaration in imports:
+            for initializer, keys in (('ProcessInfo.processInfo.environment', ['STATE_GATE', 'UI_THEME']),
+                                      ('["STATE_GATE": "fixed"]', ['UI_THEME'])):
+                with self.subTest(declaration=declaration, initializer=initializer):
+                    (client / 'Definition.swift').write_text(f'{declaration}\nenum LocalStore {{ static let snapshot = {initializer} }}')
+                    self.assertEqual(self.check(), ['unclassified test environment key: ' + key for key in keys])
 
     def test_associated_value_label_is_not_an_enum_case(self):
         source = ('enum Flags {\n    case scenario(id: Int, env: Bool), other\n'

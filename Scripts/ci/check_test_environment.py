@@ -124,17 +124,26 @@ def continues_expression(tail):
     return tail.lstrip().startswith(tuple('.([=!?&|+-*/%<>^~'))
 
 
-def swift_imports(mask):
-    return tuple(match.groups() for match in re.finditer(
-        r'(?:(@testable)\s+)?\bimport\s+(?:(?:enum|struct|class|actor|typealias)\s+)?'
-        r'(\w+)(?:\s*\.\s*(\w+))?', mask))
+SWIFT_IMPORT = re.compile(r'(?:(@testable)\s+)?\bimport\s+'
+                          r'(?:(?:typealias|struct|class|enum|protocol|actor|let|var|func)\s+)?'
+                          r'(\w+)(?:\s*\.\s*(\w+)(?:\s*\.\s*\w+)*)?')
+
+
+def separate_imports(mask):
+    imports = []
+
+    def collect(match):
+        imports.append(match.groups())
+        return ''.join('\n' if char == '\n' else ' ' for char in match[0])
+
+    declarations = SWIFT_IMPORT.sub(collect, mask)
+    return tuple(imports), declarations
 
 
 def static_receivers(source, target):
     """Collect nominal declarations and members with their file and module visibility."""
     local = TargetMembers()
-    mask = _mask(source)
-    imports = swift_imports(mask)
+    imports, mask = separate_imports(_mask(source))
     types = {match.end() - 1: match for match in re.finditer(
         rf'\b(?:(?P<access>{ACCESS})\s+)?(?:(?:final|indirect)\s+)*'
         r'(?P<kind>enum|struct|class|actor|extension)\s+(?P<name>[\w.]+)[^{}]*?\{', mask)}

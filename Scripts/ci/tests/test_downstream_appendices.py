@@ -220,6 +220,18 @@ class CommittedGuideTests(unittest.TestCase):
         self.guide.write_text(padded.replace('L04 closed as measure-and-document.', ''))
         self.assertIn('LM-09: accepted task L04 described as undecided', self.command('--check', 1))
 
+    def test_appendix_d_resolution_accepts_a_soft_wrap_within_its_paragraph(self):
+        current = self.guide.read_text()
+        words = 'L04 is accepted as measure-and-document'
+        self.assertEqual(current.count(words), 1)
+        for wrapped, expected in ((words.replace('accepted as', 'accepted\nas'), 0),
+                                  (words.replace('is accepted', 'is\n\naccepted'), 1)):
+            with self.subTest(wrapped=wrapped):
+                self.guide.write_text(current.replace(words, wrapped))
+                output = self.command('--check', expected)
+                if expected:
+                    self.assertIn('accepted task L04 described as planned', output)
+
     def test_lm09_decision_may_cite_its_closure_or_integration_revision(self):
         current = self.guide.read_text()
         decision = 'L04 closed as measure-and-document'
@@ -296,6 +308,23 @@ class CommittedGuideTests(unittest.TestCase):
         self.assertIn('LM-09', self.command('--check', 1))
         self.guide.write_text(current)
         self.check_idempotence()
+
+    def test_lm09_graph_evidence_covers_the_standalone_call_only(self):
+        current = self.guide.read_text()
+        row = row_line(current, 'LM-09')
+        standalone = ('Standalone `KNNGraph.bruteForce` cannot be cancelled by starting in an already-cancelled task '
+                      'on the tested Euclidean and cosine graphs')
+        references = (' (`UMAPCancellationTests.standaloneGraphBuilderRetainsCancelledTaskBehavior` and '
+                      '`UMAPMetricTests.standaloneCosineRunsInCancelledTask`).')
+        nested = standalone.removeprefix('Standalone ').replace('by starting in', 'when called from `Operations.umap` in')
+        for claim, expected in ((standalone, 0), (nested, 1), (standalone + ', and neither can `Operations.umap`', 1)):
+            with self.subTest(claim=claim):
+                cells = row.split('|')
+                cells[3] += ' ' + claim + references + ' '
+                self.guide.write_text(current.replace(row, '|'.join(cells)))
+                output = self.command('--check', expected)
+                if expected:
+                    self.assertIn('LM-09: unsupported cancellation claim', output)
 
     def test_check_rejects_unmapped_added_changed_and_api_entries(self):
         for section in ('Added', 'Changed', 'API'):

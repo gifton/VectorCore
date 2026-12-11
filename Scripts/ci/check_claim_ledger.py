@@ -841,13 +841,15 @@ def check_contracts(ledger, entries):
 UPGRADE_LIST = 'Docs/superpowers/execution/2026-09-18-vectorcore-stabilization/DOWNSTREAM_UPGRADES.md'
 
 
-def cancellation_claims(repo, ledger, files, exclude):
+def cancellation_claims(repo, ledger, files, exclude, sections):
     """Check present-tense cancellation denials in maintained Markdown and the evidence for L04."""
     problems = []
     entries = ledger.get('entries', [])
     paths = set(files) | {p for rule in ledger.get('forbiddenPhrases', []) for p in rule.get('paths', [])}
     for path in sorted(p for p in paths if p.endswith('.md') and repo.exists(p)):
         for st in parse(repo, path, exclude).statements:
+            if not in_scope(sections, path, st.symbol):
+                continue
             problems.extend(f'{path}:{st.line}: unsupported cancellation claim: {s}'
                             for s in unsupported_denials(st.match))
 
@@ -875,7 +877,7 @@ def cancellation_claims(repo, ledger, files, exclude):
     domain = evidence.get('domain', '').lower()
     if not re.fullmatch(r'cancellation at operations\.umap entry and completion of standalone '
                         r'(?:euclidean and cosine|cosine and euclidean) knngraph\.bruteforce builds in an '
-                        r'already-cancelled task\.', normalize(domain)):
+                        r'already-cancelled task\.?', normalize(domain)):
         problems.append('L04-C-0004: cancellation evidence domain must cover Euclidean and cosine graph construction')
     if ('unverified for standalone pca' not in statement or
             'standalone pca cancellation is unverified' not in evidence.get('limitations', '').lower()):
@@ -990,7 +992,7 @@ def check(repo, ledger_path=LEDGER):
         if count > 1:
             problems.append(f'R8 duplicate id {value}')
     problems.extend(check_contracts(ledger, entries))
-    problems.extend(cancellation_claims(repo, ledger, files, exclude))
+    problems.extend(cancellation_claims(repo, ledger, files, exclude, sections))
     for label in sorted(describers - described):
         problems.append(f'R8 bodyPinDescribers {label}: not a named-test entry citing a body-pin test (stale)')
     for key, count in keys.items():

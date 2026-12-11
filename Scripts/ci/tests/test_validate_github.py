@@ -171,6 +171,18 @@ class GithubPolicyTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('consumer matrix compiler', result.stderr)
 
+    def test_consumer_toolchain_alias_and_frontend(self):
+        for key, value, expected in (('TOOLCHAINS', 'XcodeDefault', 0), ('TOOLCHAINS', 'custom', 1),
+                                     ('SWIFT_DRIVER_SWIFT_FRONTEND_EXEC', '/fixed/usr/bin/swift-frontend', 1)):
+            with self.subTest(key=key, value=value):
+                workflow, _, smoke = self.consumer_fixture()
+                smoke.setdefault('env', {})[key] = value
+                self.write('workflows/ci.yml', json.dumps(workflow))
+                result = self.validate()
+                self.assertEqual(result.returncode, expected, result.stderr)
+                if expected:
+                    self.assertIn('consumer matrix compiler', result.stderr)
+
     def test_parses_every_yaml_file_and_template_frontmatter(self):
         for path, content in [("other/nested.yaml", "invalid: [\n"),
                               ("ISSUE_TEMPLATE/extra.md", "---\nlabels: 'performance', 'regression'\n---\n"),
@@ -213,14 +225,12 @@ class GithubPolicyTests(unittest.TestCase):
         self.assertNotEqual(self.validate().returncode, 0)
 
     def test_required_aggregate_runs_after_failure(self):
-        job = re.search(r'^  required:\n(.*?)(?=^  [\w-]+:|\Z)', WORKFLOW, re.M | re.S)
-        self.assertIsNotNone(job)
-        self.assertRegex(job[1], r'(?m)^    name: CI Required\s*$')
         for condition in ("success()", "always() && false"):
             with self.subTest(condition=condition):
-                changed, count = re.subn(r'(?m)^    if: always\(\)(?=[ \t]*(?:#.*)?$)', '    if: ' + condition, job[1])
-                self.assertEqual(count, 1)
-                self.write("workflows/ci.yml", WORKFLOW[:job.start(1)] + changed + WORKFLOW[job.end(1):])
+                workflow = copy.deepcopy(self.workflow)
+                aggregate, = (job for job in workflow['jobs'].values() if job.get('name') == 'CI Required')
+                aggregate['if'] = condition
+                self.write("workflows/ci.yml", json.dumps(workflow))
                 result = self.validate()
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("CI Required must run unconditionally", result.stderr)
@@ -301,15 +311,11 @@ jobs:
     def test_aggregate_and_required_job_step_bypasses_are_rejected(self):
         for job in ['required', 'test', 'lint', 'repository-checks', 'consumer', 'platforms', 'benchmark-contracts', 'sanitizers']:
             for level in ['job', 'step']:
-                marker = '  ' + job + ':\n'
-                self.assertIn(marker, WORKFLOW)
-                if level == 'job':
-                    changed = WORKFLOW.replace(marker, marker + '    continue-on-error: true\n', 1)
-                else:
-                    start = WORKFLOW.index(marker)
-                    position = WORKFLOW.index('      - uses:', start)
-                    changed = WORKFLOW[:position] + WORKFLOW[position:].replace(
-                        '      - uses:', '      - continue-on-error: true\n        uses:', 1)
-                self.write('workflows/ci.yml', changed)
                 with self.subTest(job=job, level=level):
+                    workflow = copy.deepcopy(self.workflow)
+                    node = workflow['jobs'][job]
+                    if level == 'step':
+                        node = next(step for step in node['steps'] if 'uses' in step)
+                    node['continue-on-error'] = True
+                    self.write('workflows/ci.yml', json.dumps(workflow))
                     self.assertNotEqual(self.validate().returncode, 0)

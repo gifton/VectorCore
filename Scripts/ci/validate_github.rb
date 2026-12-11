@@ -173,8 +173,9 @@ def validate_executable_contracts(workflow, workflows, root)
   env = [workflow, consumer, smoke].reduce({}) { |scope, node| scope.merge(node.fetch('env', {})) }
   assert_policy(env['VECTORCORE_CONSUMER_XCODE'] == '${{ matrix.xcode }}',
                 'check the effective consumer matrix compiler at build time')
-  overrides = %w[DEVELOPER_DIR TOOLCHAINS SWIFT_EXEC]
-  assert_policy((env.keys & overrides).empty?, 'do not override the consumer matrix compiler')
+  overrides = %w[DEVELOPER_DIR SWIFT_EXEC SWIFT_DRIVER_SWIFT_FRONTEND_EXEC]
+  assert_policy((env.keys & overrides).empty? && [nil, 'XcodeDefault'].include?(env['TOOLCHAINS']),
+                'do not override the consumer matrix compiler')
   require_command(lines['platforms'], %r{\Axcodebuild -scheme VectorCore -configuration Release .*-destination "generic/platform=\$platform" .*CODE_SIGNING_ALLOWED=NO build -quiet\z}, 'Apple platform library compilation')
   require_command(lines['platforms'], %r{\Aswift build --build-tests --triple x86_64-apple-macosx14\.0 --scratch-path "\$RUNNER_TEMP/intel-test-build"\z}, 'Intel library/test compilation')
   sdk_names = command_lines(jobs.fetch('sdk-names', {}))

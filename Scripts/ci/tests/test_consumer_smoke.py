@@ -140,20 +140,24 @@ class CompileContractTests(unittest.TestCase):
 
     def test_compiler_selection_uses_the_effective_xcode_version(self):
         module = load_script()
-        selected = '/Xcode16/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift'
-        for requested in ('16.2', '26.3'):
-            with self.subTest(requested=requested), mock.patch.dict(os.environ, VECTORCORE_CONSUMER_XCODE=requested), \
-                    mock.patch.object(subprocess, 'check_output', side_effect=['Xcode 16.2\nBuild version 16C5032a\n',
-                                                                               selected + '\n']) as lookup:
-                if requested == '26.3':
-                    with self.assertRaisesRegex(SystemExit, 'expected Xcode 26.3, selected Xcode 16.2'):
-                        module.consumer_toolchain()
-                    self.assertEqual(lookup.call_count, 1)
-                else:
-                    swift, env = module.consumer_toolchain()
-                    self.assertEqual(swift, selected)
-                    self.assertEqual(env['SWIFT_EXEC'], str(Path(selected).with_name('swiftc')))
-                    self.assertEqual(lookup.call_args.args[0], ['/usr/bin/xcrun', '--toolchain', 'XcodeDefault', '--find', 'swift'])
+        for installed in ('16.2', '26.3'):
+            selected = f'/Xcode{installed}/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift'
+            for requested in ('16.2', '26.3'):
+                settings = {'VECTORCORE_CONSUMER_XCODE': requested, 'TOOLCHAINS': 'XcodeDefault',
+                            'SWIFT_DRIVER_SWIFT_FRONTEND_EXEC': '/fixed/usr/bin/swift-frontend'}
+                with self.subTest(installed=installed, requested=requested), mock.patch.dict(os.environ, settings), \
+                        mock.patch.object(subprocess, 'check_output', side_effect=[f'Xcode {installed}\n', selected + '\n']) as lookup:
+                    if requested != installed:
+                        with self.assertRaisesRegex(SystemExit, f'expected Xcode {requested}, selected Xcode {installed}'):
+                            module.consumer_toolchain()
+                        self.assertEqual(lookup.call_count, 1)
+                    else:
+                        swift, env = module.consumer_toolchain()
+                        self.assertEqual(swift, selected)
+                        self.assertEqual(env['SWIFT_EXEC'], str(Path(selected).with_name('swiftc')))
+                        self.assertNotIn('SWIFT_DRIVER_SWIFT_FRONTEND_EXEC', env)
+                        self.assertEqual(env['TOOLCHAINS'], 'XcodeDefault')
+                        self.assertEqual(lookup.call_args.args[0], ['/usr/bin/xcrun', '--toolchain', 'XcodeDefault', '--find', 'swift'])
 
     def test_table_names_the_negatives_and_their_controls(self):
         module = load_script()

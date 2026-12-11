@@ -182,6 +182,8 @@ def consumer_toolchain():
         raise SystemExit(f"Consumer matrix expected Xcode {expected}, selected {version}")
     swift = subprocess.check_output(["/usr/bin/xcrun", "--toolchain", "XcodeDefault", "--find", "swift"],
                                     text=True, timeout=30).strip()
+    env["TOOLCHAINS"] = "XcodeDefault"
+    env.pop("SWIFT_DRIVER_SWIFT_FRONTEND_EXEC", None)
     env["SWIFT_EXEC"] = str(Path(swift).with_name("swiftc"))
     print(f"{version} consumer compiler: {env['SWIFT_EXEC']}", flush=True)
     return swift, env

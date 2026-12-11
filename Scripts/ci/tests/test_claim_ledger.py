@@ -293,6 +293,16 @@ class CancellationRecordTests(TemporaryRepository):
                 problems = self.run_with(path, lambda text: text + '\n' + denial + '\n')
                 self.assertTrue(any('cancellation claim' in p and path in p for p in problems), problems)
 
+    def test_changelog_cancellation_guard_uses_the_registered_sections(self):
+        for heading, historical in (('## [0.3.3] - 2026-09-06', True), ('## [Unreleased]', False)):
+            for assertion in ('`Operations.umap` cannot be cancelled.', '`Operations.umap` cannot be **cancelled**.'):
+                with self.subTest(heading=heading, assertion=assertion):
+                    problems = self.run_with('CHANGELOG.md', lambda t: t.replace(heading + '\n', heading + '\n\n' + assertion + '\n', 1))
+                    if historical:
+                        self.assertEqual(problems, [])
+                    else:
+                        self.assertTrue(any('CHANGELOG.md' in p and 'unsupported cancellation claim' in p for p in problems), problems)
+
     def test_workload_cancellation_needs_each_named_test(self):
         for method in ('standaloneGraphBuilderRetainsCancelledTaskBehavior', 'standaloneCosineRunsInCancelledTask',
                        'entryCancellationPrecedesWorkAndValidation'):
@@ -327,6 +337,10 @@ class CancellationRecordTests(TemporaryRepository):
                     entry['evidence'][field] = text
                 problems = self.run_with(None, ledger_transform=edit)
                 self.assertTrue(any('L04-C-0004' in p and diagnostic in p for p in problems), problems)
+        def omit_terminal_period(ledger):
+            domain = next(e for e in ledger['entries'] if e['id'] == 'L04-C-0004')['evidence']
+            domain['domain'] = domain['domain'].removesuffix('.')
+        self.assertEqual(self.run_with(None, ledger_transform=omit_terminal_period), [])
 
     def test_workload_evidence_survives_heading_case_changes(self):
         heading = 'Measured Workload Envelope (One Host)'
@@ -396,14 +410,24 @@ class CancellationRecordTests(TemporaryRepository):
                  'and `UMAPMetricTests.standaloneCosineRunsInCancelledTask`).')
         self.assertEqual(self.run_with(manual, lambda text: text + '\n' + graph + '\n'), [])
         missing = graph.replace(' and `UMAPMetricTests.standaloneCosineRunsInCancelledTask`', '')
-        problems = self.run_with(manual, lambda text: text + '\n' + missing + '\n')
-        self.assertTrue(any(manual in p and 'unsupported cancellation claim' in p for p in problems), problems)
+        nested = graph.removeprefix('Standalone ').replace('by starting in', 'when called by `Operations.umap` in')
+        second_call = graph.replace('graphs (', 'graphs, and neither can `Operations.umap` (')
+        for claim in (missing, nested, second_call):
+            with self.subTest(claim=claim):
+                problems = self.run_with(manual, lambda text: text + '\n' + claim + '\n')
+                self.assertTrue(any(manual in p and 'unsupported cancellation claim' in p for p in problems), problems)
 
     def test_standalone_pca_denial_requires_its_own_qualification(self):
         original = 'provide no task-cancellation checkpoints (unverified for standalone PCA calls)'
         self.assertEqual(self.check_workload_edit(original, 'cannot be cancelled (unverified for standalone PCA calls)'), [])
         problems = self.check_workload_edit(original, 'cannot be cancelled')
         self.assertTrue(any('cancellation claim' in p and 'pcamodel.fit' in p for p in problems), problems)
+        joint = 'Standalone `PCAModel.fit` and `transform`\n' + original
+        fit = 'Standalone `PCAModel.fit` cannot be cancelled (unverified for standalone PCA calls). '
+        transform = 'Standalone `PCAModel.transform` cannot be cancelled'
+        self.assertEqual(self.check_workload_edit(joint, fit + transform + ' (unverified for standalone PCA calls)'), [])
+        problems = self.check_workload_edit(joint, fit + transform)
+        self.assertTrue(any('cancellation claim' in p and 'pcamodel.transform' in p for p in problems), problems)
 
     def test_named_tests_cannot_license_denials_for_other_calls(self):
         for claim in (

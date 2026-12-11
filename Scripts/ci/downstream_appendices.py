@@ -299,7 +299,7 @@ def accepted_task_problems(guide, state):
 
     def resolutions(text):
         resolved = set()
-        for clause in re.split(r'(?<=[.!?;])\s+|<br\s*/?>', text, flags=re.I):
+        for clause in re.split(r'(?<=[.!?;])\s+|<br\s*/?>', ' '.join(text.split()), flags=re.I):
             clause = clause.strip().removesuffix('.').removesuffix(';')
             citation = RESOLUTION_CITATION.search(clause)
             decision = clause[:citation.start()] if citation else clause
@@ -314,7 +314,7 @@ def accepted_task_problems(guide, state):
         return resolved
 
     def inspect(text, later, location):
-        text = visible_text(text)
+        text = ' '.join(visible_text(text).split())
         for pattern in STALE_STATUS:
             for match in pattern.finditer(text):
                 task = match['task'].upper()

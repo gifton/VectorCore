@@ -173,8 +173,11 @@ class BenchmarkGateDurability(unittest.TestCase):
             result = self.run_probe('contracts', 'repaired-valid', optimization)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_runtime_asserts_cannot_return_in_the_benchmark_drivers(self):
-        for path in (*DRIVERS, REPORTING):
+    def test_python_scripts_reject_optimizable_assert_statements(self):
+        scripts = HERE.parents[1]
+        paths = {path for path in scripts.rglob('*.py') if 'tests' not in path.relative_to(scripts).parts}
+        # These test modules also run as subprocess gate drivers.
+        for path in sorted(paths | {*DRIVERS, REPORTING}):
             with self.subTest(driver=path.name):
                 assertions = [node.lineno for node in ast.walk(ast.parse(path.read_text())) if isinstance(node, ast.Assert)]
                 self.assertEqual(assertions, [], f'{path}: optimization removes assert gates at {assertions}')

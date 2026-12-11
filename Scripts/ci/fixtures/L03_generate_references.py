@@ -76,7 +76,8 @@ def generate():
         ratio=f32(word)
         results=[minimize(ratio,start) for start in [(0,0),(-0.5,-0.5),(1,0.5)]]
         best=min(results,key=lambda x:x[1]);a,b=map(math.exp,best[0])
-        assert max(x[1] for x in results)-best[1]<1e-12
+        if not max(x[1] for x in results) - best[1] < 1e-12:
+            raise ValueError(f'Curve-fit starts disagree for ratio {ratio}')
         curves.append({'ratioWord':word,'ratio':ratio,'alpha':a,'beta':b,'sse':best[1],
                        'starts':[{'point':x[0],'sse':x[1],'iterations':x[2],'diameter':x[3]} for x in results]})
     regression=[]
@@ -84,7 +85,8 @@ def generate():
         ratio=f32(min_word)/f32(spread_word)
         results=[minimize(ratio,start) for start in [(0,0),(-0.5,-0.5),(1,0.5)]]
         best=min(results,key=lambda x:x[1]);a,b=map(math.exp,best[0])
-        assert max(x[1] for x in results)-best[1]<1e-12
+        if not max(x[1] for x in results) - best[1] < 1e-12:
+            raise ValueError(f'Curve-fit starts disagree for ratio {ratio}')
         regression.append({'minDistWord':min_word,'spreadWord':spread_word,'ratio':ratio,
                            'alpha':a,'beta':b,'sse':best[1],
                            'starts':[{'point':x[0],'sse':x[1],'iterations':x[2],'diameter':x[3]} for x in results]})
@@ -93,7 +95,8 @@ def generate():
                   [1,2],[0x00800000,0x01000000],[0x7e800000,0x7f000000],
                   [1,2,0x7f7fffff],[0x3f800000,0x3f800001,0x40000000]]:
         a=smooth(words,110);b=smooth(words,160)
-        assert {k:v for k,v in a.items() if k!='iterations'} == {k:v for k,v in b.items() if k!='iterations'}
+        if {k: v for k, v in a.items() if k != 'iterations'} != {k: v for k, v in b.items() if k != 'iterations'}:
+            raise ValueError(f'Smoothing iterations disagree for {words}')
         rows.append({'words':words,**a})
     return {'solver':'multi-start derivative-free Nelder-Mead; objective summed with math.fsum',
             'curveStop':'simplex coordinate diameter <2e-9 and SSE spread <1e-14, max5000',
@@ -123,7 +126,8 @@ if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--check',action='store_true');p.add_argument('--record',type=Path);a=p.parse_args()
     data=generate();text=swift(data);path=Path(__file__).resolve().parents[3]/'Tests/ComprehensiveTests/L03Reference.swift'
     if a.check:
-        assert path.read_text()==text,'Reference fixture differs'
+        if path.read_text() != text:
+            raise ValueError('Reference fixture differs')
     else:path.write_text(text)
     if a.record:a.record.write_text(json.dumps(data,indent=2)+'\n')
     print('L03_REFERENCE_PASS curves=7 regressionCurves=2 starts=3 smooth=7 precision=110/160')

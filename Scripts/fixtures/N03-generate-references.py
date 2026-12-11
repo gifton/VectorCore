@@ -36,7 +36,8 @@ def wrap_swift_lines(text):
         indent = ' ' * (len(line) - len(line.lstrip()) + 4)
         while len(line) > 200:
             split = line.rfind(',', 0, 175) + 1
-            assert split > 0
+            if split <= 0:
+                raise ValueError('No comma available to wrap Swift fixture line')
             lines.append(line[:split])
             line = indent + line[split:].lstrip()
         lines.append(line)

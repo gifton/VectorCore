@@ -44,7 +44,13 @@ enum PCAWhiteningOracle {
     func resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget(_ swift: Bool) throws {
         try PCAExtensionFixtures.withProvider(swift) {
             let data = PCAExtensionFixtures.sample()
-            let model = try PCAModel.fit(data, components: 4, config: PCAConfig(oversampling: 4, powerIterations: 2, seed: 17))
+            let calls = PCAFactorizationCalls()
+            let provider = PCARecordingProvider(base: Operations.linearAlgebraProvider, calls: calls)
+            let model = try Operations.$linearAlgebraProvider.withValue(provider) {
+                try PCAModel.fit(data, components: 4, config: PCAConfig(oversampling: 4, powerIterations: 2, seed: 17))
+            }
+            #expect(calls.snapshot().svdRows == [8])
+            #expect(calls.snapshot().qrCount == 5)
             let output = try model.transform(data, whiten: true)
             for r in 0..<4 {
                 let observed = PCAWhiteningOracle.variance(output, component: r)
@@ -123,6 +129,29 @@ enum PCAWhiteningOracle {
         let scaled = PCAExtensionFixtures.model(variances: [4, 2 * epsilon])
         let output = try scaled.transform([Float(2), 1], whiten: true)
         #expect(output.map(\.bitPattern) == [Float(1), 0].map(\.bitPattern))
+    }
+
+    @Test func signedWhiteningUsesWidenedSquareRootsOnEveryAxis() throws {
+        let variances: [Float] = [1, 4, 2]
+        let model = PCAExtensionFixtures.model(variances: variances)
+        let queries: [[Float]] = [[1, -5, 3], [-1, 5, -3]]
+        let inputs = queries.map { DynamicVector($0) }
+        let rawBatch = try model.transform(inputs)
+        let scaledBatch = try model.transform(inputs, whiten: true)
+        try #require(scaledBatch.count == inputs.count && rawBatch.count == inputs.count)
+        func expectedWords(_ raw: [Float]) -> [UInt32] {
+            zip(raw, variances).map { Float(Double($0.0) / Double($0.1).squareRoot()).bitPattern }
+        }
+        for (i, query) in queries.enumerated() {
+            let raw = try model.transform(query)
+            #expect(raw.map(\.bitPattern) == query.map(\.bitPattern))
+            #expect(rawBatch[i].map(\.bitPattern) == query.map(\.bitPattern))
+            let single = try model.transform(query, whiten: true)
+            #expect(single.map(\.bitPattern) == expectedWords(raw))
+            #expect(scaledBatch[i].map(\.bitPattern) == expectedWords(rawBatch[i]))
+        }
+        let roundedRoot = Double(Float(2).squareRoot())
+        #expect(Float(3 / Double(2).squareRoot()).bitPattern != Float(3 / roundedRoot).bitPattern)
     }
 
     @Test func newVectorsUseFitMeanAndScale() throws {

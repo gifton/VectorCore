@@ -12,7 +12,10 @@ alpha. The legacy APIs fit three exact shapes (8×6, 40×10, 12×12) and five
 randomized cases (300×24, 600×64, 20×64, uncentered 300×24 and 300×24 with
 zero power iterations). The raw captures include the mean as Double words, axes,
 both variance arrays, each single-vector projection, the batch projection and
-the one-shot projection and model. These cases use the same-runner alpha.
+the one-shot projection and model. Each newer revision is compared independently
+with alpha. Two fresh captures per revision must agree in values and JSON types.
+The small exact case also checks the captured single-vector and batch fields
+against separate calls to their public overloads on the same runner.
 These development checks do not qualify a release or change the compiler-support policy.
 
 ## Required before and after changes

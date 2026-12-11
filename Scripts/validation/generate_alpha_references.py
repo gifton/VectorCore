@@ -47,12 +47,15 @@ def expressions(graphs):
                 raise ValueError(f"unrecognized Swift callable {path}")
             receiver = ".".join(path[:-1])
             prefix = ("self." if kind == "swift.method" else "Self.") if receiver else ""
-            predicates = []
-            for term in symbol.get("swiftExtension", {}).get("constraints", []):
+            if kind == "swift.method" and re.search(r"\bmutating\s+func\b", declaration):
+                prefix = "mutableReceiver."
+            predicates = set()
+            for term in (*symbol.get("swiftGenerics", {}).get("constraints", []),
+                         *symbol.get("swiftExtension", {}).get("constraints", [])):
                 sign = {"sameType": " == ", "conformance": ": ", "superclass": ": "}[term["kind"]]
-                predicates.append(term["lhs"] + sign + term["rhs"])
+                predicates.add(term["lhs"] + sign + term["rhs"])
             if predicates:
-                receiver += " where " + ", ".join(predicates)
+                receiver += " where " + ", ".join(sorted(predicates))
             groups[receiver].add(prefix + name.split("(")[0])
             if not name.endswith("()"):
                 groups[receiver].add(prefix + name)
@@ -71,6 +74,8 @@ def render(groups, rejected=()):
             lines.extend([f"extension {receiver} {{", f"    fileprivate func checkAlphaFunctionReferences{index}() {{"])
         else:
             lines.append("private func checkAlphaGlobalFunctionReferences() {")
+        if any(expr.startswith("mutableReceiver.") for expr in included):
+            lines.append("        var mutableReceiver = self")
         for expr in included:
             lines.append(("        " if receiver else "    ") + "let _ = " + expr)
         lines.extend(["    }", "}"] if receiver else ["}"])
@@ -78,6 +83,42 @@ def render(groups, rejected=()):
             lines.append("#endif")
         lines.append("")
     return "\n".join(lines)
+
+
+def rejected_by_alpha(source, all_code, diagnostic):
+    lines = all_code.splitlines()
+    reasons = defaultdict(set)
+    for filename, line, message in re.findall(r"(?m)^(.+?\.swift):(\d+):\d+: error: (.+)$", diagnostic):
+        if Path(filename).resolve() != source.resolve():
+            raise ValueError(f"unexpected compiler error in {filename}: {message}")
+        index = int(line)
+        code = lines[index - 1].strip()
+        if not code.startswith("let _ = "):
+            raise ValueError(f"generated consumer failed at line {index}: {message}")
+        if message.startswith("ambiguous use of "):
+            reason = "ambiguous"
+        elif message == "cannot reference 'mutating' method as function value":
+            reason = "mutating method cannot form a function value"
+        elif code.startswith("let _ = (") and re.fullmatch(r"generic parameter '.+' could not be inferred", message):
+            reason = "operator needs a type context"
+        else:
+            raise ValueError(f"unsupported generated reference at line {index}: {code}: {message}")
+        reasons[index].add(reason)
+    if not reasons:
+        raise ValueError("missing alpha reference diagnostics")
+    receiver = ""
+    rejected = set()
+    counts = defaultdict(int)
+    for index, line in enumerate(lines, 1):
+        if line.startswith("extension "):
+            receiver = line[len("extension "):-2]
+        elif line.startswith("private func checkAlphaGlobal"):
+            receiver = ""
+        if index in reasons:
+            rejected.add((receiver, line.split("let _ = ")[1]))
+            for reason in reasons[index]:
+                counts[reason] += 1
+    return rejected, dict(counts)
 
 
 def generate(output):
@@ -105,25 +146,16 @@ def generate(output):
         build = ["swift", "build", "--package-path", str(client), "--product", "Client", "--jobs", "3"]
         first = subprocess.run(build, capture_output=True, text=True, timeout=900)
         diagnostic = re.sub(r"\x1b\[[0-9;]*m", "", first.stdout + first.stderr)
-        errors = {int(n) for n in re.findall(re.escape(str(source)) + r":(\d+):\d+: error:", diagnostic)}
-        if not errors:
-            raise ValueError("expected the alpha compiler to reject ambiguous references\n" + diagnostic[-3000:])
-        receiver = ""
-        rejected = set()
-        for number, line in enumerate(all_code.splitlines(), 1):
-            if line.startswith("extension "):
-                receiver = line[len("extension "):-2]
-            elif line.startswith("private func checkAlphaGlobal"):
-                receiver = ""
-            if number in errors:
-                if "let _ = " not in line:
-                    raise ValueError("unexpected compiler diagnostic on " + line)
-                rejected.add((receiver, line.split("let _ = ")[1]))
+        if first.returncode == 0:
+            raise ValueError("expected at least one ambiguous alpha spelling")
+        rejected, counts = rejected_by_alpha(source, all_code, diagnostic)
         selected = render(groups, rejected)
         source.write_text(selected)
         subprocess.run(build, check=True, timeout=900)
         output.write_text(selected)
-        print(f"{len(rejected)} expressions rejected by the alpha, {selected.count('let _ = ')} retained")
+        total = selected.count("let _ = ")
+        alpha_only = selected.split("#if VECTORCORE_ALPHA_API")[1].split("#endif")[0].count("let _ = ")
+        print(f"{total} alpha expressions, {total - alpha_only} shared, {alpha_only} alpha-only. Rejections: {counts}")
 
 
 if __name__ == "__main__":

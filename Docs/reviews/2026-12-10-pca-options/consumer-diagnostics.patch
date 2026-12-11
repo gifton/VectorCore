@@ -1,0 +1,26 @@
+--- a/Scripts/ci/fixtures/compile-contracts/PCAOptionsConsumer.swift
++++ b/Scripts/ci/fixtures/compile-contracts/PCAOptionsConsumer.swift
+@@ -37,6 +37,7 @@
+ precondition(old.projected.map { $0.map(\.bitPattern) } == unchanged.projected.map { $0.map(\.bitPattern) })
+ let fixedWhite = try fixedOperation(data, 2, config, true)
+ for result in [unchanged, fixedWhite] {
++    FileHandle.standardError.write(Data("FIXED_SCORE_DIMENSIONS rows=\(result.projected.count) widths=\(result.projected.map(\.count))\n".utf8))
+     precondition(result.projected.count == data.count && result.projected.allSatisfy { $0.count == 2 })
+ }
+ let expectedWhite = try full.transform(data, whiten: true)
+@@ -50,6 +51,7 @@
+         && a.explainedVariance.map(\.bitPattern) == b.explainedVariance.map(\.bitPattern)
+         && a.explainedVarianceRatio.map(\.bitPattern) == b.explainedVarianceRatio.map(\.bitPattern)
+ }
++FileHandle.standardError.write(Data("FIXED_MODEL_MATCH \(sameModel(fixedWhite.model, full)) returnedComponents=\(fixedWhite.model.componentCount) expectedComponents=\(full.componentCount)\n".utf8))
+ precondition(sameModel(fixedWhite.model, full) && sameModel(unchanged.model, full))
+ precondition(sameModel(targetWhite.model, model))
+ let defaultPlain = try Operations.pca(data, varianceTarget: 0.75, maxComponents: 2, config: config)
+@@ -81,6 +83,7 @@
+     let values = native.projected.map { Double($0[column]) }
+     let mean = values.reduce(0, +) / Double(values.count)
+     let variance = values.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(values.count - 1)
++    FileHandle.standardError.write(Data("WHITENED_SAMPLE_VARIANCE \(column) \(variance)\n".utf8))
+     precondition(abs(variance - 1) <= 1e-2, "component \(column) has sample variance \(variance)")
+ }
+ print("PCA_OPTIONS_OK")

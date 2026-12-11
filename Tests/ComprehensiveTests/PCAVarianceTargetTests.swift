@@ -78,6 +78,24 @@ import Testing
         #expect(calls.snapshot().qrCount == 5)
     }
 
+    @Test(arguments: [false, true])
+    func publicTargetOneReportsMeasuredSubunitSpectrum(_ swift: Bool) throws {
+        try PCAExtensionFixtures.withProvider(swift) {
+            let rows = [Float(-1), 0, 1].map { DynamicVector([$0]) }
+            let fit = try PCAModel.fit(rows, components: 1)
+            let ratio = try #require(fit.explainedVarianceRatio.first)
+            try #require(ratio > 0 && ratio < 1)
+            let error = try PCAExtensionFixtures.error {
+                _ = try PCAModel.fit(rows, varianceTarget: 1, maxComponents: 1)
+            }
+            #expect(error.kind == .operationFailed)
+            #expect(error.context.additionalInfo["reason"] == "varianceTargetNotReached")
+            #expect(error.context.additionalInfo["maxComponents"] == "1")
+            let reached = try #require(Double(error.context.additionalInfo["cumulativeRatio"] ?? ""))
+            #expect(reached.bitPattern == Double(ratio).bitPattern)
+        }
+    }
+
     @Test func capMissReportsTargetReachedAndTotal() throws {
         let error = try PCAExtensionFixtures.error {
             _ = try PCAModel.fit(PCAExtensionFixtures.diagonal, varianceTarget: 0.9, maxComponents: 1)
@@ -122,8 +140,12 @@ import Testing
             #expect(calls.snapshot().svdRows == [5])
             #expect(model.explainedVarianceRatio.map(\.bitPattern) == [0, 0, 0])
             let error = try PCAExtensionFixtures.error {
-                _ = try PCAModel.fit(data, varianceTarget: 0.5, maxComponents: 3, config: config)
+                _ = try Operations.$linearAlgebraProvider.withValue(recorder) {
+                    try PCAModel.fit(data, varianceTarget: 0.5, maxComponents: 3, config: config)
+                }
             }
+            #expect(calls.snapshot().svdRows == [5, 5])
+            #expect(calls.snapshot().qrCount == 10)
             let info = error.context.additionalInfo
             #expect(error.kind == .operationFailed && info["reason"] == "varianceTargetNotReached")
             #expect(Double(info["cumulativeRatio"] ?? "") == 0 && Double(info["totalVariance"] ?? "") == 0)
@@ -131,6 +153,7 @@ import Testing
             let single = try model.transform(vector, whiten: true)
             let batch = try model.transform(data, whiten: true)
             #expect(single.map(\.bitPattern) == [0, 0, 0])
+            #expect(batch.count == data.count)
             #expect(batch.allSatisfy { $0.map(\.bitPattern) == [0, 0, 0] })
             var invalid = vector
             invalid[17] = .infinity

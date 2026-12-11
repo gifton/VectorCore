@@ -176,7 +176,10 @@ function references, one-fit composition and repeated same-seed words. The
 ordinary-import [PCAOptionsConsumer](../Scripts/ci/fixtures/compile-contracts/PCAOptionsConsumer.swift)
 executes the public forms, compares the returned models and measures whitened
 sample variance on all ten axes of a 64×1,024 fit. The alpha function-reference
-fixture is compiled against the tag, the accepted snapshot and the candidate
-on both CI compiler families. The
+fixture contains 1,586 expressions compiled against the tag. Both CI compiler
+families also compile 1,578 of them against the accepted snapshot and candidate.
+The remaining eight cover the four namespace functions removed in CB-46.
+References to members such as `TriangularMatrix.at` use the declaration's
+generic constraints. The
 [observation record](PCA_Options_Observations.md) describes costs on one host;
 it does not establish a supported corpus-size envelope.

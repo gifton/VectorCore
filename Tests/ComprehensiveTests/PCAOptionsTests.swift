@@ -36,6 +36,18 @@ import Testing
         #expect(abs(PCAWhiteningOracle.variance(result.projected, component: 0) - expected) < 5e-4)
     }
 
+    @Test(arguments: [false, true])
+    func targetOperationPreservesUncenteredConfiguration(_ whiten: Bool) throws {
+        let data = PCAExtensionFixtures.sample()
+        let config = PCAConfig(oversampling: 2, powerIterations: 1, center: false, seed: 19)
+        let expected = try PCAModel.fit(data, varianceTarget: 0.5, maxComponents: 5, config: config)
+        let scores = try expected.transform(data, whiten: whiten)
+        let actual = try Operations.pca(data, varianceTarget: 0.5, maxComponents: 5, config: config, whiten: whiten)
+        #expect(expected.mean.allSatisfy { $0.isZero })
+        PCAExtensionFixtures.expectPrefix(actual.model, of: expected, count: expected.componentCount)
+        #expect(actual.projected.map { $0.map(\.bitPattern) } == scores.map { $0.map(\.bitPattern) })
+    }
+
     @Test func oldFunctionReferencesAndDefaultWhiteningPreserveWords() throws {
         typealias Fit = ([DynamicVector], Int, PCAConfig) throws -> PCAModel
         typealias Project = ([DynamicVector], Int, PCAConfig) throws -> (projected: [[Float]], model: PCAModel)

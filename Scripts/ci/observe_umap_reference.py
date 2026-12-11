@@ -185,7 +185,9 @@ def capture(dependency, label, configuration, output, modern):
         if len(rows) != 1:
             raise ValueError(label + ' capture marker missing or duplicated')
         records.append(json.loads(rows[0]))
-    if records[0] != records[1]:
+    # JSON booleans and integral floats compare equal to integers in Python.
+    encoded = [json.dumps(record, sort_keys=True, separators=(',', ':'), allow_nan=False) for record in records]
+    if encoded[0] != encoded[1]:
         raise ValueError(label + ' is not repeatable across fresh processes')
     (output / (label + '.json')).write_text(json.dumps(records[0], indent=2) + '\n')
     return records[0]

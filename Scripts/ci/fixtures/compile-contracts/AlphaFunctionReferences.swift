@@ -221,7 +221,7 @@ extension Array where Element == Vector<Dim768> {
     }
 }
 
-extension Array where Element: VectorFactory, Element.Element == Float {
+extension Array where Element.Element == Float, Element: VectorFactory {
     fileprivate func checkAlphaFunctionReferences11() {
         let _ = self.adding
         let _ = self.adding(_:)
@@ -604,19 +604,28 @@ extension DefaultArraySIMDProvider {
     }
 }
 
-extension DimensionStorage {
-    fileprivate func checkAlphaFunctionReferences37() {
-        let _ = Self.init(from:mode:)
-        let _ = Self.init(mode:)
-        let _ = Self.init(repeating:mode:)
+extension DimensionStorage where D: StaticDimension, Element == Double, Element: BinaryFloatingPoint, Element: SIMDScalar {
+    fileprivate func checkAlphaFunctionReferences38() {
+        let _ = Self.random
+        let _ = Self.random(in:)
+    }
+}
+
+extension DimensionStorage where D: StaticDimension, Element == Float, Element: BinaryFloatingPoint, Element: SIMDScalar {
+    fileprivate func checkAlphaFunctionReferences40() {
+        let _ = Self.random
+        let _ = Self.random(in:)
     }
 }
 
 extension DimensionStorage where D: StaticDimension, Element: BinaryFloatingPoint, Element: SIMDScalar {
-    fileprivate func checkAlphaFunctionReferences40() {
+    fileprivate func checkAlphaFunctionReferences41() {
         let _ = Self.init(from:)
+        let _ = Self.init(from:mode:)
         let _ = Self.init(generator:)
+        let _ = Self.init(mode:)
         let _ = Self.init(repeating:)
+        let _ = Self.init(repeating:mode:)
         let _ = self.dotProduct
         let _ = self.dotProduct(_:)
         let _ = self.hash
@@ -625,14 +634,14 @@ extension DimensionStorage where D: StaticDimension, Element: BinaryFloatingPoin
 }
 
 extension DistanceMetric {
-    fileprivate func checkAlphaFunctionReferences41() {
+    fileprivate func checkAlphaFunctionReferences42() {
         let _ = self.relevanceScore
         let _ = self.relevanceScore(for:)
     }
 }
 
 extension DotProductDistance {
-    fileprivate func checkAlphaFunctionReferences42() {
+    fileprivate func checkAlphaFunctionReferences43() {
         let _ = Self.init
         let _ = self.relevanceScore
         let _ = self.relevanceScore(for:)
@@ -640,7 +649,7 @@ extension DotProductDistance {
 }
 
 extension DynamicArrayStorage {
-    fileprivate func checkAlphaFunctionReferences43() {
+    fileprivate func checkAlphaFunctionReferences44() {
         let _ = Self.init(dimension:)
         let _ = Self.init(dimension:repeating:)
         let _ = Self.init(from:)
@@ -651,7 +660,7 @@ extension DynamicArrayStorage {
 }
 
 extension DynamicDimension {
-    fileprivate func checkAlphaFunctionReferences44() {
+    fileprivate func checkAlphaFunctionReferences45() {
         let _ = Self.init(_:)
         let _ = Self.init(validating:)
         let _ = Self.make
@@ -660,7 +669,7 @@ extension DynamicDimension {
 }
 
 extension DynamicVector {
-    fileprivate func checkAlphaFunctionReferences45() {
+    fileprivate func checkAlphaFunctionReferences46() {
         let _ = Self.alternating
         let _ = Self.alternating(dimension:magnitude:)
         let _ = Self.basis
@@ -724,7 +733,7 @@ extension DynamicVector {
 }
 
 extension ErrorBuilder {
-    fileprivate func checkAlphaFunctionReferences46() {
+    fileprivate func checkAlphaFunctionReferences47() {
         let _ = Self.init
         let _ = Self.init(_:file:line:function:)
         let _ = self.build
@@ -744,28 +753,28 @@ extension ErrorBuilder {
 }
 
 extension ErrorCategory {
-    fileprivate func checkAlphaFunctionReferences47() {
+    fileprivate func checkAlphaFunctionReferences48() {
         let _ = Self.init
         let _ = Self.init(rawValue:)
     }
 }
 
 extension ErrorContext {
-    fileprivate func checkAlphaFunctionReferences48() {
+    fileprivate func checkAlphaFunctionReferences49() {
         let _ = Self.init
         let _ = Self.init(file:line:function:additionalInfo:)
     }
 }
 
 extension ErrorSeverity {
-    fileprivate func checkAlphaFunctionReferences49() {
+    fileprivate func checkAlphaFunctionReferences50() {
         let _ = Self.init
         let _ = Self.init(rawValue:)
     }
 }
 
 extension EuclideanDistance {
-    fileprivate func checkAlphaFunctionReferences50() {
+    fileprivate func checkAlphaFunctionReferences51() {
         let _ = Self.init
         let _ = self.relevanceScore
         let _ = self.relevanceScore(for:)
@@ -773,7 +782,7 @@ extension EuclideanDistance {
 }
 
 extension FP16VectorPool {
-    fileprivate func checkAlphaFunctionReferences51() {
+    fileprivate func checkAlphaFunctionReferences52() {
         let _ = Self.init
         let _ = Self.init(capacity:dimension:)
         let _ = self.acquire
@@ -784,7 +793,7 @@ extension FP16VectorPool {
 }
 
 extension HammingDistance {
-    fileprivate func checkAlphaFunctionReferences52() {
+    fileprivate func checkAlphaFunctionReferences53() {
         let _ = Self.init
         let _ = Self.init(threshold:)
         let _ = self.relevanceScore
@@ -792,16 +801,11 @@ extension HammingDistance {
     }
 }
 
-extension HybridStorage {
-    fileprivate func checkAlphaFunctionReferences53() {
+extension HybridStorage where Element: BinaryFloatingPoint, Element: SIMDScalar {
+    fileprivate func checkAlphaFunctionReferences54() {
         let _ = Self.init(capacity:)
         let _ = Self.init(capacity:repeating:)
         let _ = Self.init(from:)
-    }
-}
-
-extension HybridStorage where Element: BinaryFloatingPoint, Element: SIMDScalar {
-    fileprivate func checkAlphaFunctionReferences54() {
         let _ = Self.init(repeating:)
     }
 }
@@ -1096,7 +1100,7 @@ extension MixedPrecisionKernels.PrecisionProfile.Precision {
     }
 }
 
-extension MixedPrecisionKernels.SoAFP16 {
+extension MixedPrecisionKernels.SoAFP16 where VectorType: OptimizedVector {
     fileprivate func checkAlphaFunctionReferences77() {
         let _ = Self.init(capacity:dimension:)
         let _ = Self.init(vectors:)
@@ -1166,20 +1170,15 @@ extension NonFiniteHandling {
     }
 }
 
-extension NormalizationHint {
+extension NormalizationHint where V: IndexableVector {
     fileprivate func checkAlphaFunctionReferences86() {
+        let _ = Self.init(_:)
+        let _ = Self.init(from:)
+        let _ = Self.init(repeating:)
         let _ = Self.init(vector:)
         let _ = Self.init(vector:isNormalized:)
         let _ = Self.normalized
         let _ = Self.normalized(_:)
-    }
-}
-
-extension NormalizationHint where V: IndexableVector {
-    fileprivate func checkAlphaFunctionReferences87() {
-        let _ = Self.init(_:)
-        let _ = Self.init(from:)
-        let _ = Self.init(repeating:)
         let _ = self.encode
         let _ = self.encode(to:)
         let _ = self.hash
@@ -1192,14 +1191,14 @@ extension NormalizationHint where V: IndexableVector {
 }
 
 extension NormalizeKernels {
-    fileprivate func checkAlphaFunctionReferences88() {
+    fileprivate func checkAlphaFunctionReferences87() {
         let _ = Self.normalizeUnchecked
         let _ = Self.normalizeUnchecked(_:dimension:)
     }
 }
 
 extension OperationProgress {
-    fileprivate func checkAlphaFunctionReferences89() {
+    fileprivate func checkAlphaFunctionReferences88() {
         let _ = Self.completed
         let _ = Self.completed(total:phase:)
         let _ = Self.indeterminate
@@ -1212,21 +1211,21 @@ extension OperationProgress {
 }
 
 extension Operations {
-    fileprivate func checkAlphaFunctionReferences90() {
+    fileprivate func checkAlphaFunctionReferences89() {
         let _ = Self.umap
         let _ = Self.umap(graph:dimensions:initialCoordinates:config:)
     }
 }
 
 extension OptimizedDistanceMetrics {
-    fileprivate func checkAlphaFunctionReferences91() {
+    fileprivate func checkAlphaFunctionReferences90() {
         let _ = Self.create(_:)
         let _ = Self.create(named:)
     }
 }
 
 extension OptimizedDistanceMetrics.MetricType {
-    fileprivate func checkAlphaFunctionReferences92() {
+    fileprivate func checkAlphaFunctionReferences91() {
         let _ = Self.init
         let _ = Self.init(rawValue:)
         let _ = self.createMetric
@@ -1234,21 +1233,21 @@ extension OptimizedDistanceMetrics.MetricType {
 }
 
 extension PCAConfig {
-    fileprivate func checkAlphaFunctionReferences93() {
+    fileprivate func checkAlphaFunctionReferences92() {
         let _ = Self.init
         let _ = Self.init(oversampling:powerIterations:center:seed:)
     }
 }
 
 extension PCAModel {
-    fileprivate func checkAlphaFunctionReferences94() {
+    fileprivate func checkAlphaFunctionReferences93() {
         let _ = self.transform
         let _ = self.transform(_:)
     }
 }
 
 extension PageAlignedBuffer {
-    fileprivate func checkAlphaFunctionReferences95() {
+    fileprivate func checkAlphaFunctionReferences94() {
         let _ = Self.init(copying:)
         let _ = Self.init(elementCount:)
         let _ = self.consumeAllocation
@@ -1256,14 +1255,14 @@ extension PageAlignedBuffer {
 }
 
 extension PerformanceProfile {
-    fileprivate func checkAlphaFunctionReferences96() {
+    fileprivate func checkAlphaFunctionReferences95() {
         let _ = Self.init
         let _ = Self.init(from:)
     }
 }
 
 extension PerformanceProfiler {
-    fileprivate func checkAlphaFunctionReferences97() {
+    fileprivate func checkAlphaFunctionReferences96() {
         let _ = self.getMetrics
         let _ = self.recordAccuracyLoss
         let _ = self.recordAccuracyLoss(_:)
@@ -1280,7 +1279,7 @@ extension PerformanceProfiler {
 }
 
 extension PerformanceTimer {
-    fileprivate func checkAlphaFunctionReferences98() {
+    fileprivate func checkAlphaFunctionReferences97() {
         let _ = Self.init
         let _ = Self.init(operation:logger:)
         let _ = self.log
@@ -1289,7 +1288,7 @@ extension PerformanceTimer {
 }
 
 extension PerformanceValidation {
-    fileprivate func checkAlphaFunctionReferences99() {
+    fileprivate func checkAlphaFunctionReferences98() {
         let _ = Self.require
         let _ = Self.require(_:_:)
         let _ = Self.requireDimensionMatch
@@ -1297,8 +1296,8 @@ extension PerformanceValidation {
     }
 }
 
-extension ProgressStream {
-    fileprivate func checkAlphaFunctionReferences100() {
+extension ProgressStream where Element: Sendable {
+    fileprivate func checkAlphaFunctionReferences99() {
         let _ = Self.init
         let _ = Self.init(_:)
         let _ = self.makeAsyncIterator
@@ -1306,14 +1305,14 @@ extension ProgressStream {
 }
 
 extension QRFactorization {
-    fileprivate func checkAlphaFunctionReferences102() {
+    fileprivate func checkAlphaFunctionReferences101() {
         let _ = Self.init
         let _ = Self.init(q:r:rows:columns:)
     }
 }
 
 extension QuantizationMonitor {
-    fileprivate func checkAlphaFunctionReferences103() {
+    fileprivate func checkAlphaFunctionReferences102() {
         let _ = self.getMetrics
         let _ = self.recordAccuracy
         let _ = self.recordAccuracy(_:for:)
@@ -1323,7 +1322,7 @@ extension QuantizationMonitor {
 }
 
 extension QuantizationParams {
-    fileprivate func checkAlphaFunctionReferences104() {
+    fileprivate func checkAlphaFunctionReferences103() {
         let _ = Self.init
         let _ = Self.init(strategy:scales:offsets:)
         let _ = self.offset
@@ -1334,7 +1333,7 @@ extension QuantizationParams {
 }
 
 extension QuantizationSchemes {
-    fileprivate func checkAlphaFunctionReferences105() {
+    fileprivate func checkAlphaFunctionReferences104() {
         let _ = Self.analyzeQuantizationError
         let _ = Self.analyzeQuantizationError(original:quantized:params:)
         let _ = Self.computeQuantizationParams
@@ -1343,7 +1342,7 @@ extension QuantizationSchemes {
 }
 
 extension QuantizedAutoTuner {
-    fileprivate func checkAlphaFunctionReferences106() {
+    fileprivate func checkAlphaFunctionReferences105() {
         let _ = Self.init
         let _ = self.clearCache
         let _ = self.suggestQuantization
@@ -1352,7 +1351,7 @@ extension QuantizedAutoTuner {
 }
 
 extension QuantizedVectorINT8 {
-    fileprivate func checkAlphaFunctionReferences107() {
+    fileprivate func checkAlphaFunctionReferences106() {
         let _ = Self.init(from:params:)
         let _ = Self.init(storage:params:)
         let _ = self.toFP32
@@ -1360,7 +1359,7 @@ extension QuantizedVectorINT8 {
 }
 
 extension Result where Failure == VectorError {
-    fileprivate func checkAlphaFunctionReferences108() {
+    fileprivate func checkAlphaFunctionReferences107() {
         let _ = Self.catching
         let _ = Self.catching(_:)
         let _ = self.chainError
@@ -1371,7 +1370,7 @@ extension Result where Failure == VectorError {
 }
 
 extension SIMDProvider {
-    fileprivate func checkAlphaFunctionReferences109() {
+    fileprivate func checkAlphaFunctionReferences108() {
         let _ = Self.add
         let _ = Self.add(_:_:result:count:)
         let _ = Self.addScalar
@@ -1414,67 +1413,57 @@ extension SIMDProvider {
 }
 
 extension SIMDStorage where Self.Element == SIMD4<Float> {
-    fileprivate func checkAlphaFunctionReferences110() {
+    fileprivate func checkAlphaFunctionReferences109() {
         let _ = self.flattenToArray
         let _ = self.minMax
     }
 }
 
 extension SIMDStorage where Self.Element == SIMD4<Int8> {
-    fileprivate func checkAlphaFunctionReferences111() {
+    fileprivate func checkAlphaFunctionReferences110() {
         let _ = self.minMax
     }
 }
 
-extension SearchResult {
-    fileprivate func checkAlphaFunctionReferences112() {
-        let _ = Self.init
-        let _ = Self.init(id:distance:score:)
-        let _ = self.computedScore
-        let _ = self.computedScore(using:)
-    }
-}
-
 extension SearchResult where ID: Decodable, ID: Encodable, ID: Hashable, ID: Sendable {
-    fileprivate func checkAlphaFunctionReferences113() {
+    fileprivate func checkAlphaFunctionReferences111() {
         let _ = Self.init(from:)
     }
 }
 
 extension SearchResult where ID: Hashable, ID: Sendable {
-    fileprivate func checkAlphaFunctionReferences114() {
+    fileprivate func checkAlphaFunctionReferences112() {
+        let _ = Self.init
+        let _ = Self.init(id:distance:score:)
+        let _ = self.computedScore
+        let _ = self.computedScore(using:)
         let _ = self.hash
         let _ = self.hash(into:)
     }
 }
 
-extension SearchResults {
-    fileprivate func checkAlphaFunctionReferences115() {
-        let _ = Self.init(results:candidatesSearched:searchTimeNanos:isExhaustive:)
-    }
-}
-
 extension SearchResults where ID == Int {
-    fileprivate func checkAlphaFunctionReferences116() {
+    fileprivate func checkAlphaFunctionReferences113() {
         let _ = Self.init(from:candidatesSearched:searchTimeNanos:isExhaustive:)
     }
 }
 
 extension SearchResults where ID: Decodable, ID: Encodable, ID: Hashable, ID: Sendable {
-    fileprivate func checkAlphaFunctionReferences117() {
+    fileprivate func checkAlphaFunctionReferences114() {
         let _ = Self.init(from:)
     }
 }
 
 extension SearchResults where ID: Hashable, ID: Sendable {
-    fileprivate func checkAlphaFunctionReferences118() {
+    fileprivate func checkAlphaFunctionReferences115() {
+        let _ = Self.init(results:candidatesSearched:searchTimeNanos:isExhaustive:)
         let _ = self.index
         let _ = self.index(after:)
     }
 }
 
-extension SimpleVectorCollection {
-    fileprivate func checkAlphaFunctionReferences119() {
+extension SimpleVectorCollection where V: IndexableVector {
+    fileprivate func checkAlphaFunctionReferences116() {
         let _ = Self.init
         let _ = Self.init(dimension:)
         let _ = self.add(id:vector:)
@@ -1494,14 +1483,14 @@ extension SimpleVectorCollection {
 }
 
 extension SingularValueDecomposition {
-    fileprivate func checkAlphaFunctionReferences120() {
+    fileprivate func checkAlphaFunctionReferences117() {
         let _ = Self.init
         let _ = Self.init(u:singularValues:vt:rows:columns:)
     }
 }
 
-extension SoA {
-    fileprivate func checkAlphaFunctionReferences121() {
+extension SoA where Vector: SoACompatible {
+    fileprivate func checkAlphaFunctionReferences118() {
         let _ = Self.build
         let _ = Self.build(from:pageAligned:)
         let _ = Self.init
@@ -1513,7 +1502,7 @@ extension SoA {
 }
 
 extension SoAFP16Cache512 {
-    fileprivate func checkAlphaFunctionReferences122() {
+    fileprivate func checkAlphaFunctionReferences119() {
         let _ = Self.init
         let _ = Self.init(maxSize:maxBytes:)
         let _ = self.clear
@@ -1527,8 +1516,8 @@ extension SoAFP16Cache512 {
     }
 }
 
-extension SoAINT8 {
-    fileprivate func checkAlphaFunctionReferences123() {
+extension SoAINT8 where VectorType: OptimizedVector {
+    fileprivate func checkAlphaFunctionReferences120() {
         let _ = Self.calibrateParams
         let _ = Self.calibrateParams(vectors:)
         let _ = Self.init
@@ -1537,7 +1526,7 @@ extension SoAINT8 {
 }
 
 extension SoALayout {
-    fileprivate func checkAlphaFunctionReferences124() {
+    fileprivate func checkAlphaFunctionReferences121() {
         let _ = Self.init
         let _ = Self.init(lanes:count:allocatedByteCount:)
         let _ = self.elementIndex
@@ -1546,7 +1535,7 @@ extension SoALayout {
 }
 
 extension Storage128 {
-    fileprivate func checkAlphaFunctionReferences125() {
+    fileprivate func checkAlphaFunctionReferences122() {
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
         let _ = self.dotProduct
@@ -1555,7 +1544,7 @@ extension Storage128 {
 }
 
 extension Storage1536 {
-    fileprivate func checkAlphaFunctionReferences126() {
+    fileprivate func checkAlphaFunctionReferences123() {
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
         let _ = self.dotProduct
@@ -1564,21 +1553,21 @@ extension Storage1536 {
 }
 
 extension Storage16 {
-    fileprivate func checkAlphaFunctionReferences127() {
+    fileprivate func checkAlphaFunctionReferences124() {
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
     }
 }
 
 extension Storage2 {
-    fileprivate func checkAlphaFunctionReferences128() {
+    fileprivate func checkAlphaFunctionReferences125() {
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
     }
 }
 
 extension Storage256 {
-    fileprivate func checkAlphaFunctionReferences129() {
+    fileprivate func checkAlphaFunctionReferences126() {
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
         let _ = self.dotProduct
@@ -1587,14 +1576,14 @@ extension Storage256 {
 }
 
 extension Storage3 {
-    fileprivate func checkAlphaFunctionReferences130() {
+    fileprivate func checkAlphaFunctionReferences127() {
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
     }
 }
 
 extension Storage3072 {
-    fileprivate func checkAlphaFunctionReferences131() {
+    fileprivate func checkAlphaFunctionReferences128() {
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
         let _ = self.dotProduct
@@ -1603,7 +1592,7 @@ extension Storage3072 {
 }
 
 extension Storage32 {
-    fileprivate func checkAlphaFunctionReferences132() {
+    fileprivate func checkAlphaFunctionReferences129() {
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
         let _ = self.dotProduct
@@ -1612,14 +1601,14 @@ extension Storage32 {
 }
 
 extension Storage4 {
-    fileprivate func checkAlphaFunctionReferences133() {
+    fileprivate func checkAlphaFunctionReferences130() {
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
     }
 }
 
 extension Storage512 {
-    fileprivate func checkAlphaFunctionReferences134() {
+    fileprivate func checkAlphaFunctionReferences131() {
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
         let _ = self.dotProduct
@@ -1628,7 +1617,7 @@ extension Storage512 {
 }
 
 extension Storage64 {
-    fileprivate func checkAlphaFunctionReferences135() {
+    fileprivate func checkAlphaFunctionReferences132() {
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
         let _ = self.dotProduct
@@ -1637,7 +1626,7 @@ extension Storage64 {
 }
 
 extension Storage768 {
-    fileprivate func checkAlphaFunctionReferences136() {
+    fileprivate func checkAlphaFunctionReferences133() {
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
         let _ = self.dotProduct
@@ -1646,28 +1635,28 @@ extension Storage768 {
 }
 
 extension Storage8 {
-    fileprivate func checkAlphaFunctionReferences137() {
+    fileprivate func checkAlphaFunctionReferences134() {
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
     }
 }
 
 extension StrategyMetrics {
-    fileprivate func checkAlphaFunctionReferences138() {
+    fileprivate func checkAlphaFunctionReferences135() {
         let _ = Self.init
         let _ = Self.init(from:)
     }
 }
 
 extension SupportedDistanceMetric {
-    fileprivate func checkAlphaFunctionReferences139() {
+    fileprivate func checkAlphaFunctionReferences136() {
         let _ = Self.init
         let _ = Self.init(rawValue:)
     }
 }
 
 extension SwiftBufferPool {
-    fileprivate func checkAlphaFunctionReferences140() {
+    fileprivate func checkAlphaFunctionReferences137() {
         let _ = Self.init
         let _ = Self.init(configuration:)
         let _ = self.acquire
@@ -1680,7 +1669,7 @@ extension SwiftBufferPool {
 }
 
 extension SwiftDoubleSIMDProvider {
-    fileprivate func checkAlphaFunctionReferences141() {
+    fileprivate func checkAlphaFunctionReferences138() {
         let _ = Self.add
         let _ = Self.add(_:_:result:count:)
         let _ = Self.addScalar
@@ -1721,7 +1710,7 @@ extension SwiftDoubleSIMDProvider {
 }
 
 extension SwiftFloatSIMDProvider {
-    fileprivate func checkAlphaFunctionReferences142() {
+    fileprivate func checkAlphaFunctionReferences139() {
         let _ = Self.add
         let _ = Self.add(_:_:result:count:)
         let _ = Self.addScalar
@@ -1764,7 +1753,7 @@ extension SwiftFloatSIMDProvider {
 }
 
 extension SwiftLinearAlgebraProvider {
-    fileprivate func checkAlphaFunctionReferences143() {
+    fileprivate func checkAlphaFunctionReferences140() {
         let _ = Self.init
         let _ = self.qrThin
         let _ = self.qrThin(_:rows:columns:)
@@ -1776,7 +1765,7 @@ extension SwiftLinearAlgebraProvider {
 }
 
 extension SwiftSIMDProvider {
-    fileprivate func checkAlphaFunctionReferences144() {
+    fileprivate func checkAlphaFunctionReferences141() {
         let _ = Self.init
         let _ = self.abs
         let _ = self.abs(_:)
@@ -1830,14 +1819,14 @@ extension SwiftSIMDProvider {
 }
 
 extension SymmetricEigenDecomposition {
-    fileprivate func checkAlphaFunctionReferences145() {
+    fileprivate func checkAlphaFunctionReferences142() {
         let _ = Self.init
         let _ = Self.init(eigenvalues:eigenvectors:dimension:)
     }
 }
 
-extension ThreadSafeConfiguration {
-    fileprivate func checkAlphaFunctionReferences146() {
+extension ThreadSafeConfiguration where T: Sendable {
+    fileprivate func checkAlphaFunctionReferences143() {
         let _ = Self.init
         let _ = Self.init(_:)
         let _ = self.get
@@ -1849,7 +1838,7 @@ extension ThreadSafeConfiguration {
 }
 
 extension TopKResult {
-    fileprivate func checkAlphaFunctionReferences147() {
+    fileprivate func checkAlphaFunctionReferences144() {
         let _ = Self.init(from:)
         let _ = Self.init(indices:distances:)
         let _ = self.encode
@@ -1861,7 +1850,7 @@ extension TopKResult {
 }
 
 extension TopKSelection {
-    fileprivate func checkAlphaFunctionReferences148() {
+    fileprivate func checkAlphaFunctionReferences145() {
         let _ = Self.nearestCosineFused512
         let _ = Self.nearestCosineFused512(k:query:candidates:)
         let _ = Self.nearestCosinePreNormalized512
@@ -1883,7 +1872,7 @@ extension TopKSelection {
 }
 
 extension TriangularMatrix {
-    fileprivate func checkAlphaFunctionReferences149() {
+    fileprivate func checkAlphaFunctionReferences146() {
         let _ = Self.fromFullMatrix
         let _ = Self.fromFullMatrix(_:)
         let _ = Self.init
@@ -1892,15 +1881,31 @@ extension TriangularMatrix {
     }
 }
 
+extension TriangularMatrix where T: Numeric {
+    fileprivate func checkAlphaFunctionReferences147() {
+        let _ = Self.init(size:)
+        let _ = self.at
+        let _ = self.at(_:_:)
+        let _ = self.toFullMatrix
+    }
+}
+
+extension TriangularMatrix where T: Numeric, T: Sendable {
+    fileprivate func checkAlphaFunctionReferences148() {
+        let _ = Self.buildParallel
+        let _ = Self.buildParallel(size:compute:)
+    }
+}
+
 extension Tuning {
-    fileprivate func checkAlphaFunctionReferences152() {
+    fileprivate func checkAlphaFunctionReferences150() {
         let _ = Self.init
         let _ = Self.init(breakEvenN:minChunk:modeBias:)
     }
 }
 
 extension TypedBufferPool {
-    fileprivate func checkAlphaFunctionReferences153() {
+    fileprivate func checkAlphaFunctionReferences151() {
         let _ = Self.init
         let _ = Self.init(maxCachedBytes:maxBuffersPerSize:)
         let _ = self.acquire
@@ -1912,21 +1917,21 @@ extension TypedBufferPool {
 }
 
 extension UMAPConfig {
-    fileprivate func checkAlphaFunctionReferences154() {
+    fileprivate func checkAlphaFunctionReferences152() {
         let _ = Self.init
         let _ = Self.init(neighbors:minDist:spread:epochs:learningRate:negativeSampleRate:initialization:seed:)
     }
 }
 
 extension UMAPResult {
-    fileprivate func checkAlphaFunctionReferences155() {
+    fileprivate func checkAlphaFunctionReferences153() {
         let _ = self.point
         let _ = self.point(_:)
     }
 }
 
 extension Validation {
-    fileprivate func checkAlphaFunctionReferences156() {
+    fileprivate func checkAlphaFunctionReferences154() {
         let _ = Self.requireDimensionMatch
         let _ = Self.requireDimensionMatch(expected:actual:)
         let _ = Self.requireInRange
@@ -1940,24 +1945,14 @@ extension Validation {
     }
 }
 
-extension Vector {
-    fileprivate func checkAlphaFunctionReferences157() {
-        let _ = Self.init(_:)
-        let _ = Self.init(generator:)
-        let _ = Self.init(repeating:)
-        let _ = Self.init(storage:)
-        let _ = Self.zeros
-    }
-}
-
 extension Vector where D == Dim2 {
-    fileprivate func checkAlphaFunctionReferences158() {
+    fileprivate func checkAlphaFunctionReferences155() {
         let _ = Self.init(x:y:)
     }
 }
 
 extension Vector where D == Dim3 {
-    fileprivate func checkAlphaFunctionReferences159() {
+    fileprivate func checkAlphaFunctionReferences156() {
         let _ = Self.init(x:y:z:)
         let _ = self.cross
         let _ = self.cross(_:)
@@ -1965,13 +1960,13 @@ extension Vector where D == Dim3 {
 }
 
 extension Vector where D == Dim4 {
-    fileprivate func checkAlphaFunctionReferences160() {
+    fileprivate func checkAlphaFunctionReferences157() {
         let _ = Self.init(x:y:z:w:)
     }
 }
 
 extension Vector where D: StaticDimension {
-    fileprivate func checkAlphaFunctionReferences161() {
+    fileprivate func checkAlphaFunctionReferences158() {
         let _ = Self.alternating
         let _ = Self.alternating(magnitude:)
         let _ = Self.base64Decoded
@@ -1992,8 +1987,12 @@ extension Vector where D: StaticDimension {
         let _ = Self.generate(_:)
         let _ = Self.geometric
         let _ = Self.geometric(initial:ratio:)
+        let _ = Self.init(_:)
         let _ = Self.init(from:)
+        let _ = Self.init(generator:)
         let _ = Self.init(indexMap:)
+        let _ = Self.init(repeating:)
+        let _ = Self.init(storage:)
         let _ = Self.linspace
         let _ = Self.linspace(from:to:)
         let _ = Self.oneHot
@@ -2015,6 +2014,7 @@ extension Vector where D: StaticDimension {
         let _ = Self.safeDivide(_:by:default:)
         let _ = Self.sparse
         let _ = Self.sparse(value:at:)
+        let _ = Self.zeros
         let _ = self.absoluteValue
         let _ = self.chebyshevDistance
         let _ = self.chebyshevDistance(to:)
@@ -2064,7 +2064,7 @@ extension Vector where D: StaticDimension {
 }
 
 extension Vector1536INT8 {
-    fileprivate func checkAlphaFunctionReferences162() {
+    fileprivate func checkAlphaFunctionReferences159() {
         let _ = Self.init(_:)
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
@@ -2083,7 +2083,7 @@ extension Vector1536INT8 {
 }
 
 extension Vector1536Optimized {
-    fileprivate func checkAlphaFunctionReferences163() {
+    fileprivate func checkAlphaFunctionReferences160() {
         let _ = Self.init(_:)
         let _ = Self.init(from:)
         let _ = Self.init(fromSIMDStorage:)
@@ -2116,7 +2116,7 @@ extension Vector1536Optimized {
 }
 
 extension Vector384Optimized {
-    fileprivate func checkAlphaFunctionReferences164() {
+    fileprivate func checkAlphaFunctionReferences161() {
         let _ = Self.init(_:)
         let _ = Self.init(from:)
         let _ = Self.init(fromSIMDStorage:)
@@ -2149,7 +2149,7 @@ extension Vector384Optimized {
 }
 
 extension Vector512INT8 {
-    fileprivate func checkAlphaFunctionReferences165() {
+    fileprivate func checkAlphaFunctionReferences162() {
         let _ = Self.init(_:)
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
@@ -2168,7 +2168,7 @@ extension Vector512INT8 {
 }
 
 extension Vector512Optimized {
-    fileprivate func checkAlphaFunctionReferences166() {
+    fileprivate func checkAlphaFunctionReferences163() {
         let _ = Self.init(_:)
         let _ = Self.init(from:)
         let _ = Self.init(fromSIMDStorage:)
@@ -2201,7 +2201,7 @@ extension Vector512Optimized {
 }
 
 extension Vector768INT8 {
-    fileprivate func checkAlphaFunctionReferences167() {
+    fileprivate func checkAlphaFunctionReferences164() {
         let _ = Self.init(_:)
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
@@ -2220,7 +2220,7 @@ extension Vector768INT8 {
 }
 
 extension Vector768Optimized {
-    fileprivate func checkAlphaFunctionReferences168() {
+    fileprivate func checkAlphaFunctionReferences165() {
         let _ = Self.init(_:)
         let _ = Self.init(from:)
         let _ = Self.init(fromSIMDStorage:)
@@ -2253,7 +2253,7 @@ extension Vector768Optimized {
 }
 
 extension VectorCollection {
-    fileprivate func checkAlphaFunctionReferences169() {
+    fileprivate func checkAlphaFunctionReferences166() {
         let _ = self.search
         let _ = self.search(query:k:metric:)
         let _ = self.searchCosine
@@ -2272,7 +2272,7 @@ extension VectorCollection {
 // CB-46 records removal of the four namespace convenience functions.
 #if VECTORCORE_ALPHA_API
 extension VectorCore {
-    fileprivate func checkAlphaFunctionReferences170() {
+    fileprivate func checkAlphaFunctionReferences167() {
         let _ = Self.createBatch
         let _ = Self.createBatch(dimension:from:)
         let _ = Self.createVector
@@ -2286,7 +2286,7 @@ extension VectorCore {
 #endif
 
 extension VectorCoreOperations {
-    fileprivate func checkAlphaFunctionReferences171() {
+    fileprivate func checkAlphaFunctionReferences168() {
         let _ = self.absoluteValue
         let _ = self.clamped
         let _ = self.clamped(to:)
@@ -2306,15 +2306,15 @@ extension VectorCoreOperations {
     }
 }
 
-extension VectorData {
-    fileprivate func checkAlphaFunctionReferences172() {
+extension VectorData where Metadata: Decodable, Metadata: Encodable, Metadata: Sendable, Vector.Scalar: BinaryFloatingPoint, Vector: SIMD, Vector: Sendable {
+    fileprivate func checkAlphaFunctionReferences169() {
         let _ = Self.init(from:)
         let _ = Self.init(id:vector:metadata:timestamp:)
     }
 }
 
 extension VectorError {
-    fileprivate func checkAlphaFunctionReferences173() {
+    fileprivate func checkAlphaFunctionReferences170() {
         let _ = Self.allocationFailed
         let _ = Self.allocationFailed(size:reason:file:line:function:)
         let _ = Self.dataCorruption
@@ -2351,28 +2351,28 @@ extension VectorError {
 }
 
 extension VectorError.ErrorKind {
-    fileprivate func checkAlphaFunctionReferences174() {
+    fileprivate func checkAlphaFunctionReferences171() {
         let _ = Self.init
         let _ = Self.init(rawValue:)
     }
 }
 
 extension VectorFactory {
-    fileprivate func checkAlphaFunctionReferences175() {
+    fileprivate func checkAlphaFunctionReferences172() {
         let _ = Self.create
         let _ = Self.create(from:)
     }
 }
 
 extension VectorProducerHints {
-    fileprivate func checkAlphaFunctionReferences177() {
+    fileprivate func checkAlphaFunctionReferences174() {
         let _ = Self.init
         let _ = Self.init(dimensions:isNormalized:optimalBatchSize:maxBatchSize:)
     }
 }
 
 extension VectorProtocol {
-    fileprivate func checkAlphaFunctionReferences178() {
+    fileprivate func checkAlphaFunctionReferences175() {
         let _ = Self.init(_:)
         let _ = Self.init(repeating:)
         let _ = self.chebyshevDistance
@@ -2405,22 +2405,29 @@ extension VectorProtocol {
 }
 
 extension VectorProtocol where Self.Element == Float {
-    fileprivate func checkAlphaFunctionReferences179() {
+    fileprivate func checkAlphaFunctionReferences176() {
         let _ = self.distance
         let _ = self.distance(to:metric:)
         let _ = self.encodeBinary
     }
 }
 
+extension VectorProtocol where Self.Element.RawSignificand: FixedWidthInteger {
+    fileprivate func checkAlphaFunctionReferences177() {
+        let _ = Self.random
+        let _ = Self.random(in:)
+    }
+}
+
 extension VectorQualityMetrics {
-    fileprivate func checkAlphaFunctionReferences180() {
+    fileprivate func checkAlphaFunctionReferences178() {
         let _ = Self.init(from:)
         let _ = Self.init(magnitude:sparsity:entropy:variance:)
     }
 }
 
 extension VectorSerializable {
-    fileprivate func checkAlphaFunctionReferences181() {
+    fileprivate func checkAlphaFunctionReferences179() {
         let _ = Self.deserialize
         let _ = Self.deserialize(from:)
         let _ = self.serialize
@@ -2428,40 +2435,40 @@ extension VectorSerializable {
 }
 
 extension VectorStorage {
-    fileprivate func checkAlphaFunctionReferences182() {
+    fileprivate func checkAlphaFunctionReferences180() {
         let _ = Self.init(from:)
         let _ = Self.init(repeating:)
     }
 }
 
 extension VectorStorageOperations {
-    fileprivate func checkAlphaFunctionReferences183() {
+    fileprivate func checkAlphaFunctionReferences181() {
         let _ = self.dotProduct
         let _ = self.dotProduct(_:)
     }
 }
 
 extension VectorStorageOperations where Self.Scalar == Float {
-    fileprivate func checkAlphaFunctionReferences184() {
+    fileprivate func checkAlphaFunctionReferences182() {
         let _ = self.dotProduct
         let _ = self.dotProduct(_:)
     }
 }
 
 extension VectorType {
-    fileprivate func checkAlphaFunctionReferences185() {
+    fileprivate func checkAlphaFunctionReferences183() {
         let _ = Self.init(repeating:)
     }
 }
 
 extension VectorType where Self: BinaryEncodable {
-    fileprivate func checkAlphaFunctionReferences186() {
+    fileprivate func checkAlphaFunctionReferences184() {
         let _ = self.encodeBinary
     }
 }
 
 extension VectorTypeFactory {
-    fileprivate func checkAlphaFunctionReferences187() {
+    fileprivate func checkAlphaFunctionReferences185() {
         let _ = Self.basis
         let _ = Self.basis(dimension:index:)
         let _ = Self.batch
@@ -2484,14 +2491,14 @@ extension VectorTypeFactory {
 }
 
 extension WorkloadCharacteristics {
-    fileprivate func checkAlphaFunctionReferences188() {
+    fileprivate func checkAlphaFunctionReferences186() {
         let _ = Self.init
         let _ = Self.init(dimension:batchSize:precisionMode:maximumEstimatedPayloadBytes:maximumProfiledMeanLatency:)
     }
 }
 
 extension WorkloadCharacteristics.PrecisionMode {
-    fileprivate func checkAlphaFunctionReferences189() {
+    fileprivate func checkAlphaFunctionReferences187() {
         let _ = Self.init
         let _ = Self.init(rawValue:)
     }

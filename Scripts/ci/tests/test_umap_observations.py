@@ -177,16 +177,20 @@ class ObservationTests(unittest.TestCase):
         name = 'exactSmall'
         baseline = {name: pca_rows()[name]}
         with patch.dict(self.module.PCA_SHAPES, {name: (8, 6, 2)}, clear=True):
-            for label in ('candidate', 'accepted'):
+            for changed in ({'accepted'}, {'candidate'}, {'candidate', 'accepted'}):
                 for field in baseline[name]:
-                    with self.subTest(label=label, field=field):
+                    with self.subTest(changed=changed, field=field):
                         revisions = {key: deepcopy(baseline) for key in ('alpha', 'candidate', 'accepted')}
                         # Distinguish negative zero from positive zero at the original precision.
-                        revisions[label][name][field][-1] = 1 << (63 if field.endswith('.mean') else 31)
+                        for label in changed:
+                            revisions[label][name][field][-1] = 1 << (63 if field.endswith('.mean') else 31)
                         report = self.module.compare_pca_cases(**revisions)
                         self.assertFalse(report['passed'])
-                        row = report['cases'][name][label]['fields'][field]
-                        self.assertEqual((row['different'], row['firstDifference']), (1, row['words'] - 1))
+                        pairs = report['cases'][name]
+                        self.assertEqual({label for label, result in pairs.items() if not result['passed']}, changed)
+                        for label in changed:
+                            row = pairs[label]['fields'][field]
+                            self.assertEqual((row['different'], row['firstDifference']), (1, row['words'] - 1))
             for field in baseline[name]:
                 for defect in ('missing', 'short', 'nonfinite', 'wrongType', 'tooWide'):
                     case = deepcopy(baseline)

@@ -46,9 +46,9 @@ retains every timing sample, process peak RSS, thermal states and source/tool
 hashes. Library and observation tooling were committed at
 `571b63b34e2be84ca216c489a25e535c1f9e3528`. Their hashes are retained in the record;
 core source hashes were checked unchanged after the run.
-**2026-12-10 record correction.** The archived runner output contains an empty
-worktree status. Restoring that field reproduces the original summary byte for byte,
-including all 60 measured cases and their seven timing samples.
+**2026-12-10 record correction.** The earlier published copy omitted the Git
+status field. The recovered Release runner summary records an empty Git status.
+Its verbatim copy includes all 60 cases and all 420 timing samples.
 
 ## Fit and repeated projection
 

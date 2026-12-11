@@ -36,6 +36,11 @@ let old = try legacyOperation(data, 2, config)
 let unchanged = try fixedOperation(data, 2, config, false)
 precondition(old.projected.map { $0.map(\.bitPattern) } == unchanged.projected.map { $0.map(\.bitPattern) })
 let fixedWhite = try fixedOperation(data, 2, config, true)
+for result in [unchanged, fixedWhite] {
+    precondition(result.projected.count == data.count && result.projected.allSatisfy { $0.count == 2 })
+}
+let expectedWhite = try full.transform(data, whiten: true)
+precondition(fixedWhite.projected.map { $0.map(\.bitPattern) } == expectedWhite.map { $0.map(\.bitPattern) })
 let targetWhite = try targetOperation(data, 0.75, 2, config, true)
 precondition(targetWhite.projected.map { $0.map(\.bitPattern) } == scores.map { $0.map(\.bitPattern) })
 func sameModel(_ a: PCAModel, _ b: PCAModel) -> Bool {
@@ -67,6 +72,9 @@ let wide = (0..<64).map { _ in
     })
 }
 let native = try Operations.pca(wide, components: 10, whiten: true)
+let nativeFit = try PCAModel.fit(wide, components: 10)
+precondition(native.model.inputDimension == 1024 && native.model.componentCount == 10)
+precondition(sameModel(native.model, nativeFit))
 precondition(native.projected.count == 64)
 precondition(native.projected.allSatisfy { $0.count == 10 && $0.allSatisfy { $0.isFinite } })
 for column in 0..<10 {

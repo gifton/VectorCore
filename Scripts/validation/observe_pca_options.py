@@ -34,11 +34,30 @@ def source_identity(root):
 
 
 def summarize(result, timing):
+    required = {"configuration", "rows", "dimensions", "cap", "fitRows", "mode", "selected", "milliseconds",
+                "fingerprint", "thermalBefore", "thermalAfter", "lowPowerMode", "warmups", "samples", "seed", "varianceTarget"}
+    if not isinstance(result, dict) or not required.issubset(result):
+        raise ValueError("incomplete PCA probe result")
+    counts = ("rows", "dimensions", "cap", "fitRows", "selected", "warmups", "samples", "seed")
+    if any(type(result[key]) is not int for key in counts):
+        raise ValueError("invalid integer probe field")
+    if (result["mode"] not in ("fixed", "target", "plain", "white")
+            or min(result["rows"], result["fitRows"]) < 2 or not 0 < result["cap"] < result["dimensions"]
+            or result["seed"] != 67 or type(result["varianceTarget"]) is not float or result["varianceTarget"] != 0.9):
+        raise ValueError("invalid PCA case identity")
+    if (type(result["lowPowerMode"]) is not bool or any(type(result[k]) is not int or result[k] not in range(4)
+                                                        for k in ("thermalBefore", "thermalAfter"))):
+        raise ValueError("invalid probe power or thermal state")
+    fingerprint = result["fingerprint"]
+    if (not isinstance(fingerprint, str) or not re.fullmatch(r"0|[1-9][0-9]{0,19}", fingerprint)
+            or int(fingerprint) > (1 << 64) - 1):
+        raise ValueError("expected a decimal UInt64 fingerprint")
     times = result["milliseconds"]
     if (result["configuration"] != "release" or result["warmups"] != 1 or result["samples"] != 7
-            or len(times) != 7 or any(type(t) not in (int, float) or not math.isfinite(t) or t <= 0 for t in times)):
+            or not isinstance(times, list) or len(times) != 7 or any(type(t) not in (int, float) or not math.isfinite(t) or t <= 0 for t in times)):
         raise ValueError("invalid Release timing samples")
-    if type(result["selected"]) is not int or not 1 <= result["selected"] <= result["cap"]:
+    if (not 1 <= result["selected"] <= result["cap"]
+            or (result["mode"] != "target" and result["selected"] != result["cap"])):
         raise ValueError("invalid retained count")
     match = re.search(r"^\s*(\d+)[ \t]+maximum resident set size[ \t]*$", timing, re.M)
     if not match or int(match.group(1)) <= 0:

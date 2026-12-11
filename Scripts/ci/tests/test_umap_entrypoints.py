@@ -225,18 +225,34 @@ class EntrypointTests(unittest.TestCase):
                                for case in ('pca-sketch', 'pruned-multiblock') for label in ('accepted', 'candidate')])
 
     def test_only_direct_pca_drift_fails_the_observer(self):
-        def drift(label, attempt, capture):
-            if label == 'candidate':
-                capture['pca']['noPower']['fit.mean'][0] += 1
+        for changed in ({'accepted'}, {'candidate'}, {'candidate', 'accepted'}):
+            with self.subTest(changed=changed):
+                self.out = self.root / ('drift-' + '-'.join(sorted(changed)))
+                def drift(label, attempt, capture):
+                    if label in changed:
+                        capture['pca']['noPower']['fit.mean'][0] = 1 << 63
+                    return [capture]
+                self.capture_lines = drift
+                self.expect_observer_failure('comparison failed')
+                summary = self.summary()
+                self.assertTrue(summary['comparison']['passed'] and summary['controlOnly']['passed'])
+                failed = {(case, label) for case, pair in summary['pca']['cases'].items()
+                          for label, row in pair.items() if not row['passed']}
+                self.assertEqual(failed, {('noPower', label) for label in changed})
+                table = (self.out / 'deviations.md').read_text()
+                for label in ('candidate', 'accepted'):
+                    row = summary['pca']['cases']['noPower'][label]['fields']['fit.mean']
+                    self.assertEqual(row['different'], int(label in changed))
+                    self.assertIn(f"| noPower | {label} | {int(label in changed)} |", table)
+
+    def test_accepted_second_capture_rejects_boolean_in_integer_words(self):
+        def wrong_type(label, attempt, capture):
+            if label == 'accepted' and attempt == 1:
+                capture['pca']['exactSmall']['batch'][0] = False
             return [capture]
-        self.capture_lines = drift
-        self.expect_observer_failure('comparison failed')
-        summary = self.summary()
-        self.assertTrue(summary['comparison']['passed'] and summary['controlOnly']['passed'])
-        row = summary['pca']['cases']['noPower']['candidate']
-        self.assertFalse(row['passed'])
-        self.assertEqual(row['fields']['fit.mean']['different'], 1)
-        self.assertIn('| noPower | candidate | 1 |', (self.out / 'deviations.md').read_text())
+        self.capture_lines = wrong_type
+        self.expect_observer_failure('accepted is not repeatable')
+        self.assertFalse((self.out / 'accepted.json').exists())
 
     def test_observer_rejects_one_ulp_in_only_a_frozen_case(self):
         def drift(label, attempt, capture):

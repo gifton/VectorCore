@@ -180,6 +180,29 @@ import Testing
         }
     }
 
+    @Test(arguments: [false, true])
+    func secondAxisOverflowReportsTheOffendingComponent(_ swift: Bool) throws {
+        try PCAExtensionFixtures.withProvider(swift) {
+            let rows = [Float(-1), 1].flatMap { x in
+                [Float(-0.25), 0.25].map { y in DynamicVector([x, y]) }
+            }
+            let model = try PCAModel.fit(rows, components: 2)
+            let query: [Float] = [0, .greatestFiniteMagnitude]
+            let raw = try model.transform(query)
+            #expect(raw[1].magnitude.bitPattern == Float.greatestFiniteMagnitude.bitPattern)
+            let single = try PCAExtensionFixtures.error { _ = try model.transform(query, whiten: true) }
+            let batch = try PCAExtensionFixtures.error {
+                _ = try model.transform([DynamicVector([Float(0), 0]), DynamicVector(query)], whiten: true)
+            }
+            for (error, row) in [(single, "0"), (batch, "1")] {
+                #expect(error.kind == .operationFailed)
+                #expect(error.context.additionalInfo["reason"] == "whiteningResultNotRepresentable")
+                #expect(error.context.additionalInfo["row"] == row)
+                #expect(error.context.additionalInfo["component"] == "1")
+            }
+        }
+    }
+
     @Test func projectionFailuresRemainProjectionFailures() throws {
         let model = try PCAModel.fit([DynamicVector([Float(-1), -1]), DynamicVector([Float(1), 1])], components: 1)
         let values = [Float.greatestFiniteMagnitude, Float.greatestFiniteMagnitude]

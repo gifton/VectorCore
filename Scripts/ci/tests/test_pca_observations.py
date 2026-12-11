@@ -18,8 +18,9 @@ SPEC.loader.exec_module(observer)
 
 class PCAObservationTests(unittest.TestCase):
     def setUp(self):
-        self.result = dict(configuration="release", warmups=1, samples=7, selected=2,
-                           cap=3, milliseconds=[4, 5, 3, 7, 1, 2, 6])
+        self.result = dict(configuration="release", warmups=1, samples=7, selected=2, rows=500, dimensions=384,
+                           fitRows=500, cap=3, mode="target", seed=67, varianceTarget=0.9, fingerprint="12345",
+                           lowPowerMode=False, thermalBefore=0, thermalAfter=1, milliseconds=[4, 5, 3, 7, 1, 2, 6])
         self.timing = "  12345  maximum resident set size"
 
     def test_statistics_and_rejected_measurements(self):
@@ -35,6 +36,27 @@ class PCAObservationTests(unittest.TestCase):
         for timing in ("unavailable", "0 maximum resident set size", "-4 maximum resident set size"):
             with self.subTest(timing=timing), self.assertRaises(ValueError):
                 observer.summarize(self.result, timing)
+
+    def test_probe_identity_width_types_and_environment(self):
+        for field in self.result:
+            with self.subTest(missing=field), self.assertRaises(ValueError):
+                observer.summarize({key: value for key, value in self.result.items() if key != field}, self.timing)
+        for field in ("rows", "dimensions", "fitRows", "cap", "selected", "samples", "warmups", "seed"):
+            with self.subTest(noninteger=field), self.assertRaises(ValueError):
+                observer.summarize(dict(self.result, **{field: float(self.result[field])}), self.timing)
+        for field, values in {"mode": ["missing"], "fingerprint": [1234, "-1", "01", "", str(1 << 64)],
+                              "thermalBefore": [True, -1], "thermalAfter": [1.0, 4], "lowPowerMode": [0, "false"],
+                              "seed": [68], "varianceTarget": [1, 0.8], "rows": [1], "fitRows": [1],
+                              "dimensions": [3], "cap": [0], "warmups": [True], "milliseconds": ["1234567"]}.items():
+            for value in values:
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    observer.summarize(dict(self.result, **{field: value}), self.timing)
+        for mode in ("fixed", "plain", "white"):
+            with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "retained count"):
+                observer.summarize(dict(self.result, mode=mode), self.timing)
+            self.assertEqual(observer.summarize(dict(self.result, mode=mode, selected=3), self.timing)["selected"], 3)
+        for fingerprint in ("0", str((1 << 64) - 1)):
+            self.assertEqual(observer.summarize(dict(self.result, fingerprint=fingerprint), self.timing)["fingerprint"], fingerprint)
 
     def run_driver(self, defect=None):
         with tempfile.TemporaryDirectory() as temp:
@@ -63,7 +85,7 @@ class PCAObservationTests(unittest.TestCase):
                 self.assertEqual(args[:2], ["/usr/bin/time", "-l"])
                 rows, dimensions, cap, mode, fit_rows = args[-5:]
                 row = dict(self.result, rows=int(rows), dimensions=int(dimensions), cap=int(cap),
-                           fitRows=int(fit_rows), mode=mode)
+                           fitRows=int(fit_rows), mode=mode, selected=2 if mode == "target" else int(cap))
                 if defect == "case": row["fitRows"] += 1
                 if defect == "source": package.write_text("changed during observation")
                 if defect == "endDirty": (root / "untracked-after-build").touch()

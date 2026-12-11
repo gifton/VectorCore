@@ -2,13 +2,14 @@
 
 The checker's subprocess boundary (`run`) is replaced by a fake that fabricates
 symbol graphs, so these tests exercise the pure comparison logic and the exit-2
-error paths without Xcode, an SDK or a package build. Nothing here spawns a
-process, so no subprocess timeout is needed.
+error paths without Xcode, an SDK or a package build. Citation checks use Git's
+tracked file inventory.
 """
 import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -28,16 +29,11 @@ SWIFT_REFERENCE = re.compile(r"(?<![\w./-])(?:[\w.-]+/)*[\w.-]+\.swift(?![\w/-]|
 
 
 def missing_swift_references(root, reason):
-    """Missing .swift citations. A basename check establishes existence only."""
-    missing = []
-    for reference in sorted(set(SWIFT_REFERENCE.findall(reason))):
-        if "/" in reference:
-            exists = (root / reference).is_file()
-        else:
-            exists = any(path.is_file() for path in root.rglob(reference))
-        if not exists:
-            missing.append(reference)
-    return missing
+    """Resolve path and basename citations against tracked Swift files present in the checkout."""
+    output = subprocess.check_output(["git", "ls-files", "-z", "--", "*.swift"], cwd=root, timeout=15)
+    paths = {name for name in os.fsdecode(output).split("\0") if name and (root / name).is_file()}
+    basenames = {Path(name).name for name in paths}
+    return sorted(set(SWIFT_REFERENCE.findall(reason)) - paths - basenames)
 
 
 def graph(names, kind='swift.struct', access='public'):
@@ -317,14 +313,21 @@ class AllowlistTests(CheckerTestCase):
         directory = self.root / "Sources"
         directory.mkdir()
         (directory / "Example.swift").touch()
+        (directory / "Removed.swift").touch()
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True, timeout=15)
+        subprocess.run(["git", "add", "Sources"], cwd=self.root, check=True, timeout=15)
+        (directory / "Removed.swift").unlink()
         (directory / "Decoy.swift").mkdir()
+        build = self.root / ".build"
+        build.mkdir()
+        (build / "LoggerNegative.swift").touch()
         reason = (
             "The forms are checked by Sources/Example.swift and Example.swift. "
-            "Deleted/Example.swift, LoggerNegative.swift and Decoy.swift are stale."
+            "Deleted/Example.swift, .build/LoggerNegative.swift, LoggerNegative.swift, Removed.swift and Decoy.swift are stale."
         )
         self.assertEqual(
             missing_swift_references(self.root, reason),
-            ["Decoy.swift", "Deleted/Example.swift", "LoggerNegative.swift"],
+            [".build/LoggerNegative.swift", "Decoy.swift", "Deleted/Example.swift", "LoggerNegative.swift", "Removed.swift"],
         )
 
     def test_shipped_allowlist_swift_references_exist(self):

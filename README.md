@@ -19,15 +19,11 @@ alongside VectorIndex, VectorAccelerate, EmbedKit, and SwiftTopics.
 
 ## Installation
 
-For the experimental 0.4.0 integration preview, pin the exact prerelease:
+While 0.4.0 release preparation is paused, use the development pin and compiler
+and platform guidance in [release status](RELEASE_STATUS.md).
 
-```swift
-.package(url: "https://github.com/gifton/VectorCore.git", exact: "0.4.0-alpha.1")
-```
-
-Read [release status](RELEASE_STATUS.md) for its remaining compiler/platform
-limitations and the breaking `SIMDStorage` migration. The installation example
-below selects the stable release line.
+The example below selects the stable 0.3 line. Clients moving to 0.4 should also
+read the [`SIMDStorage` migration guide](Docs/SIMDStorage_Migration.md).
 
 Add VectorCore to your Swift Package Manager dependencies:
 

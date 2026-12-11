@@ -147,7 +147,17 @@ def validate_executable_contracts(workflow, workflows, root)
   require_command(lines['repository-checks'], %r{\Aruby Scripts/ci/validate_github\.rb\z}, 'GitHub policy')
   require_command(lines['lint'], %r{\Abash Scripts/ci/install_swiftlint\.sh "\$RUNNER_TEMP/swiftlint"\z}, 'pinned lint install')
   require_command(lines['lint'], %r{\A"\$RUNNER_TEMP/swiftlint/swiftlint" lint --config \.swiftlint\.yml --reporter github-actions-logging\z}, 'actual lint')
-  require_command(lines['consumer'], %r{\Apython3 Scripts/ci/consumer_smoke\.py\z}, 'public documentation consumers')
+  consumer = jobs.fetch('consumer')
+  assert_policy(consumer.dig('strategy', 'matrix') == { 'xcode' => ['16.2', '26.3'] } &&
+                consumer.dig('strategy', 'fail-fast') == false, 'preserve both required consumer toolchains')
+  command = 'python3 Scripts/ci/consumer_smoke.py'
+  steps = consumer.fetch('steps')
+  run_index = steps.index { |step| step['run'].to_s.strip == command }
+  assert_policy(run_index, 'missing executable command: public documentation consumers')
+  setups = steps.select { |step| step['uses'].to_s.start_with?('maxim-lobanov/setup-xcode@') }
+  assert_policy(setups.length == 1 && steps.index(setups.first) < run_index &&
+                !setups.first.key?('if') && setups.first.dig('with', 'xcode-version') == '${{ matrix.xcode }}',
+                'select the consumer matrix compiler before running public documentation consumers')
   require_command(lines['platforms'], %r{\Axcodebuild -scheme VectorCore -configuration Release .*-destination "generic/platform=\$platform" .*CODE_SIGNING_ALLOWED=NO build -quiet\z}, 'Apple platform library compilation')
   require_command(lines['platforms'], %r{\Aswift build --build-tests --triple x86_64-apple-macosx14\.0 --scratch-path "\$RUNNER_TEMP/intel-test-build"\z}, 'Intel library/test compilation')
   sdk_names = command_lines(jobs.fetch('sdk-names', {}))

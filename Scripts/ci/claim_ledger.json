@@ -33154,13 +33154,13 @@
    "id": "ALPHA-INSTALL-C-0001",
    "path": "README.md",
    "symbol": "section VectorCore::section Installation",
-   "fingerprint": "eed295b2b2f3d30a",
-   "statement": "for the experimental 0.4.0 integration preview, pin the exact prerelease:",
+   "fingerprint": "5505ea6bec66c1c7",
+   "statement": "while 0.4.0 release preparation is paused, use the development pin and compiler and platform guidance in [release status](release_status.md).",
    "kind": "markdown",
    "lineHint": 22,
    "category": "non-claim",
    "disposition": "not-a-claim",
-   "reason": "Prerelease channel and exact-version selection instruction; exact describes a package version requirement, not numerical accuracy.",
+   "reason": "Directs development consumers to the release record for the current pin and support limits.",
    "evidence": {
     "kind": "none",
     "reference": "",
@@ -33169,9 +33169,12 @@
    },
    "acceptedContract": null,
    "history": {
-    "originalStatement": null,
-    "originalFingerprint": null,
-    "origin": "0.4.0-alpha.1 exact-version integration instructions, 2026-11-07"
+    "originalStatement": "for the experimental 0.4.0 integration preview, pin the exact prerelease:",
+    "originalFingerprint": "eed295b2b2f3d30a",
+    "origin": "0.4.0-alpha.1 exact-version integration instructions, 2026-11-07",
+    "originalRevision": "d33b1dd",
+    "originalSymbol": "section VectorCore::section Installation",
+    "correctedIn": "2026-12-11 consumer installation guidance"
    }
   },
   {
@@ -33181,10 +33184,9 @@
    "fingerprint": "754e70ca2990290e",
    "statement": ".package(url: \"https://github.com/gifton/vectorcore.git\", exact: \"0.4.0-alpha.1\")",
    "kind": "markdown",
-   "lineHint": 25,
    "category": "non-claim",
-   "disposition": "not-a-claim",
-   "reason": "SwiftPM manifest version requirement; the exact argument pins a version and makes no correctness or performance claim.",
+   "disposition": "removed",
+   "reason": "The release record now owns the development pin. The README no longer prescribes the historical prerelease.",
    "evidence": {
     "kind": "none",
     "reference": "",
@@ -33193,22 +33195,25 @@
    },
    "acceptedContract": null,
    "history": {
-    "originalStatement": null,
-    "originalFingerprint": null,
-    "origin": "0.4.0-alpha.1 exact-version integration instructions, 2026-11-07"
+    "originalStatement": ".package(url: \"https://github.com/gifton/vectorcore.git\", exact: \"0.4.0-alpha.1\")",
+    "originalFingerprint": "754e70ca2990290e",
+    "origin": "0.4.0-alpha.1 exact-version integration instructions, 2026-11-07",
+    "originalRevision": "d33b1dd",
+    "originalSymbol": "section VectorCore::section Installation",
+    "removedIn": "2026-12-11 consumer installation guidance"
    }
   },
   {
    "id": "ALPHA-INSTALL-C-0003",
    "path": "README.md",
    "symbol": "section VectorCore::section Installation",
-   "fingerprint": "ead2dd0a2fe63904",
-   "statement": "read [release status](release_status.md) for its remaining compiler/platform limitations and the breaking `simdstorage` migration. the installation example below selects the stable release line.",
+   "fingerprint": "06cf8563c41f4cc0",
+   "statement": "the example below selects the stable 0.3 line. clients moving to 0.4 should also read the [`simdstorage` migration guide](docs/simdstorage_migration.md).",
    "kind": "markdown",
-   "lineHint": 28,
+   "lineHint": 25,
    "category": "non-claim",
    "disposition": "not-a-claim",
-   "reason": "Navigation to compiler/platform limitations and the API migration, plus a stable-release channel label; no robustness guarantee.",
+   "reason": "Identifies the stable installation line and links to the SIMDStorage migration guide.",
    "evidence": {
     "kind": "none",
     "reference": "",
@@ -33217,9 +33222,12 @@
    },
    "acceptedContract": null,
    "history": {
-    "originalStatement": null,
-    "originalFingerprint": null,
-    "origin": "0.4.0-alpha.1 exact-version integration instructions, 2026-11-07"
+    "originalStatement": "read [release status](release_status.md) for its remaining compiler/platform limitations and the breaking `simdstorage` migration. the installation example below selects the stable release line.",
+    "originalFingerprint": "ead2dd0a2fe63904",
+    "origin": "0.4.0-alpha.1 exact-version integration instructions, 2026-11-07",
+    "originalRevision": "d33b1dd",
+    "originalSymbol": "section VectorCore::section Installation",
+    "correctedIn": "2026-12-11 consumer installation guidance"
    }
   },
   {

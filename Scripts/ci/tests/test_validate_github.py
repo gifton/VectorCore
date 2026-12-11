@@ -90,6 +90,27 @@ class GithubPolicyTests(unittest.TestCase):
                 self.write('workflows/ci.yml', WORKFLOW.replace(before, after))
                 self.assertNotEqual(self.validate().returncode, 0)
 
+    def test_consumer_contracts_require_both_compilers_and_matrix_selection(self):
+        start = WORKFLOW.index("  consumer:\n")
+        end = WORKFLOW.index("\n  platforms:", start)
+        job = WORKFLOW[start:end]
+        matrix = "xcode: ['16.2', '26.3']"
+        selection = "xcode-version: ${{ matrix.xcode }}"
+        for before, after, diagnostic in (
+            (matrix, "xcode: ['16.2']", "consumer toolchains"),
+            (matrix, "xcode: ['26.3']", "consumer toolchains"),
+            (matrix, matrix + "\n        exclude: [{xcode: '26.3'}]", "consumer toolchains"),
+            (selection, "xcode-version: '16.2'", "select the consumer matrix compiler"),
+            ("      - uses: maxim-lobanov/setup-xcode@", "      - if: false\n        uses: maxim-lobanov/setup-xcode@",
+             "select the consumer matrix compiler"),
+        ):
+            with self.subTest(change=after):
+                self.assertEqual(job.count(before), 1)
+                self.write("workflows/ci.yml", WORKFLOW[:start] + job.replace(before, after, 1) + WORKFLOW[end:])
+                result = self.validate()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
+
     def test_parses_every_yaml_file_and_template_frontmatter(self):
         for path, content in [("other/nested.yaml", "invalid: [\n"),
                               ("ISSUE_TEMPLATE/extra.md", "---\nlabels: 'performance', 'regression'\n---\n"),

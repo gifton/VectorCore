@@ -13,13 +13,15 @@ The accepted requirements are resolved as follows:
 - Nonmatching supplied rows retain their indices, distances and degree. Reuse
   `KNNGraph.Metric`; cosine rejects all zero vectors before matching on both routes.
 - Validate the entire call before output or callbacks, including unused references.
-- Keep arithmetic per query and the bandwidth floor local to the row. The variant
+- Use the minimum distance in the row, including zero, as rho. Keep arithmetic
+  per query and the bandwidth floor local to the row. The variant
   is named rowLocalMembershipV1; cross-platform/toolchain bit identity is not promised.
 - Check cancellation on entry before validation, between row blocks, and around
   every synchronous callback including completion, even without a handler.
 - Use the separate `UMAPPlacementProgress` type with preparation, graph and placement
-  stages. Zero queries validate and emit no events. Existing `UMAPProgress.Stage`
-  stays closed at four cases through 0.4.x.
+  stages. Later releases may add placement stages, so client switches need a
+  `default` case. Zero queries validate and emit no events. `UMAPProgress.Stage`
+  stays closed at four fit stages through 0.4.x.
 - Preserve existing fit arithmetic, graph distances, RNG and defaults. Placement
   initializes coordinates only; future refinement has a separate contract.
 

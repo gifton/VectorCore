@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import VectorCore
 
@@ -18,6 +19,36 @@ struct BipartiteKNNBuilderTests {
                                                     neighbors: 3, metric: .cosine)
         #expect(graph.neighborIndices == [0, 1, 2, 1, 0, 2])
         #expect(graph.distances.map(\.bitPattern) == [0.0, 1, 2, 0, 1, 1].map(\.bitPattern))
+    }
+
+    @Test func obliqueCosinePairsUseNormalizedComponents() throws {
+        let graph = try BipartiteKNNGraph.bruteForce(UMAPPlacementFixtures.rows([[1, 1]]),
+            referenceVectors: UMAPPlacementFixtures.rows([[1, 0], [3, 3], [2, 2.1]]), neighbors: 3, metric: .cosine)
+        let y = Double(Float(2.1))
+        let expected = [0, 1 - (2 + y) / sqrt(2 * (4 + y * y)), 1 - 1 / sqrt(2.0)]
+        #expect(graph.neighborIndices == [1, 2, 0])
+        #expect(graph.distances[0].isZero)
+        for (actual, analytical) in zip(graph.distances, expected) { #expect(abs(actual - analytical) < 1e-15) }
+
+        // (1, 5) normalized in Double has squared length 1 + one ulp.
+        let norm = sqrt(26.0)
+        let x = 1 / norm, normalizedY = 5 / norm
+        #expect(x * x + normalizedY * normalizedY > 1)
+        let pair = UMAPPlacementFixtures.rows([[1, 5]])
+        let duplicate = try BipartiteKNNGraph.bruteForce(pair, referenceVectors: pair, neighbors: 1, metric: .cosine)
+        #expect(duplicate.distances.map(\.bitPattern) == [Double.zero.bitPattern])
+    }
+
+    @Test func cosineRejectsNonfiniteDotBeforeClamping() throws {
+        for dot in [Double.nan, .infinity, -.infinity] {
+            do {
+                _ = try UMAPPlacementDistances.cosineDistance(dot: dot, query: 0, reference: 1)
+                Issue.record("Accepted nonfinite cosine dot \(dot)")
+            } catch let error as VectorError {
+                #expect(error.kind == .operationFailed)
+                #expect(error.context.additionalInfo["message"]?.contains("query 0, reference 1") == true)
+            }
+        }
     }
 
     @Test func tiesKeepLowestIndexAndNeighborCountIsClamped() throws {

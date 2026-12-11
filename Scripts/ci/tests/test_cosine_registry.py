@@ -11,8 +11,8 @@ removed one must be unregistered. It does not evaluate the policy itself; the T2
 DISCOVERY, on Sources/**/*.swift and Benchmarks/**/*.swift with comments and strings blanked by
 Scripts/ci/swift_lexing._mask, one site per function or computed-property body (swift_lexing._Scopes.bodies):
   M1 the body's name contains "cosine" (any case);
-  M2 the body contains a cosine clamp idiom: `max(-1, min(1,`, `min(1, max(-1,`, `max(0, min(2,` (integer or `.0`
-     literals, optionally `Swift.`-qualified) or `simd_clamp(`; the site is the innermost named body around it;
+  M2 the body contains `max(-1, min(1,`, `min(1, max(-1,`, `max(0, min(2,` or `min(2, max(0,` (integer or `.0`
+     literals, optionally `Swift.`-qualified), or `simd_clamp(`. The site is the innermost named body around it.
   M3 the body calls `calculateCosineDistance(` (other than its own declaration);
   M4 the body is declared in a type or extension whose name contains "Cosine" (nearest enclosing type scope).
 A site is `path::name`; overloads and nested functions with one name count once per body.
@@ -61,6 +61,7 @@ _CLAMPS = (
     re.compile(r'\bmax\(\s*-\s*' + _ONE + r'\s*,\s*(?:Swift\.)?min\(\s*' + _ONE + r'\s*,'),
     re.compile(r'\bmin\(\s*' + _ONE + r'\s*,\s*(?:Swift\.)?max\(\s*-\s*' + _ONE + r'\s*,'),
     re.compile(r'\bmax\(\s*0(?:\.0)?\s*,\s*(?:Swift\.)?min\(\s*2(?:\.0)?\s*,'),
+    re.compile(r'\bmin\(\s*2(?:\.0)?\s*,\s*(?:Swift\.)?max\(\s*0(?:\.0)?\s*,'),
     re.compile(r'\bsimd_clamp\('),
 )
 _HELPER_CALL = re.compile(r'\bcalculateCosineDistance\s*\(')
@@ -282,6 +283,7 @@ class FixtureControls(unittest.TestCase):
 
     def test_every_clamp_idiom_is_discovered(self):
         for idiom in ('1 - max(-1, min(1, s))', '1 - min(1.0, Swift.max(-1.0, s))', 'max(0.0, min(2.0, 1 - s))',
+                      'min(2, max(0, 1 - s))', 'min(2.0, Swift.max(0.0, 1 - s))',
                       'simd_clamp(d, .zero, SIMD4<Float>(repeating: 2))'):
             source = 'func f(_ s: Float, _ d: SIMD4<Float>) -> Any {\n    return %s\n}\n' % idiom
             sites, unguarded = discover_tree({'Sources/C.swift': source})

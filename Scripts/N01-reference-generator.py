@@ -45,9 +45,11 @@ for row in normalization_inputs:
             if precision == 3000:
                 rounded_exact = [Decimal.from_float(value(pattern)) for pattern in rounded]
                 residual = abs(sum(x*x for x in rounded_exact).sqrt()-1)
-                assert residual <= Decimal(32) * Decimal.from_float(2**-52)
+                if not residual <= Decimal(32) * Decimal.from_float(2**-52):
+                    raise ValueError('Normalization residual exceeds the reference tolerance')
                 residuals.append(str(residual))
-    assert rounded_runs[0] == rounded_runs[1]
+    if rounded_runs[0] != rounded_runs[1]:
+        raise ValueError('Reference precision runs produced different rounded words')
     normalization_outputs.append(rounded_runs[0])
 
 division_outputs = []
@@ -58,7 +60,8 @@ for row, divisor in division_inputs:
             context.prec = precision
             denominator = Decimal.from_float(value(divisor))
             rounded_runs.append([bits(float(Decimal.from_float(value(pattern))/denominator)) for pattern in row])
-    assert rounded_runs[0] == rounded_runs[1]
+    if rounded_runs[0] != rounded_runs[1]:
+        raise ValueError('Reference precision runs produced different rounded words')
     division_outputs.append(rounded_runs[0])
 
 
@@ -74,7 +77,8 @@ def wrap_swift_lines(text):
         indent = ' ' * (len(line) - len(line.lstrip()) + 4)
         while len(line) > 200:
             split = line.rfind(',', 0, 175) + 1
-            assert split > 0
+            if split <= 0:
+                raise ValueError('No comma available to wrap Swift fixture line')
             lines.append(line[:split])
             line = indent + line[split:].lstrip()
         lines.append(line)

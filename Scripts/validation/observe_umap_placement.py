@@ -14,9 +14,11 @@ import math
 from pathlib import Path
 import platform
 import re
+import shutil
 import statistics
 import subprocess
 import sys
+import zipfile
 
 UPSTREAM_SHA256 = "1441f803cf35a3412172c9d598f3ed6309e21dcfc4e416e4e677163faf05af88"
 
@@ -26,21 +28,29 @@ def save(path, value):
 
 
 def command(args):
-    return subprocess.check_output(args, text=True, stderr=subprocess.STDOUT, timeout=120).strip()
+    return subprocess.check_output(args, stdin=subprocess.DEVNULL, text=True, stderr=subprocess.STDOUT, timeout=120).strip()
 
 
 def build(root, output):
+    revision = command(["git", "-C", str(root), "rev-parse", "HEAD"])
+    snapshot = output / "VectorCore"
+    archive = output / "source.zip"
+    subprocess.run(["git", "archive", "--format=zip", "--output", str(archive), revision],
+                   cwd=root, check=True, timeout=120)
+    with zipfile.ZipFile(archive) as packed:
+        packed.extractall(snapshot)
+    archive.unlink()
     package = output / "consumer"
     source = package / "Sources" / "Probe"
     source.mkdir(parents=True, exist_ok=True)
-    # JSON string literals also quote paths accepted by Swift here (ordinary paths).
     manifest = ('// swift-tools-version: 6.0\nimport PackageDescription\n'
                 'let package = Package(name: "PlacementObservation", platforms: [.macOS(.v15)], '
-                'dependencies: [.package(name: "VectorCore", path: ' + json.dumps(str(root)) + ')], '
+                'dependencies: [.package(name: "VectorCore", path: "../VectorCore")], '
                 'targets: [.executableTarget(name: "Probe", dependencies: '
                 '[.product(name: "VectorCore", package: "VectorCore")])])\n')
     (package / "Package.swift").write_text(manifest)
-    (source / "main.swift").write_text((root / "Scripts/validation/UMAPPlacementProbe.swift").read_text())
+    (source / "main.swift").write_text((snapshot / "Scripts/validation/UMAPPlacementProbe.swift").read_text())
+    (source / "BuildRevision.swift").write_text(f'let placementBuildRevision = "{revision}"\n')
     args = ["swift", "build", "--package-path", str(package), "-c", "release", "--product", "Probe"]
     with (output / "build.log").open("w") as log:
         subprocess.run(args, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=1800)
@@ -199,7 +209,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--upstream", type=Path)
-    parser.add_argument("--binary", type=Path, help="reuse a previously built Probe; its SHA is recorded")
+    parser.add_argument("--binary", type=Path, help="reuse a Probe that reports its build revision via --revision")
     parser.add_argument("--mode", choices=("all", "quality", "performance", "words"), default="all")
     args = parser.parse_args()
     if args.mode in ("all", "quality") and args.upstream is None:
@@ -207,11 +217,18 @@ def main():
     root = Path(__file__).resolve().parents[2]
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    binary = args.binary.resolve() if args.binary else build(root, output)
-    metadata = {"revision": command(["git", "-C", str(root), "rev-parse", "HEAD"]),
-                "dirty": command(["git", "-C", str(root), "status", "--porcelain"]),
+    if args.binary:
+        binary = output / "Probe"
+        shutil.copy2(args.binary, binary)
+    else:
+        binary = build(root, output)
+    revision = command([str(binary), "--revision"])
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Probe did not report a full build revision")
+    metadata = {"revision": revision, "observerRevision": command(["git", "-C", str(root), "rev-parse", "HEAD"]),
+                "observerDirty": command(["git", "-C", str(root), "status", "--porcelain"]),
                 "binarySHA256": hashlib.sha256(binary.read_bytes()).hexdigest(), "platform": platform.platform(),
-                "swift": command(["swift", "--version"]), "xcode": command(["xcodebuild", "-version"]),
+                "observerSwift": command(["swift", "--version"]), "observerXcode": command(["xcodebuild", "-version"]),
                 "hardware": command(["sysctl", "-n", "hw.model", "machdep.cpu.brand_string"]),
                 "power": command(["pmset", "-g", "batt"]), "thermal": command(["pmset", "-g", "therm"]),
                 "mode": args.mode}

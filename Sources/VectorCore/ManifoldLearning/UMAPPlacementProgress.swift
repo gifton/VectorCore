@@ -1,6 +1,7 @@
 /// Synchronous progress for new-point starting positions and their exhaustive graph builder.
 /// Independent of the four-case fit-stage contract in `UMAPProgress.Stage`.
 public struct UMAPPlacementProgress: Sendable, Equatable {
+    /// Later releases may add placement stages. Include a `default` in client switches.
     public enum Stage: Sendable, Equatable {
         /// Exact-match index and private distance preparation; one unit.
         case preparation
@@ -30,7 +31,7 @@ internal struct UMAPPlacementExecutionContext {
     }
 
     // referenceScanChecksCancellationWithinBlocks exercises cancellation from
-    // actual row work; referenceScanRetainsOrderAndChecksItsFinalRow covers tails.
+    // the traversal closure; referenceScanRetainsOrderAndChecksItsFinalRow covers tails.
     @inline(__always)
     func forEachReference(_ count: Int, body: (Int) throws -> Void) throws {
         try checkCancellation()
@@ -42,7 +43,7 @@ internal struct UMAPPlacementExecutionContext {
     }
 
     // BipartiteKNNGraphTests.progressChecksCancellationBeforeAndAfterHandler
-    // exercises both sides of the callback and the no-handler checkpoint.
+    // cancels in the handler. everyCallbackIncludingFinalCanCancel covers the public routes.
     func report(_ stage: UMAPPlacementProgress.Stage, completed: Int, total: Int) throws {
         try checkCancellation()
         progress?(UMAPPlacementProgress(stage: stage, completed: completed, total: total))

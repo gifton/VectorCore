@@ -533,7 +533,7 @@ enum T16ReductionRegistry {
          .exempt("finite-guarded: requireFiniteInput first; an SVD NaN the comparison skips fails requireFiniteResult(components)")),
         ("Sources/VectorCore/ManifoldLearning/UMAPPlacementCalibration.swift::UMAPPlacementCalibration.calibrate::F1:maximum",
          .exempt("finite-guarded: each distance is checked finite and nonnegative before either extremum fold")),
-        ("Sources/VectorCore/ManifoldLearning/UMAPPlacementCalibration.swift::UMAPPlacementCalibration.calibrate::F1:nearest",
+        ("Sources/VectorCore/ManifoldLearning/UMAPPlacementCalibration.swift::UMAPPlacementCalibration.calibrate::F1:rho",
          .exempt("finite-guarded: each distance is checked finite and nonnegative before either extremum fold")),
         ("Sources/VectorCore/ManifoldLearning/UMAPPlacementCalibration.swift::UMAPPlacementCalibration.solve::F2:positiveLogs",
          .exempt("by-construction: calibrate passes only logs of strictly positive finite deltas after validating every distance")),

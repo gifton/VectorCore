@@ -2,7 +2,8 @@
 
 `Operations.umapPlacementStart` places new vectors relative to a caller-owned
 reference map. It implements **rowLocalMembershipV1**, a stateless, membership
-weighted starting-position approximation. Reference coordinates are read-only.
+weighted starting-position approximation. Reference coordinates are a by-value
+`[Float]` input. The result carries its own coordinate array.
 There is no layout optimization, seed, fitted-model object or saved state.
 Returning `UMAPResult` does not imply that refinement has run.
 
@@ -142,18 +143,36 @@ normalizes into Double, reduces component products, checks finiteness, then stor
 used. Double storage permits distances greater than Float's maximum for valid
 finite Float pairs.
 
+Calibration uses the stored distance words, whether VectorCore computed them or
+the caller supplied them. Rounding during cosine normalization can affect the
+interpolation even for vectors pointing in the same direction. On the M3 Max
+reference host with Xcode 27.2, references `(1,1)` and `(3,3)`, mapped to 0 and
+10, gave these results with two neighbors. Both queries differ from both
+reference vectors.
+
+| Query | Binary64 distances in original reference order | Float starting position |
+|---|---|---:|
+| `(2,2)` | `[2^-52, 0]` | 6.30932188 |
+| `(6,6)` | `[0, 0]` | 5 |
+
+For the first row the second reference has unit membership and the first has
+membership approximately `log2(3) - 1`. For the second row both memberships are
+one. Replaying the computed graph on the supplied route gave the same Float
+words. The earlier nearest-positive calibration gave 5 for both queries.
+
 For a row of `m >= 1` distances, calibration is:
 
 ```text
-rho = minimum strictly positive distance, or zero if all are zero
+rho = minimum distance in the row, including zero
 delta[j] = max(0, d[j] - rho)
 z = number of zero deltas
 target = log2(Double(m) + 1)
 tolerance = 1e-5 * max(1, target)
 ```
 
-All row entries participate; there is no assumed self-neighbor to discard. If
-`z >= target`, the pre-floor bandwidth is zero. Otherwise solve
+The row minimum includes an exact zero distance even when the original vectors differ.
+The 30 November 2026 development observation used the nearest positive distance. The 10 December observation uses the row minimum. Every entry participates.
+When all deltas are zero or `z >= target`, the pre-floor bandwidth is zero. Otherwise solve
 `z + sum(exp(-delta[j] / sigma), positive deltas) = target` in log bandwidth.
 With `u[j] = log(delta[j])`, `p = m-z` and
 `epsilon = min(tolerance/4, (target-z)/2)`, the bracket is:
@@ -164,9 +183,29 @@ high = max(u) + log(2)
 S(ell) = z + orderedSum(exp(-exp(u[j] - ell)))
 ```
 
-Check low, then high, accepting the first residual at most tolerance. Otherwise
-require a strict bracket and accept the first qualifying midpoint in at most 64
-bisections. Missing bracket/convergence throws with the query index. Nested
+Evaluate `S(low)` and return `low` if its absolute residual is at most
+`tolerance`. Otherwise evaluate `S(high)` and apply the same test. The upper
+endpoint cannot be accepted on a solving row.
+In real arithmetic, each positive delta contributes at least `exp(-1/2)` there.
+Rounding `max(u) + log(2)` in binary64 can lower that contribution slightly.
+For example, on an M3 Max with Xcode 27.2, the row
+`[0, Double.greatestFiniteMagnitude]` gives `0.60653065971261677` for the
+positive term.
+
+Use `0.60` per positive term as a conservative bound. The log of any positive
+finite binary64 delta lies between −745 and 710, so rounding the upper endpoint
+moves it by at most `2^-44`. Even a `2^-43` increase in the inner exponent’s
+argument leaves the smallest membership above `0.6065`. A row has at most
+`Int32.max` terms of size at most one, so the rounding scale for each compensated
+addition is below `1e-6`. With at least one zero delta contributing one,
+`1 + 0.60 (m-1)` exceeds the acceptance threshold `(1+1e-5) log2(m+1)` by
+more than 0.015 at `m = 2`. The bound grows by 0.60 per neighbour, while the
+threshold’s slope is below 0.481 for every `m >= 2`.
+
+Require a strict bracket. Evaluate `middle = low + (high - low) / 2` and accept
+the first midpoint within tolerance. If `S(middle) > target`, set `high = middle`.
+Otherwise set `low = middle`. Allow at most 64 bisections after the two endpoint
+evaluations. Missing bracket or convergence throws with the query index. Nested
 exponential overflow to infinity contributes weight zero; underflow to zero
 contributes weight one. NaNs are failures.
 
@@ -195,13 +234,18 @@ golden-ratio row at three scales, live in
 [`UMAPPlacementCalibrationTests`](../Tests/ComprehensiveTests/UMAPPlacementCalibrationTests.swift).
 [`UMAPPlacementBatchTests`](../Tests/ComprehensiveTests/UMAPPlacementBatchTests.swift)
 compares coordinate words, neighbor indices and distance words across batch sizes
-1, 2, 255, 256, 257 and 1,025.
+1, 2, 255, 256, 257 and 1,025. The 768-component fixture crosses both 256-row
+boundaries with 257 references and 257 queries. The independent test implementation
+also compares distance and coordinate words on 96-component inputs under both metrics.
+See [the ordered-arithmetic tests](../Tests/ComprehensiveTests/UMAPPlacementArithmeticTests.swift).
 
 ## Progress, cancellation and cost
 
 `UMAPPlacementProgress` is a separate `Sendable, Equatable` value. Its public
 initializer stores `stage`, `completed` and `total` unchanged, allowing synthetic
-values. The library emits the following sequence after validation:
+values. Later releases may add placement stages. Include a `default` case when
+switching over `UMAPPlacementProgress.Stage`. The library emits the following
+sequence after validation:
 
 | Stage | Units and completed counts | Routes |
 |---|---|---|
@@ -225,8 +269,9 @@ cases through 0.4.x; this addition does not change fit arithmetic or graph behav
 
 For R references, Q queries, input dimension D, output dimension L, E supplied
 edges and built degree K, supplied placement has expected work
-`O((R+Q)D + RL + EL)`, plus at most 64 calibration passes per nonmatching row.
-Every call validates and indexes references. Fingerprint collisions can increase
+`O((R+Q)D + RL + EL)`, including at most 66 membership-sum evaluations per
+nonmatching row (two bracket endpoints and up to 64 bisections).
+Placement validates the references even for an empty query batch. A nonempty batch also builds the exact-match index. Fingerprint collisions can increase
 lookup work. Building neighbors additionally costs `O(QR(D+K))` with the initial
 sorted bounded top-k implementation. Storage is linear in packed inputs, graph
 entries, reference coordinates and outputs; no dense Q×R distance matrix is used.

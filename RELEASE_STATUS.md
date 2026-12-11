@@ -37,6 +37,12 @@ not stable releases. The cleanup's local full Release suite still reproduces the
 known Xcode 27.2 lost-store compiler canary failure; its required numerical reference
 checks pass separately. Release and candidate qualification remain paused.
 
+**2026-12-10 development update.** `Operations.umapPlacementStart` places new
+points against caller-supplied reference coordinates. Its separate bipartite
+graph supports precomputed neighbors. Stable release preparation and candidate
+qualification remain paused. See the [placement contract](Docs/UMAP_Placement.md)
+and the [development branch](https://github.com/gifton/VectorCore/tree/gifton/vectorcore-umap-placement).
+
 Dated reviews below remain historical evidence. See the
 [required development reference checks](Docs/UMAP_Reference_Checks.md) for the
 current UMAP/graph/PCA merge condition; it is separate from release qualification.
@@ -59,6 +65,12 @@ All consumer checkers return `accepted / known-failing / releaseAdmitted=false`;
 full Release suites retain the known canary failure. Fresh PR/CI, hosted
 numerical qualification and the other release gates remain open. Earlier
 local/hosted results below retain their original candidate and evidence.
+
+**PR CI correction, 2026-12-08.** Required CI passed on the PR #65 head
+`0e7fbf1` and the PR #73 head `f60ccab`. Hosted numerical qualification
+for the changed candidate and the other release gates remain open.
+[PR #65 run 44453336552](https://github.com/gifton/VectorCore/actions/runs/44453336552).
+[PR #73 run 45956455955](https://github.com/gifton/VectorCore/actions/runs/45956455955).
 
 ## Compiler support decision — 2026-11-10
 

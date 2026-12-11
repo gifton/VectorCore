@@ -14,20 +14,19 @@ internal enum UMAPPlacementCalibration {
 
     static func calibrate(_ distances: ArraySlice<Double>, query: Int) throws -> Row {
         guard !distances.isEmpty else { throw VectorError.invalidData("Placement query row \(query) is empty") }
-        var nearest = Double.infinity
+        var rho = Double.infinity
         var maximum = 0.0
         for distance in distances {
             guard distance.isFinite, distance >= 0 else { throw failure(query, "invalid calibration distance") }
-            if distance > 0 { nearest = min(nearest, distance) }
+            rho = min(rho, distance)
             maximum = max(maximum, distance)
         }
-        let rho = nearest.isFinite ? nearest : 0
         let deltas = distances.map { max(0, $0 - rho) }
         let positiveLogs = deltas.filter { $0 > 0 }.map { Foundation.log($0) }
         let zeros = distances.count - positiveLogs.count
         let target = Foundation.log2(Double(distances.count) + 1)
         let preFloor: Double
-        if Double(zeros) >= target {
+        if positiveLogs.isEmpty || Double(zeros) >= target {
             preFloor = -.infinity
         } else {
             preFloor = try solve(positiveLogs: positiveLogs, zeros: zeros, target: target, query: query)

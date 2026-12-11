@@ -35,6 +35,12 @@ class CIContractTests(unittest.TestCase):
                                                         'BenchmarkNumericalObservationTests.swift', 'BenchmarkSelectionContractTests.swift', 'RunnerContractTests.swift',
                                                         'SwiftTestingEntryTests.swift'])
 
+    def test_coverage_table_lists_the_umap_observer_command(self):
+        table = (self.root / 'Docs/executed-ci-contracts.md').read_text()
+        commands = [line.split('|')[2].strip() for line in table.splitlines() if line.startswith('|')]
+        self.assertIn('`python3 -B Scripts/ci/observe_umap_reference.py --configuration "$CONFIGURATION" --output DIR`',
+                      commands)
+
     def test_shared_test_support_membership_is_required(self):
         package = self.root / 'Package.swift'
         text = package.read_text()

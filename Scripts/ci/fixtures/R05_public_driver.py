@@ -73,7 +73,8 @@ def main():
     run(common + ['-parse-as-library', str(fixture / 'R05PublicConsumer.swift'),
                   *map(str, objects), '-framework', 'Accelerate', '-o', str(executable)], a.output, 'positive-compile')
     result = run([str(executable)], a.output, 'positive-run')
-    assert 'R05_PUBLIC_COMPLETE' in result
+    if 'R05_PUBLIC_COMPLETE' not in result:
+        raise RuntimeError('Missing R05_PUBLIC_COMPLETE marker')
     result = run(common + ['-typecheck', str(fixture / 'R05OldPropertyNegative.swift')],
                  a.output, 'negative-old-property', expect_success=False)
     # Check diagnostic lines only; the compiler also echoes source snippets.

@@ -42,6 +42,7 @@ func placementStage(_ stage: UMAPPlacementProgress.Stage) -> Int {
     case .preparation: 0
     case .graph: 1
     case .placement: 2
+    default: -1
     }
 }
 // The existing fit enum remains closed and source compatible.

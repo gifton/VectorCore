@@ -52,6 +52,11 @@ language/optimization, producer/client, runtime, app invocation and artifact
 identities. The app scopes use the iOS 27.2 SDK and iOS 17 deployment targets;
 they are execution evidence only for the recorded runtimes.
 
+**Compiler wording correction, 2026-12-08.** PR #65 changed “the additional
+compiler driver” to “the recorded compiler”. Commit `0e7fbf1` gives no reason
+for the edit. The two public 2026-11-12 profiles are schema 1. Their compiler identity is the frontend fingerprint, and they make no claim about a separately captured Swift driver ([profile notes](../../../Scripts/ci/qualification_profiles/README.md)). Their `pins` list `swiftc` with the frontend's fingerprint and `clang` with its own. Both profiles also bind the
+SDK settings. See the [compiler identity decision](decision.md#additional-exact-hosted-compiler-identity).
+
 The native skip inventory gained exactly the approved timing benchmark.
 For the full simulator suites, the only Debug-to-Release status difference is
 the original canary changing from passed to failed. Compared with the preceding

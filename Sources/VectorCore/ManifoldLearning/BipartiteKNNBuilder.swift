@@ -8,10 +8,11 @@ extension BipartiteKNNGraph {
     /// Rows contain `min(neighbors, referenceCount)` entries, ordered by the stored
     /// Double distance then index. Unlike the one-sided graph, diagonal edges are legal.
     /// Work is O(Q R (D + K)), storage O((Q + R)D + QK), with no dense Q×R panel.
-    /// - Throws: `VectorError` for invalid inputs; `CancellationError` at cooperative
-    ///   checkpoints, including entry before validation and around every callback.
-    ///   Empty queries validate references but emit no events. Callbacks are synchronous
-    ///   and not retained; packing and individual rows have no time-bound interruption.
+    /// - Throws: Invalid input throws `VectorError` (see `preflightValidatesEmptyQueriesAndUnusedReferences`).
+    ///   `entryCancellationPrecedesValidationAndAccess` and `everyCallbackIncludingFinalCanCancel` exercise
+    ///   `CancellationError` on entry and around callbacks. `builderProgressAndEmptyQueries` covers empty queries,
+    ///   `exactEventSequencesAndHandlerIndependence` checks delivery on the calling thread and
+    ///   `callbacksAreReleasedWhenEachCallReturns` checks callback lifetime.
     public static func bruteForce<Q: VectorProtocol, R: VectorProtocol>(
         _ queries: [Q], referenceVectors: [R], neighbors: Int, metric: KNNGraph.Metric = .euclidean,
         progress: ((UMAPPlacementProgress) -> Void)? = nil
@@ -125,8 +126,12 @@ internal struct UMAPPlacementDistances {
             return distance
         case .cosine:
             for component in 0..<dimension { sum.add(q[component] * r[component]) }
-            guard sum.value.isFinite else { throw UMAPChecked.failure("placement cosine query \(query), reference \(reference)") }
-            return min(2, max(0, 1 - sum.value))
+            return try Self.cosineDistance(dot: sum.value, query: query, reference: reference)
         }
+    }
+
+    static func cosineDistance(dot: Double, query: Int, reference: Int) throws -> Double {
+        guard dot.isFinite else { throw UMAPChecked.failure("placement cosine query \(query), reference \(reference)") }
+        return min(2, max(0, 1 - dot))
     }
 }

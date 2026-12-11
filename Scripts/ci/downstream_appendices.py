@@ -6,7 +6,8 @@ text, on one line) is the stable anchor: Task and Rows carry over from the commi
 unchanged (or when its first 48 normalized characters still match), otherwise Task is the task ids in the title's
 trailing parenthetical and Rows are the rows of this document whose Source names one of those ids. Appendix B lists
 every entry whose title starts with "Breaking" with its rows; an entry with no row is listed as `none`, never hidden.
-Source cells with as many CL keys as Appendix A entries listing the row take their keys in index order.
+Source keys follow index order when their indexed entries carry over by title. The recorded editorial deferrals
+retain their literal keys. A new attribution conflict stops regeneration while the previous index is still available.
 The header's row-count table is recomputed from the sections. `--check` exits 1 when the committed guide differs from
 the regenerated text (Scripts/ci/tests/test_downstream_appendices.py runs it); `--write` regenerates the guide.
 """
@@ -22,12 +23,27 @@ GUIDE = ROOT / 'Docs/superpowers/execution/2026-09-18-vectorcore-stabilization/D
 CHANGELOG = ROOT / 'CHANGELOG.md'
 TASK = r'(?:[A-Z]\d{2}|#\d+)'
 TRAILING_TASKS = re.compile(r'\((' + TASK + r'(?:,\s*' + TASK + r')*)\)\.?\s*$')
-SOURCE_TABLE = re.compile(r'^\| ID \| .* \| Source \| Tag \|\n(?:\|[^\n]*\|(?:\n|$))+', re.M)
-# Match from the right of the row: some tables have a Symbols or C declarations column before Source.
-ROW = re.compile(r'^\| (?P<id>(?!CL-)[A-Z]+-\d+) \| .* \| (?P<source>.*?) \| [^|\n]* \|$', re.M)
+TABLE_HEADER = re.compile(r'^(?P<heading> {0,3}\|?[ \t]*ID[ \t]*\|[^\n]*)\n(?P<rule>[ \t:|-]+)$', re.M)
+CELL = r'(?:\\[^\n]|[^\\|\n])*'
+# Source precedes Tag in both layouts, including the CB-19 row that omits its Symbols cell.
+ROW = re.compile(r'^ {0,3}\|?[ \t]*(?P<id>(?!CL-)[A-Z]+-\d+)[ \t]*\|'
+                 rf'(?:{CELL}\|){{2,3}}?(?P<source>{CELL})\|{CELL}\|?[ \t]*$', re.M)
 CL_KEY = re.compile(r'\bCL-\d+\b')
 APPENDIX_ROW = re.compile(r'^\| (CL-\d+) \| (\w+) \| (.+?) \| (.*?) \| (.*?) \|$', re.M)
 SECTION_TABLE = re.compile(r'^\| Section \| Rows \|\n\|---\|---\|\n(?:\|.*\|\n)+', re.M)
+
+# Literal citations retained for the attribution decisions recorded on PR 78.
+# Remove a row here when its Source and Appendix A mapping have been reconciled.
+DEFERRED_SOURCE_KEYS = {
+    'BH-05': ('CL-16',), 'BH-09': ('CL-12',), 'BH-12': ('CL-23',), 'BH-13': ('CL-24',),
+    'BH-44': ('CL-42',), 'BH-49': ('CL-43',), 'AB-02': ('CL-04',), 'NA-02': ('CL-01',),
+    'NA-03': ('CL-16',), 'NA-13': ('CL-14',), 'BC-01': ('CL-14', 'CL-49'),
+    'BC-09': ('CL-57',), 'LM-05': ('CL-02',),
+}
+
+
+class AttributionNeedsReview(ValueError):
+    """The proposed index cannot establish the attribution of a Source cell."""
 
 
 @dataclass
@@ -83,28 +99,63 @@ def normalize(title):
 
 
 def _source_rows(guide):
-    for table in SOURCE_TABLE.finditer(guide):
-        yield from ROW.finditer(guide, *table.span())
+    for header in TABLE_HEADER.finditer(guide):
+        heading = [c.strip() for c in header['heading'].strip().strip('|').split('|')]
+        rule = [c.strip() for c in header['rule'].strip().strip('|').split('|')]
+        if (len(heading) not in (5, 6) or heading[-2:] != ['Source', 'Tag'] or len(rule) != len(heading)
+                or not all(re.fullmatch(r':?-+:?', cell) for cell in rule)):
+            continue
+        position = header.end() + 1
+        while row := ROW.match(guide, position):
+            yield row
+            position = row.end() + 1
 
 
-def _rewrite_source_keys(guide, source_rows, entries):
+def _keys_by_row(mappings):
     keys_by_row = defaultdict(list)
-    for key, _, _, rows in entries:
+    for key, rows in mappings:
         for row_id in rows.split(','):
             keys_by_row[row_id.strip()].append(key)
+    return keys_by_row
 
+
+def _rewrite_source_keys(guide, source_rows, entries, previous, carried_keys):
+    before = _keys_by_row((key, rows) for key, _, rows in previous.values())
+    after = _keys_by_row((key, rows) for key, _, _, rows in entries)
+    indexed_keys = {key for key, _, _ in previous.values()}
+    problems = []
     parts = []
     offset = 0
     for row in source_rows:
+        row_id = row['id']
         source = row['source']
-        keys = keys_by_row.get(row['id'], ())
-        if not keys or len(CL_KEY.findall(source)) != len(keys):
+        cited = CL_KEY.findall(source)
+        if row_id in DEFERRED_SOURCE_KEYS:
+            deferred = DEFERRED_SOURCE_KEYS[row_id]
+            if tuple(cited) != deferred:
+                problems.append(f"{row_id} Source cites {', '.join(cited) or 'none'}. "
+                                f"The recorded deferral retains {', '.join(deferred)}.")
+            continue
+        if not cited:
+            continue
+        old_keys, keys = before[row_id], after[row_id]
+        if old_keys:
+            same_entries = len(old_keys) == len(keys) and carried_keys.issuperset(old_keys)
+        else:
+            # A partial seed index can acquire entries for a row whose citations already name the new keys.
+            same_entries = not previous or (cited == keys and indexed_keys.isdisjoint(cited))
+        if len(cited) != len(keys) or not same_entries:
+            problems.append(f"{row_id} Source cites {', '.join(cited)}. Previous index lists "
+                            f"{', '.join(old_keys) or 'none'}. Proposed index lists {', '.join(keys) or 'none'}.")
             continue
         replacements = iter(keys)
         start, end = row.span('source')
         parts.append(guide[offset:start])
         parts.append(CL_KEY.sub(lambda _: next(replacements), source))
         offset = end
+    if problems:
+        raise AttributionNeedsReview('Review the Source citations and the entries listing each row in Appendix A.\n  '
+                                     + '\n  '.join(problems))
     return ''.join(parts) + guide[offset:]
 
 
@@ -115,8 +166,11 @@ def rows_for_tasks(tasks, sources):
 
 def _carry_over(guide):
     previous = {}
-    for key, section, title, task, rows in APPENDIX_ROW.findall(guide):
-        previous[normalize(title)] = (task, rows)
+    appendix = guide[guide.index('## Appendix A.'):guide.index('## Appendix B.')]
+    for key, section, title, task, rows in APPENDIX_ROW.findall(appendix):
+        if not rows.startswith('none'):
+            rows = ', '.join(dict.fromkeys(row.strip() for row in rows.split(',')))
+        previous[normalize(title)] = (key, task, rows)
     return previous
 
 
@@ -153,10 +207,12 @@ def regenerate(guide, changelog):
     source_rows = list(_source_rows(guide))
     sources = {row['id']: row['source'] for row in source_rows}
     entries = []
+    carried_keys = set()
     for index, bullet in enumerate(bullets, 1):
         carried = _lookup(previous, bullet.title)
         if carried is not None:
-            task, rows = carried
+            old_key, task, rows = carried
+            carried_keys.add(old_key)
         else:
             tasks = task_ids(bullet.title)
             task = ', '.join(tasks) if tasks else 'none'
@@ -167,9 +223,9 @@ def regenerate(guide, changelog):
                   'CL keys number the top-level bullets of `CHANGELOG.md` `[Unreleased]` at the current commit, in order; the entry '
                   'title is the stable anchor (a key moves when an entry is inserted before it). Task and Rows carry over from the '
                   'previous index when the title is unchanged; otherwise Task is the task id in the title and Rows are the rows '
-                  'of this document whose Source names it. `none` marks an entry no row carries. Where a Source cell cites '
-                  'as many keys as there are entries listing its row, its keys follow index order. Other source attributions '
-                  'are preserved for review. Generated by '
+                  'of this document whose Source names it. `none` marks an entry no row carries. Source citations follow '
+                  'index order when the same entries carry over and their count matches the citations. Recorded editorial '
+                  'deferrals retain their literal keys. A new attribution conflict requires review before the index is written. Generated by '
                   '`Scripts/ci/downstream_appendices.py`; `Scripts/ci/tests/test_downstream_appendices.py` fails when this text is '
                   'stale.', '',
                   '| Key | Section | Entry (title as written) | Task (commit) | Rows |', '|---|---|---|---|---|']
@@ -184,7 +240,7 @@ def regenerate(guide, changelog):
                   '| CHANGELOG entry | Title | Rows |', '|---|---|---|']
     for key, bullet, rows in breaking:
         appendix_b.append(f'| {key} | {bullet.title} | {rows} |')
-    guide = _rewrite_source_keys(guide, source_rows, entries)
+    guide = _rewrite_source_keys(guide, source_rows, entries, previous, carried_keys)
     head = guide[:guide.index('## Appendix A.')]
     tail = guide[guide.index('## Appendix C.'):]
     text = head + '\n'.join(appendix_a) + '\n\n' + '\n'.join(appendix_b) + '\n\n' + tail
@@ -200,7 +256,11 @@ def main(argv=None):
     group.add_argument('--write', action='store_true', help='regenerate the committed guide')
     args = parser.parse_args(argv)
     current = GUIDE.read_text()
-    regenerated = regenerate(current, CHANGELOG.read_text())
+    try:
+        regenerated = regenerate(current, CHANGELOG.read_text())
+    except AttributionNeedsReview as error:
+        print(error, file=sys.stderr)
+        return 1
     if args.write:
         GUIDE.write_text(regenerated)
         print('regenerated', GUIDE.relative_to(ROOT))
@@ -210,8 +270,8 @@ def main(argv=None):
             if old != new:
                 old_row, new_row = ROW.fullmatch(old), ROW.fullmatch(new)
                 if old_row and new_row and old_row['id'] == new_row['id'] and old_row['source'] != new_row['source']:
-                    old = f"{old_row['id']} Source: {old_row['source']}"
-                    new = f"{new_row['id']} Source: {new_row['source']}"
+                    old = f"{old_row['id']} Source: {old_row['source'].strip()}"
+                    new = f"{new_row['id']} Source: {new_row['source'].strip()}"
                 print(f'first difference at line {number}:\n  committed:   {old}\n  regenerated: {new}')
                 break
         print('DOWNSTREAM_UPGRADES.md is stale; run: python3 Scripts/ci/downstream_appendices.py --write')

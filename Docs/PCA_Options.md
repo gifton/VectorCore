@@ -51,7 +51,8 @@ retained energy. Prefix arrays preserve their original words and mean.
 Published Float variances may underflow to zero while ratios and the internal
 Double total remain positive. Small published variances also limit whitening accuracy,
 as described under Whitening arithmetic. See `exactAndRandomizedPrefixesPreserveModelWords`,
-`accumulationRetainsTermsLostByFloat`, `oneIsNotSpecialCasedOrRoundedUp` and
+`accumulationRetainsTermsLostByFloat`, `cumulativeMissPreservesLeftToRightDoubleRounding`,
+`oneIsNotSpecialCasedOrRoundedUp` and
 `underflowedPublishedVarianceStillHasPositiveRatio` in
 [PCAVarianceTargetTests](../Tests/ComprehensiveTests/PCAVarianceTargetTests.swift).
 
@@ -68,9 +69,16 @@ target throws `VectorError` of kind `.operationFailed` with the following
 | `totalVariance` | Full-panel Double statistic used by the existing fit |
 
 The message mentions zero total variance only when the stored total is exactly
-zero. All-identical centered samples cannot meet a positive target; fixed-count
-fitting remains legal. On a miss, callers can deliberately choose a lower target
-or another cap and fit again. Other fit/provider errors propagate.
+zero. With zero computed total, a positive target misses and fixed-count fitting remains
+legal. On a miss, callers can choose a lower target or another cap and fit again.
+Other fit/provider errors propagate.
+
+**Open behavior for identical rows.** Identical centered rows are intended to miss a
+positive target. In a public one-column fit with 536,870,945 copies of `16,777,215`,
+rounding the sum before division left a nonzero centering residual. The fit reported
+a ratio of `1.0000001192092896` and returned one component for target `0.5`.
+With 33 copies the fit threw with zero reached. Treatment of the large-input case
+is under review.
 
 ## Whitening arithmetic
 
@@ -82,12 +90,13 @@ roots use Double, including for subnormal variances, with one square root per
 active component per call. This relative cutoff is an engineering choice for
 suppressing poorly resolved axes.
 
-For scale-independent whitening, the largest reported variance must be large enough
-to keep retained variances in the normal Float range. A sufficient bound is
+A sufficient bound for all active denominators to come from normal Float variances is
 `max(lambda) >= Float.leastNormalMagnitude / Float.ulpOfOne = 2^-103`
 (about `9.86e-32`), up to `Float.greatestFiniteMagnitude`, subject to the
 existing fit and projection range checks. At the lower bound the relative cutoff equals the smallest normal
 Float, `2^-126`, and retention requires a variance strictly above the cutoff.
+Rounding in a refit can still move an axis across the cutoff, even when the scaled
+inputs are exactly representable and the reported variances in both fits are normal.
 Below the bound, a retained variance may round to a subnormal Float and give
 inaccurate scaling without an error. The condition applies to the published
 variances of each fit. `whiteningJustInsideNormalVarianceRange` pins the cutoff
@@ -99,9 +108,11 @@ the smaller variance just above the cutoff and checks its whitened sample varian
 The existing corresponding transform runs first, preserving validation, centering,
 projection and failures. Invalid input still throws when every axis will become
 zero; an empty batch returns empty output. Successful results are finite. Active
-scaled coordinates that cannot be represented as finite Float throw
+coordinates for which the Double quotient or its rounded Float is nonfinite throw
 `.operationFailed` with `reason=whiteningResultNotRepresentable`, `row` and
-`component` metadata. Single-vector failures use row `0`. Existing projection
+`component` metadata. A Double quotient just above `Float.greatestFiniteMagnitude`
+can round back to that finite Float and succeed. `roundedFloatDeterminesWhiteningOverflow`
+exercises both sides of this rounding boundary. Single-vector failures use row `0`. Existing projection
 overflow still throws even if a different fused arithmetic could normalize it
 without overflow. No partial result is returned. Training mean and scales are
 reused without estimating new-batch statistics. `whiten: false` delegates to the
@@ -139,8 +150,8 @@ projected variance divided by its reported variance
 (`resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget`). Scaling fixtures by `1e-4` and `1e4` agrees within
 `5e-4 * max(1, abs(a), abs(b))` for corresponding whitened values
 (`positiveScalingPreservesRepresentableWhitenedValues`). These are fixture budgets,
-not universal guarantees. Input rounding, centering loss, variance underflow,
-cutoff crossings or repeated eigenspaces can change the result. No new
+not universal guarantees. Input rounding, centering loss, variance underflow
+and repeated eigenspaces can also change the result. No new
 single-versus-batch or cross-platform bit equality is promised.
 
 The derivation follows [Halko, Martinsson and Tropp, section 5.1](https://arxiv.org/html/0909.4061v2#S5.SS1).

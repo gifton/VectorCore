@@ -8,7 +8,8 @@ extension PCAModel {
     /// PCAWhiteningRangeTests.subnormalCutoffMustBeMultipliedInDouble).
     /// Every retained variance is normal when the largest reported variance is at least
     /// 2^-103. Below this range a retained subnormal variance can give inaccurate scaling
-    /// without an error. PCAWhiteningRangeTests.fittedSmallestActiveAxisNearNormalBoundary
+    /// without an error. A refit can move a rounded variance across the cutoff even within the normal range.
+    /// PCAWhiteningRangeTests.fittedSmallestActiveAxisNearNormalBoundary
     /// exercises the smallest retained axis. whiteningJustInsideNormalVarianceRange checks the cutoff tie.
     /// New vectors use the fit's statistics (PCAWhiteningTests.newVectorsUseFitMeanAndScale).
     ///
@@ -20,8 +21,9 @@ extension PCAModel {
     /// - Complexity: Existing projection plus O(n * k) scaling, with O(k)
     ///   scale storage. No second projection pass.
     /// - Throws: Existing transform errors propagate (PCAWhiteningRangeTests.projectionFailuresRemainProjectionFailures).
-    ///   An active scaled coordinate outside the finite Float range throws .operationFailed with reason
+    ///   A nonfinite Double quotient or nonfinite rounded Float throws .operationFailed with reason
     ///   whiteningResultNotRepresentable and row/component metadata (activeOverflowIdentifiesItsRowAndComponent).
+    ///   A quotient just above the largest Float can round back to that finite value (roundedFloatDeterminesWhiteningOverflow).
     public func transform<V: VectorProtocol>(
         _ vectors: [V],
         whiten: Bool
@@ -43,10 +45,11 @@ extension PCAModel {
     /// scales and cutoff as the batch whitening overload.
     ///
     /// Existing single-vector validation and projection errors occur before
-    /// scaling, even if every component is degenerate. An active scaling
-    /// overflow reports row zero and the component in VectorError metadata.
+    /// scaling, even if every component is degenerate. A nonfinite Double quotient or nonfinite
+    /// rounded Float reports row zero and the component in VectorError metadata.
     /// PCAWhiteningRangeTests.zeroSpectrumStillValidatesBothInputs and
     /// activeOverflowIdentifiesItsRowAndComponent exercise these diagnostics.
+    /// roundedFloatDeterminesWhiteningOverflow exercises values on both sides of the conversion boundary.
     /// Preserve inferred legacy references; covered by
     /// PCAOptionsTests.oldFunctionReferencesAndDefaultWhiteningPreserveWords.
     @_disfavoredOverload

@@ -626,5 +626,156 @@
         "receipt": "Test capturedTransformsMatchIndependentPublicCalls() passed after 0.001 seconds."
       }
     }
+  },
+  "numericalBoundaries": {
+    "whitening": [
+      {
+        "legacyBits": 2139095039,
+        "queryBits": 2139095039,
+        "batchBits": 2139095039,
+        "greatestFiniteBits": 5183643170566569984,
+        "quotientBits": 5183643170835005436,
+        "singleBits": 2139095039,
+        "varianceBits": 1065353215,
+        "provider": "default",
+        "aboveGreatestFinite": true
+      },
+      {
+        "varianceBits": 1065353215,
+        "provider": "Swift",
+        "greatestFiniteBits": 5183643170566569984,
+        "quotientBits": 5183643170835005436,
+        "singleBits": 2139095039,
+        "legacyBits": 2139095039,
+        "batchBits": 2139095039,
+        "aboveGreatestFinite": true,
+        "queryBits": 2139095039
+      }
+    ],
+    "openIdenticalRowObservation": {
+      "columns": 1,
+      "inputBits": 1266679807,
+      "mean": [
+        16777215.000000002
+      ],
+      "ratio": [
+        1.0000001192092896
+      ],
+      "result": "target returned a model",
+      "roundedProductDividedByCount": 16777215.000000002,
+      "rowBytes": 4,
+      "rows": 536870945,
+      "rowsIdentical": true,
+      "trueMean": 16777215,
+      "variance": [
+        3.4694473655439205e-18
+      ]
+    },
+    "identicalRowControl": {
+      "columns": 1,
+      "info": {
+        "cumulativeRatio": "0.0",
+        "maxComponents": "1",
+        "message": "PCA variance target 0.5 was not reached: 0.0 with maxComponents 1; total variance is zero",
+        "reason": "varianceTargetNotReached",
+        "totalVariance": "0.0",
+        "varianceTarget": "0.5"
+      },
+      "inputBits": 1266679807,
+      "result": "threw",
+      "roundedProductDividedByCount": 16777215,
+      "rowBytes": 4,
+      "rows": 33,
+      "rowsIdentical": true,
+      "trueMean": 16777215
+    },
+    "flow": "The large-input observation remains under review. It is not an expected-result test.",
+    "cutoffCrossing": [
+      {
+        "cutoff": 0.898819625377655,
+        "inputScale": 1,
+        "firstProjection": [
+          0.8660254,
+          0.8660254
+        ],
+        "variances": [
+          7539845.5,
+          0.8988197
+        ]
+      },
+      {
+        "firstProjection": [
+          0.8660254,
+          0
+        ],
+        "variances": [
+          2179015400.0,
+          259.75888
+        ],
+        "inputScale": 17,
+        "cutoff": 259.7588806152344
+      }
+    ],
+    "isolatedRuns": {
+      "exact-magnitude-limit": {
+        "path": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+        "original": "guard scaled.isFinite, result.isFinite else",
+        "planted": "guard scaled.isFinite, result.isFinite, abs(scaled) <= Double(Float.greatestFiniteMagnitude) else",
+        "test": "PCAWhiteningRangeTests/roundedFloatDeterminesWhiteningOverflow",
+        "exitCode": 1,
+        "receipt": [
+          "Test roundedFloatDeterminesWhiteningOverflow(_:) recorded an issue with 1 argument swift → true at PCAWhiteningRangeTests.swift:134:6: Caught error: VectorError.operationFailed: PCA whitening produced a nonfinite or unrepresentable Float at row 0, component 0 [at VectorCore/PCAWhitening.swift:80 in whitenCoordinate(_:scale:row:component:)]",
+          "Test roundedFloatDeterminesWhiteningOverflow(_:) recorded an issue with 1 argument swift → false at PCAWhiteningRangeTests.swift:134:6: Caught error: VectorError.operationFailed: PCA whitening produced a nonfinite or unrepresentable Float at row 0, component 0 [at VectorCore/PCAWhitening.swift:80 in whitenCoordinate(_:scale:row:component:)]"
+        ]
+      },
+      "accept-infinite-conversion": {
+        "path": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+        "original": "guard scaled.isFinite, result.isFinite else",
+        "planted": "guard scaled.isFinite else",
+        "test": "PCAWhiteningRangeTests/roundedFloatDeterminesWhiteningOverflow",
+        "exitCode": 1,
+        "receipt": [
+          "Test roundedFloatDeterminesWhiteningOverflow(_:) recorded an issue with 1 argument swift → true at PCAExtensionFixtures.swift:48:25: Issue recorded",
+          "Test roundedFloatDeterminesWhiteningOverflow(_:) recorded an issue with 1 argument swift → false at PCAExtensionFixtures.swift:48:25: Issue recorded",
+          "Test roundedFloatDeterminesWhiteningOverflow(_:) recorded an issue with 1 argument swift → true at PCAWhiteningRangeTests.swift:134:6: Caught error: Error Domain=missing expected VectorError Code=1 \"(null)\"",
+          "Test roundedFloatDeterminesWhiteningOverflow(_:) recorded an issue with 1 argument swift → false at PCAWhiteningRangeTests.swift:134:6: Caught error: Error Domain=missing expected VectorError Code=1 \"(null)\""
+        ]
+      },
+      "reassociated-prefix": {
+        "path": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+        "original": "reached += Double(ratio)",
+        "planted": "reached = explainedVarianceRatio.prefix(index + 1).reversed().reduce(0.0) { $0 + Double($1) }",
+        "test": "PCAVarianceTargetTests/cumulativeMissPreservesLeftToRightDoubleRounding",
+        "exitCode": 1,
+        "receipt": [
+          "Test cumulativeMissPreservesLeftToRightDoubleRounding() recorded an issue at PCAVarianceTargetTests.swift:41:9: Expectation failed: sum.bitPattern == Double(0.5).bitPattern"
+        ]
+      },
+      "clean": {
+        "path": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+        "original": "",
+        "planted": "",
+        "test": "roundedFloatDeterminesWhiteningOverflow|cumulativeMissPreservesLeftToRightDoubleRounding",
+        "exitCode": 0,
+        "receipt": [
+          "Test cumulativeMissPreservesLeftToRightDoubleRounding() passed after 0.001 seconds.",
+          "Test roundedFloatDeterminesWhiteningOverflow(_:) with 2 test cases passed after 0.001 seconds."
+        ]
+      }
+    },
+    "uncenteredDenominator": {
+      "uncentered-denominator": {
+        "original": "let varianceDenominator = Double(n - 1)",
+        "plant": "let varianceDenominator = Double(config.center ? n - 1 : n)",
+        "exitCode": 1,
+        "receipt": "Test uncenteredWhiteningNormalizesEnergyNotCenteredVariance(_:) recorded an issue with 1 argument swift → false at PCAWhiteningTests.swift:145:13: Expectation failed: abs(Double(output[0][0]) - 1 / Double(10).squareRoot()) < 1e-6"
+      },
+      "uncentered-restored": {
+        "original": "let varianceDenominator = Double(n - 1)",
+        "plant": null,
+        "exitCode": 0,
+        "receipt": "Test uncenteredWhiteningNormalizesEnergyNotCenteredVariance(_:) with 2 test cases passed after 0.001 seconds."
+      }
+    }
   }
 }

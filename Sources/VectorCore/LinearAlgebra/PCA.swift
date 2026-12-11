@@ -53,8 +53,8 @@ public struct PCAConfig: Sendable {
     public var powerIterations: Int
 
     /// Subtract the per-dimension mean before factorization (classical PCA).
-    /// With `false` this computes truncated SVD of the raw data and
-    /// `explainedVariance` reads as raw second moments, not variances.
+    /// With `false`, truncated SVD uses the raw rows. Each reported `explainedVariance`
+    /// is the squared singular value divided by `n − 1` (PCAWhiteningTests.uncenteredWhiteningNormalizesEnergyNotCenteredVariance).
     public var center: Bool
 
     /// Seed for the Gaussian sketch. PCATests.determinismAndProviderParity checks

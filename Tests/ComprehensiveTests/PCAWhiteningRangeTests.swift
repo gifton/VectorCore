@@ -132,6 +132,36 @@ import Testing
     }
 
     @Test(arguments: [false, true])
+    func roundedFloatDeterminesWhiteningOverflow(_ swift: Bool) throws {
+        try PCAExtensionFixtures.withProvider(swift) {
+            let training = [Float(-1), 0, 1].map { DynamicVector([$0]) }
+            let model = try PCAModel.fit(training, components: 1)
+            let variance = try #require(model.explainedVariance.first)
+            let largest = Float.greatestFiniteMagnitude
+            let quotient = Double(largest) / Double(variance).squareRoot()
+            #expect(variance.bitPattern == Float(1).nextDown.bitPattern)
+            #expect(quotient > Double(largest) && Float(quotient).bitPattern == largest.bitPattern)
+            let single = try model.transform([largest], whiten: true)
+            let batch = try model.transform([DynamicVector([largest])], whiten: true)
+            #expect(single.map(\.bitPattern) == [largest.bitPattern])
+            #expect(batch.map { $0.map(\.bitPattern) } == [[largest.bitPattern]])
+
+            let smaller = variance.nextDown
+            let overflowing = PCAExtensionFixtures.model(variances: [smaller])
+            #expect(Float(Double(largest) / Double(smaller).squareRoot()).isInfinite)
+            let singleError = try PCAExtensionFixtures.error { _ = try overflowing.transform([largest], whiten: true) }
+            let batchError = try PCAExtensionFixtures.error {
+                _ = try overflowing.transform([DynamicVector([Float(0)]), DynamicVector([largest])], whiten: true)
+            }
+            for (error, row) in [(singleError, "0"), (batchError, "1")] {
+                #expect(error.kind == .operationFailed)
+                #expect(error.context.additionalInfo["reason"] == "whiteningResultNotRepresentable")
+                #expect(error.context.additionalInfo["row"] == row && error.context.additionalInfo["component"] == "0")
+            }
+        }
+    }
+
+    @Test(arguments: [false, true])
     func activeOverflowIdentifiesItsRowAndComponent(_ swift: Bool) throws {
         try PCAExtensionFixtures.withProvider(swift) {
             let model = try PCAModel.fit([DynamicVector([Float(-1e-10)]), DynamicVector([Float(1e-10)])], components: 1)

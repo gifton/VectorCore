@@ -32,6 +32,16 @@ import Testing
         #expect(try model.retainingVariance(Float(0.5).nextUp).componentCount == 3)
     }
 
+    @Test func cumulativeMissPreservesLeftToRightDoubleRounding() throws {
+        let tail: Float = 0x1p-54
+        let model = PCAExtensionFixtures.model(variances: [0.5, tail, tail])
+        let error = try PCAExtensionFixtures.error { _ = try model.retainingVariance(0.75) }
+        #expect(error.context.additionalInfo["reason"] == "varianceTargetNotReached")
+        let sum = try #require(Double(error.context.additionalInfo["cumulativeRatio"] ?? ""))
+        #expect(sum.bitPattern == Double(0.5).bitPattern)
+        #expect((0.5 + (Double(tail) + Double(tail))).bitPattern == Double(0.5).nextUp.bitPattern)
+    }
+
     @Test func oneIsNotSpecialCasedOrRoundedUp() throws {
         let model = PCAExtensionFixtures.model(variances: [Float(1).nextDown])
         let error = try PCAExtensionFixtures.error { _ = try model.retainingVariance(1) }

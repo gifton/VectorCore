@@ -33605,12 +33605,12 @@
    "id": "PCA36-C-0007",
    "path": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
    "symbol": "extension PCAModel::func transform",
-   "fingerprint": "c57aa8364d67ce0b",
-   "statement": "a component whose reported variance is at most 2^-23 times the largest reported variance becomes positive zero. the relative comparison and square roots use double (pcawhiteningtests.relativecutoffincludesequality, pcawhiteningrangetests.subnormalcutoffmustbemultipliedindouble). every retained variance is normal when the largest reported variance is at least 2^-103. below this range a retained subnormal variance can give inaccurate scaling without an error. pcawhiteningrangetests.fittedsmallestactiveaxisnearnormalboundary exercises the smallest retained axis. whiteningjustinsidenormalvariancerange checks the cutoff tie. new vectors use the fit's statistics (pcawhiteningtests.newvectorsusefitmeanandscale).",
+   "fingerprint": "b3b01ca72e40b72e",
+   "statement": "a component whose reported variance is at most 2^-23 times the largest reported variance becomes positive zero. the relative comparison and square roots use double (pcawhiteningtests.relativecutoffincludesequality, pcawhiteningrangetests.subnormalcutoffmustbemultipliedindouble). every retained variance is normal when the largest reported variance is at least 2^-103. below this range a retained subnormal variance can give inaccurate scaling without an error. a refit can move a rounded variance across the cutoff even within the normal range. pcawhiteningrangetests.fittedsmallestactiveaxisnearnormalboundary exercises the smallest retained axis. whiteningjustinsidenormalvariancerange checks the cutoff tie. new vectors use the fit's statistics (pcawhiteningtests.newvectorsusefitmeanandscale).",
    "kind": "comment",
    "lineHint": 5,
    "category": "robustness",
-   "disposition": "retained",
+   "disposition": "corrected",
    "evidence": {
     "kind": "named-test",
     "reference": [
@@ -33621,12 +33621,12 @@
      "Tests/ComprehensiveTests/PCAWhiteningRangeTests.swift::PCAWhiteningRangeTests.fittedSmallestActiveAxisNearNormalBoundary"
     ],
     "domain": "Cutoff ties, fitted statistics, subnormal arithmetic and the smallest active axis near the sufficient normal-variance boundary.",
-    "limitations": "Scope is limited to the stated implementation or named fixtures."
+    "limitations": "The normal-variance bound concerns denominators. A refit can round an axis across the relative cutoff."
    },
    "acceptedContract": null,
    "history": {
-    "originalStatement": null,
-    "originalFingerprint": null,
+    "originalStatement": "a component whose reported variance is at most 2^-23 times the largest reported variance becomes positive zero. the relative comparison and square roots use double (pcawhiteningtests.relativecutoffincludesequality, pcawhiteningrangetests.subnormalcutoffmustbemultipliedindouble). every retained variance is normal when the largest reported variance is at least 2^-103. below this range a retained subnormal variance can give inaccurate scaling without an error. pcawhiteningrangetests.fittedsmallestactiveaxisnearnormalboundary exercises the smallest retained axis. whiteningjustinsidenormalvariancerange checks the cutoff tie. new vectors use the fit's statistics (pcawhiteningtests.newvectorsusefitmeanandscale).",
+    "originalFingerprint": "c57aa8364d67ce0b",
     "origin": "PCA option source review, 2026-12-10"
    }
   },
@@ -33684,25 +33684,26 @@
    "id": "PCA36-C-0010",
    "path": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
    "symbol": "extension PCAModel::func transform",
-   "fingerprint": "ac7a704a24937462",
-   "statement": "- throws: existing transform errors propagate (pcawhiteningrangetests.projectionfailuresremainprojectionfailures). an active scaled coordinate outside the finite float range throws .operationfailed with reason whiteningresultnotrepresentable and row/component metadata (activeoverflowidentifiesitsrowandcomponent).",
+   "fingerprint": "3616add9a06e7e95",
+   "statement": "- throws: existing transform errors propagate (pcawhiteningrangetests.projectionfailuresremainprojectionfailures). a nonfinite double quotient or nonfinite rounded float throws .operationfailed with reason whiteningresultnotrepresentable and row/component metadata (activeoverflowidentifiesitsrowandcomponent). a quotient just above the largest float can round back to that finite value (roundedfloatdetermineswhiteningoverflow).",
    "kind": "comment",
-   "lineHint": 22,
+   "lineHint": 23,
    "category": "robustness",
-   "disposition": "retained",
+   "disposition": "corrected",
    "evidence": {
     "kind": "named-test",
     "reference": [
      "Tests/ComprehensiveTests/PCAWhiteningRangeTests.swift::PCAWhiteningRangeTests.activeOverflowIdentifiesItsRowAndComponent",
-     "Tests/ComprehensiveTests/PCAWhiteningRangeTests.swift::PCAWhiteningRangeTests.projectionFailuresRemainProjectionFailures"
+     "Tests/ComprehensiveTests/PCAWhiteningRangeTests.swift::PCAWhiteningRangeTests.projectionFailuresRemainProjectionFailures",
+     "Tests/ComprehensiveTests/PCAWhiteningRangeTests.swift::PCAWhiteningRangeTests.roundedFloatDeterminesWhiteningOverflow"
     ],
-    "domain": "Active scaling overflow and propagation of projection errors.",
-    "limitations": "Scope is limited to the stated implementation or named fixtures."
+    "domain": "A nonfinite scaled Double or a nonfinite rounded Float raises whiteningResultNotRepresentable. A quotient just above the largest Float can round to a finite result.",
+    "limitations": "The test exercises both public transforms using a finite quotient on each side of the Float rounding boundary. The scaled Double finiteness check is explicit in whitenCoordinate."
    },
    "acceptedContract": null,
    "history": {
-    "originalStatement": null,
-    "originalFingerprint": null,
+    "originalStatement": "- throws: existing transform errors propagate (pcawhiteningrangetests.projectionfailuresremainprojectionfailures). an active scaled coordinate outside the finite float range throws .operationfailed with reason whiteningresultnotrepresentable and row/component metadata (activeoverflowidentifiesitsrowandcomponent).",
+    "originalFingerprint": "ac7a704a24937462",
     "origin": "PCA option source review, 2026-12-10"
    }
   },
@@ -33710,21 +33711,49 @@
    "id": "PCA36-C-0011",
    "path": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
    "symbol": "extension PCAModel::func transform",
-   "fingerprint": "8778f75ddc719b81",
-   "statement": "existing single-vector validation and projection errors occur before scaling, even if every component is degenerate. an active scaling overflow reports row zero and the component in vectorerror metadata. pcawhiteningrangetests.zerospectrumstillvalidatesbothinputs and activeoverflowidentifiesitsrowandcomponent exercise these diagnostics. preserve inferred legacy references; covered by pcaoptionstests.oldfunctionreferencesanddefaultwhiteningpreservewords.",
+   "fingerprint": "13d386e917046031",
+   "statement": "existing single-vector validation and projection errors occur before scaling, even if every component is degenerate. a nonfinite double quotient or nonfinite rounded float reports row zero and the component in vectorerror metadata. pcawhiteningrangetests.zerospectrumstillvalidatesbothinputs and activeoverflowidentifiesitsrowandcomponent exercise these diagnostics. roundedfloatdetermineswhiteningoverflow exercises values on both sides of the conversion boundary. preserve inferred legacy references; covered by pcaoptionstests.oldfunctionreferencesanddefaultwhiteningpreservewords.",
    "kind": "comment",
-   "lineHint": 45,
+   "lineHint": 47,
    "category": "robustness",
-   "disposition": "retained",
+   "disposition": "corrected",
    "evidence": {
     "kind": "named-test",
     "reference": [
      "Tests/ComprehensiveTests/PCAWhiteningRangeTests.swift::PCAWhiteningRangeTests.zeroSpectrumStillValidatesBothInputs",
      "Tests/ComprehensiveTests/PCAWhiteningRangeTests.swift::PCAWhiteningRangeTests.activeOverflowIdentifiesItsRowAndComponent",
-     "Tests/ComprehensiveTests/PCAOptionsTests.swift::PCAOptionsTests.oldFunctionReferencesAndDefaultWhiteningPreserveWords"
+     "Tests/ComprehensiveTests/PCAOptionsTests.swift::PCAOptionsTests.oldFunctionReferencesAndDefaultWhiteningPreserveWords",
+     "Tests/ComprehensiveTests/PCAWhiteningRangeTests.swift::PCAWhiteningRangeTests.roundedFloatDeterminesWhiteningOverflow"
     ],
-    "domain": "Single-vector failure ordering, overflow location and binding of legacy references.",
-    "limitations": "Scope is limited to the stated implementation or named fixtures."
+    "domain": "A nonfinite scaled Double or a nonfinite rounded Float raises whiteningResultNotRepresentable. A quotient just above the largest Float can round to a finite result.",
+    "limitations": "The test exercises both public transforms using a finite quotient on each side of the Float rounding boundary. The scaled Double finiteness check is explicit in whitenCoordinate."
+   },
+   "acceptedContract": null,
+   "history": {
+    "originalStatement": "existing single-vector validation and projection errors occur before scaling, even if every component is degenerate. an active scaling overflow reports row zero and the component in vectorerror metadata. pcawhiteningrangetests.zerospectrumstillvalidatesbothinputs and activeoverflowidentifiesitsrowandcomponent exercise these diagnostics. preserve inferred legacy references; covered by pcaoptionstests.oldfunctionreferencesanddefaultwhiteningpreservewords.",
+    "originalFingerprint": "8778f75ddc719b81",
+    "origin": "PCA option source review, 2026-12-10"
+   }
+  },
+  {
+   "id": "PCA36-C-0012",
+   "path": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+   "symbol": "extension PCAModel::func retainingVariance",
+   "fingerprint": "7b1bfa131f78ac99",
+   "statement": "pcavariancetargettests.exactboundaryandnextfloat exercises the tolerance-free >= boundary. accumulationretainstermslostbyfloat and cumulativemisspreserveslefttorightdoublerounding exercise the precision and order of the double sum.",
+   "kind": "comment",
+   "lineHint": 38,
+   "category": "robustness",
+   "disposition": "retained",
+   "evidence": {
+    "kind": "named-test",
+    "reference": [
+     "Tests/ComprehensiveTests/PCAVarianceTargetTests.swift::PCAVarianceTargetTests.exactBoundaryAndNextFloat",
+     "Tests/ComprehensiveTests/PCAVarianceTargetTests.swift::PCAVarianceTargetTests.accumulationRetainsTermsLostByFloat",
+     "Tests/ComprehensiveTests/PCAVarianceTargetTests.swift::PCAVarianceTargetTests.cumulativeMissPreservesLeftToRightDoubleRounding"
+    ],
+    "domain": "Inclusive prefix boundary and left-to-right Double accumulation of widened Float ratios.",
+    "limitations": "The ordering fixture distinguishes a sequential sum from summing the two half-ULP tail terms first."
    },
    "acceptedContract": null,
    "history": {

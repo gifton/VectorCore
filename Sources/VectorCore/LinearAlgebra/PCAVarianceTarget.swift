@@ -36,7 +36,8 @@ extension PCAModel {
     }
 
     // PCAVarianceTargetTests.exactBoundaryAndNextFloat exercises the tolerance-free >=
-    // boundary. accumulationRetainsTermsLostByFloat exercises the ordered Double sum.
+    // boundary. accumulationRetainsTermsLostByFloat and cumulativeMissPreservesLeftToRightDoubleRounding
+    // exercise the precision and order of the Double sum.
     internal func retainingVariance(_ target: Float) throws -> PCAModel {
         var reached: Double = 0
         for (index, ratio) in explainedVarianceRatio.enumerated() {

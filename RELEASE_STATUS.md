@@ -38,8 +38,8 @@ known Xcode 27.2 lost-store compiler canary failure; its required numerical refe
 checks pass separately. Release and candidate qualification remain paused.
 
 **2026-12-11 PCA development update.** On the [PCA draft](https://github.com/gifton/VectorCore/pull/80),
-both centered variance-target entry points report zero variance for identical
-finite rows, including when the fixed-count fit has a rounding residual.
+both variance-target entry points report zero variance for identical finite rows
+after a successful centered cap fit, including when centering leaves a rounding residual.
 The [consumer guide](Docs/PCA_Options.md#selecting-a-prefix) describes the error fields.
 
 **2026-12-10 PCA development update.** The draft PCA options add a capped

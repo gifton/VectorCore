@@ -39,8 +39,9 @@ returned model retains its original axes, mean and statistics.
 dimension `d > 0`, `1...min(n - 1, d)` when centered, or `1...min(n, d)` when
 uncentered. Invalid caps are rejected without clamping.
 
-One existing fixed-count fit runs at the cap. Selection adds reported Float
-`explainedVarianceRatio` entries, in component order, to a Double sum and retains
+One fixed-count fit runs at the cap. A successful centered fit on identical
+rows reports the zero-variance miss described below. For other inputs, selection
+adds the reported Float `explainedVarianceRatio` entries, in component order, to a Double sum and retains
 the smallest prefix whose sum is `>= Double(varianceTarget)`. There is no tolerance,
 renormalization, adaptive cap increase or second factorization. Target `1` uses
 the same comparison and can fail because of truncation, approximation or rounding.
@@ -68,12 +69,14 @@ target throws `VectorError` of kind `.operationFailed` with the following
 | `maxComponents` | Fitted cap |
 | `totalVariance` | Full-panel Double statistic, or zero for identical centered rows |
 
-Both target entry points report a miss with `cumulativeRatio=0.0` and
+After the capped fit succeeds, both target entry points report a miss with
+`cumulativeRatio=0.0` and
 `totalVariance=0.0` when every finite input row has the same coordinates and
 `config.center` is true. Coordinate equality treats `+0` and `-0` as equal.
 Every legal positive target misses, including the smallest positive Float and
 `1`. The same zero-variance diagnostic applies when the fitted total is zero.
-Input, cap, configuration and provider errors retain their usual precedence.
+Errors from the capped fit propagate first, including input or configuration
+errors, provider failures and an unrepresentable published Float variance.
 
 Fixed-count fitting remains available on identical rows. For example, with
 536,870,945 copies of `16,777,215`, the rounded fixed-count mean is
@@ -168,8 +171,12 @@ variances with its explicitly specified cutoff.
 
 ## Cost and compatibility
 
-Target selection adds an `O(cap)` scan and `O(k*d)` prefix storage after the
-fixed-cap fit. A smaller returned count does not reduce that initial fit's work.
+After one fixed-cap fit, ordinary prefix selection scans up to `cap` ratios
+and stores `O(k*d)` axis words for the returned prefix. For centered fits with
+more than 2²⁹ rows, the target fit also checks coordinate equality in the same
+column-major input used by the factorization. This stops at the first difference
+and costs at most `O(n*d)` comparisons and `O(1)` extra storage. Through 2²⁹
+rows, repeated Float coordinates sum exactly in Double during centering.
 Whitening adds `O(k)` scales and `O(n*k)` postprocessing after the existing batch
 projection; it neither refits nor projects twice. Fit a representative sample once
 and transform the corpus in caller-sized batches. The immutable model does not

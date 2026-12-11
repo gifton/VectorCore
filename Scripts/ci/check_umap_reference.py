@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import subprocess
 import uuid
 
 import umap_reference as reference
@@ -38,8 +39,9 @@ def main():
             if args.scratch_path:
                 argv += ['--scratch-path', str(args.scratch_path.resolve())]
             print(f'Running exact UMAP references: {configuration}', flush=True)
-            exit_code = reference.bounded_run(argv, args.output / (configuration + '.log'),
-                                             env=reference.test_environment(os.environ, context, receipts, profile=profile))
+            # This deadline covers both the SwiftPM build and the selected tests.
+            exit_code = reference.bounded_run(argv, args.output / (configuration + '.log'), timeout=1800,
+                                              env=reference.test_environment(os.environ, context, receipts, profile=profile))
             cell = dict(context, command=argv, exitCode=exit_code)
             result['configurations'][configuration] = cell
             cell.update(reference.validate_receipts(receipts, profile, context, exit_code))
@@ -47,7 +49,7 @@ def main():
         if reference.source_identity() != result['source']:
             raise ValueError('source or harness changed during reference execution')
         result['status'] = 'passed'
-    except (ValueError, OSError, KeyError) as error:
+    except (ValueError, OSError, KeyError, subprocess.SubprocessError) as error:
         result['error'] = str(error)
     finally:
         (args.output / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')

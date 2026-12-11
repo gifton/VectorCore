@@ -37,7 +37,7 @@ jobs:
   test:
     name: Tests (Xcode ${{ matrix.xcode }}, ${{ matrix.configuration }})
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:

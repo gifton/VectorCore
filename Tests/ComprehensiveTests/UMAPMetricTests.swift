@@ -3,6 +3,21 @@ import Testing
 
 @Suite
 struct UMAPMetricTests {
+    @Test func metricInitializerForwardsEveryArgument() {
+        let config = UMAPConfig(neighbors: 7, minDist: 0.25, spread: 2, epochs: 12,
+                                learningRate: 0.5, negativeSampleRate: 3,
+                                initialization: .random, seed: 19, metric: .cosine)
+        #expect(config.neighbors == 7)
+        #expect(config.minDist.bitPattern == Float(0.25).bitPattern)
+        #expect(config.spread.bitPattern == Float(2).bitPattern)
+        #expect(config.epochs == 12)
+        #expect(config.learningRate.bitPattern == Float(0.5).bitPattern)
+        #expect(config.negativeSampleRate == 3)
+        #expect(config.initialization == .random)
+        #expect(config.seed == 19)
+        #expect(config.metric == .cosine)
+    }
+
     @Test(arguments: [UMAPInitialization.random, .pca], [2, 5])
     func metricControlsOnlyBuiltGraph(initialization: UMAPInitialization, dimensions: Int) throws {
         let values = UMAPProgressFixtures.vectors()

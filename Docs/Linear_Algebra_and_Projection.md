@@ -200,6 +200,7 @@ and [UMAPTests](../Tests/ComprehensiveTests/UMAPTests.swift).
 ### Selecting a graph metric
 
 `KNNGraph.bruteForce(_:neighbors:metric:)` accepts `.euclidean` or `.cosine`.
+These are the only cases of `KNNGraph.Metric` through 0.4.x.
 The original overload remains Euclidean. `UMAPConfig.metric` also defaults to
 `.euclidean`; it selects the metric only when UMAP builds its own graph.
 Both supplied-graph routes consume the supplied distances unchanged and ignore

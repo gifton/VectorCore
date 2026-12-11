@@ -117,7 +117,9 @@ extension KNNGraph {
     /// not a stable direct-distance oracle. UMAPRangeContractTests characterizes
     /// the offset fixture against independent Double differences; no reranking or
     /// routing repair is performed here. Ordinary controls remain in KNNGraphSuite.
-    /// Rows sort by computed distance with index-order ties on the current route.
+    /// Rows sort by computed squared Float score, with equal scores ordered by ascending input index.
+    /// The builder stores square roots after selection, so distinct scores can yield equal stored distances
+    /// (`KNNGraphSuite.euclideanOrdersDistinctSquaredScoresBeforeRounding`).
     ///
     /// Every query row scans all n − 1 candidates, so candidate work is
     /// quadratic in n for any k; each block's Gram panel holds min(n, 256)·n

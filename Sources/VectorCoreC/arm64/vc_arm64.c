@@ -167,7 +167,7 @@ static int32_t vc_arm64_dot_int8_sdot(const int8_t* VC_RESTRICT a, const int8_t*
 #else
 
 // NEON fallback, compiled when the target does not define __ARM_FEATURE_DOTPROD (for example `-march=armv8-a`, and
-// per `clang -dM` the default arm64 iOS 17, tvOS 17 and visionOS 1 targets).
+// per `clang -dM` the default arm64 iOS 18, tvOS 17 and visionOS 1 targets).
 // Uses vmull_s8 (8 int8 pairs -> 8 int16 products; |product| <= 16384 fits int16) + vpadalq_s16, which widens
 // each pair of int16 products to int32 before adding it to the int32 lanes.
 static int32_t vc_arm64_dot_int8_neon(const int8_t* VC_RESTRICT a, const int8_t* VC_RESTRICT b, size_t lanes) {

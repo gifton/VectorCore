@@ -11,7 +11,8 @@ The accepted requirements are resolved as follows:
   Choose the lowest matching reference index globally and copy coordinate words,
   including signed zeros. This overrides a supplied graph that omits that match.
 - Nonmatching supplied rows retain their indices, distances and degree. Reuse
-  `KNNGraph.Metric`; cosine rejects all zero vectors before matching on both routes.
+  `KNNGraph.Metric`. Its two cases, `.euclidean` and `.cosine`, are closed through
+  0.4.x. Cosine rejects all zero vectors before matching on both routes.
 - Validate the entire call before output or callbacks, including unused references.
 - Use the minimum distance in the row, including zero, as rho. Keep arithmetic
   per query and the bandwidth floor local to the row. The variant

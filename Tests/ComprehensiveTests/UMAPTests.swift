@@ -161,6 +161,23 @@ struct UMAPCurveFitSuite {
 @Suite("UMAP - KNNGraph")
 struct KNNGraphSuite {
 
+    @Test
+    func euclideanOrdersDistinctSquaredScoresBeforeRounding() throws {
+        let offset: Float = 0.00034526698
+        let points = [DynamicVector([0, 0]), DynamicVector([1, offset]), DynamicVector([1, 0])]
+        #expect(1 + offset * offset == Float(1).nextUp)
+
+        let graphs = [
+            try KNNGraph.bruteForce(points, neighbors: 2),
+            try KNNGraph.bruteForce(points, neighbors: 2, metric: .euclidean)
+        ]
+        for graph in graphs {
+            let row = graph.neighborRange(of: 0)
+            #expect(Array(graph.neighborIndices[row]) == [2, 1])
+            #expect(graph.distances[row].map(\.bitPattern) == [0x3f80_0000, 0x3f80_0000])
+        }
+    }
+
     @Test("Brute force matches direct-from-definition kNN")
     func bruteForceMatchesNaive() throws {
         let data = UMAPFixtures.clusters(seed: 61, half: 20, dimensions: 6, separation: 4, scale: 1)

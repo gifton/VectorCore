@@ -255,6 +255,32 @@ class CommittedGuideTests(unittest.TestCase):
         self.guide.write_text(current)
         self.command('--check')
 
+    def test_l04_references_resolve_to_the_recorded_identity_in_both_decisions(self):
+        current = self.guide.read_text()
+        recorded = '08a3be769f89c1075f469126c9683c4d51174c4b'
+        other = '40045e7edd8cd535512c409b42591d9d86f3f39a'
+        closure = 'closures/L04.json'
+        original_note = '([closure](closures/L04.json), integration revision `08a3be7`)'
+        decision = 'L04 closed as measure-and-document'
+        for sha, path, expected in (
+                (recorded[:7], closure, 0), (recorded[:7].upper(), closure, 0), (recorded, closure, 0),
+                (recorded.upper(), closure, 0), (other[:7], closure, 1), (other[:7].upper(), closure, 1),
+                (other, closure, 1), (other.upper(), closure, 1),
+                (recorded[:-1] + '0', closure, 1), (recorded[:7], './' + closure, 0),
+                (recorded[:7], 'closures/L03.json', 1)):
+            suffix = f'at `{sha}`' if path == closure else f'in [the closure]({path})'
+            for old, new, status in (
+                    (decision + '.', f'{decision} {suffix}.', 'undecided'),
+                    (original_note, f'([closure]({path}), integration revision `{sha}`)', 'planned')):
+                with self.subTest(sha=sha, path=path, status=status):
+                    self.assertEqual(current.count(old), 1)
+                    self.guide.write_text(current.replace(old, new))
+                    output = self.command('--check', expected)
+                    if expected:
+                        self.assertIn(f'accepted task L04 described as {status}', output)
+        self.guide.write_text(current)
+        self.command('--check')
+
     def test_status_rule_uses_the_state_for_each_task(self):
         current = self.guide.read_text()
         for status in ('planned', 'undecided', 'pending', 'open'):

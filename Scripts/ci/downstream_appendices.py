@@ -17,6 +17,7 @@ import json
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
+import posixpath
 import re
 import sys
 
@@ -291,6 +292,20 @@ CLOSURE_LINK = r'\[[^\]\n]+\]\(([^()\s]+)\)'
 INTEGRATION_REVISION = r'`([0-9a-f]{7,40})`'
 RESOLUTION_CITATION = re.compile(rf'\s+(?:in {CLOSURE_LINK}|at {INTEGRATION_REVISION}|'
                                  rf'\({CLOSURE_LINK}, integration revision {INTEGRATION_REVISION}\))$', re.I)
+# The L04 state and closure record the seven-digit abbreviation. Keep the full object available in shallow CI checkouts.
+L04_INTEGRATION_COMMIT = '08a3be769f89c1075f469126c9683c4d51174c4b'
+
+
+def matches_integration_revision(record, citation):
+    revision = record.get('integration_revision')
+    if not isinstance(revision, str):
+        return False
+    revision = revision.lower()
+    if record['id'] == 'L04' and revision == L04_INTEGRATION_COMMIT[:7]:
+        revision = L04_INTEGRATION_COMMIT
+    if re.fullmatch(r'[0-9a-f]{40}', revision):
+        return revision.startswith(citation.lower())
+    return revision == citation.lower()
 
 
 def accepted_task_problems(guide, state):
@@ -307,10 +322,21 @@ def accepted_task_problems(guide, state):
             if not match:
                 continue
             task = match['task'].upper()
-            record = accepted.get(task, {})
-            if (all(link == record.get('closure') for link in re.findall(CLOSURE_LINK, clause))
-                    and all(sha == record.get('integration_revision') for sha in re.findall(INTEGRATION_REVISION, clause))):
-                resolved.add(task)
+            record = accepted.get(task)
+            if record is None:
+                continue
+            links = re.findall(CLOSURE_LINK, decision)
+            if citation:
+                direct_link, direct_revision, note_link, note_revision = citation.groups()
+                if link := direct_link or note_link:
+                    links.append(link)
+                revision = direct_revision or note_revision
+                if revision and not matches_integration_revision(record, revision):
+                    continue
+            closure = record.get('closure')
+            if links and (not closure or any(posixpath.normpath(link) != posixpath.normpath(closure) for link in links)):
+                continue
+            resolved.add(task)
         return resolved
 
     def inspect(text, later, location):

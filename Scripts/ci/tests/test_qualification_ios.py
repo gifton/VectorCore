@@ -70,7 +70,7 @@ def deployment_floors(settings):
     yield key, base
     for name, value in settings.items():
         if re.fullmatch(rf'{key}(?:\[[^\]]+\])+', name):
-            yield name, base if value == '$(inherited)' else value
+            yield name, base if value in ('$(inherited)', '${inherited}') else value
 
 
 class IOSQualificationTests(unittest.TestCase):
@@ -142,7 +142,8 @@ class IOSQualificationTests(unittest.TestCase):
     def test_qualified_deployment_floor_inherits_the_current_configuration(self):
         key = 'IPHONEOS_DEPLOYMENT_TARGET'
         device = key + '[sdk=iphoneos*]'
-        for base, override, effective in (('18.0', '$(inherited)', '18.0'), ('17.0', '$(inherited)', '17.0'),
+        for base, override, effective in (('18.0', '$(inherited)', '18.0'), ('18.0', '${inherited}', '18.0'),
+                                          ('17.0', '$(inherited)', '17.0'), ('17.0', '${inherited}', '17.0'),
                                           ('18.0', '17.0', '17.0')):
             with self.subTest(base=base, override=override):
                 settings = {device: override, key: base}

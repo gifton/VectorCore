@@ -18,6 +18,9 @@ import zipfile
 
 import umap_reference as reference
 
+CONTROL_FIXTURE = 'Tests/ComprehensiveTests/UMAPControlFixtures.swift'
+CONTROL_POINTS = {'pca-sketch': 300, 'pruned-multiblock': 513}
+
 
 def decode_word(word):
     if type(word) is not int or not 0 <= word <= 0xffffffff:
@@ -32,13 +35,14 @@ def ordered_word(word):
     return (~word & 0xffffffff) if word & 0x80000000 else word | 0x80000000
 
 
-def deviation(actual, expected):
+def deviation(actual, expected, *, index_by_ulp=False):
     if not actual or len(actual) != len(expected):
         raise ValueError('reference/candidate shape mismatch')
     errors = [abs(decode_word(a) - decode_word(b)) for a, b in zip(actual, expected)]
-    worst = max(range(len(errors)), key=errors.__getitem__)
-    return {'maxAbsolute': errors[worst], 'worstIndex': worst,
-            'maxULP': max(abs(ordered_word(a) - ordered_word(b)) for a, b in zip(actual, expected))}
+    ulps = [abs(ordered_word(a) - ordered_word(b)) for a, b in zip(actual, expected)]
+    ranking = ulps if index_by_ulp else errors
+    return {'maxAbsolute': max(errors), 'maxULP': max(ulps),
+            'worstIndex': max(range(len(ranking)), key=ranking.__getitem__)}
 
 
 def compare(candidate, control, profile):
@@ -51,11 +55,38 @@ def compare(candidate, control, profile):
             result['structureMatches'] = result['passed'] = False
     for name, case in profile['cases'].items():
         historical = deviation(candidate['cases'][name], profile['words'][case['reference']])
-        paired = deviation(candidate['cases'][name], control['cases'][name])
+        paired = deviation(candidate['cases'][name], control['cases'][name], index_by_ulp=True)
         passed = historical['maxAbsolute'] <= case['tolerance'] and paired['maxULP'] == 0
         result['cases'][name] = {'historical': historical, 'sameRunner': paired,
                                  'ceiling': case['tolerance'], 'passed': passed}
         result['passed'] &= passed
+    return result
+
+
+def compare_control_cases(candidate, accepted, alpha):
+    revisions = {'alpha': alpha, 'candidate': candidate, 'accepted': accepted}
+    if any(cases.keys() != CONTROL_POINTS.keys() for cases in revisions.values()):
+        raise ValueError('control-only capture inventory mismatch')
+    result = {'passed': True, 'cases': {}}
+    for name, points in CONTROL_POINTS.items():
+        lengths = {'coordinates': points * 2, 'distances': points * 15,
+                   'neighborIndices': points * 15, 'rowOffsets': points + 1}
+        for label, cases in revisions.items():
+            for field, count in lengths.items():
+                values = cases[name].get(field)
+                if not isinstance(values, list) or len(values) != count:
+                    raise ValueError(f'{name} {label} {field}: expected {count} entries')
+        baseline = alpha[name]
+        rows = {}
+        for label, sample in [('candidate', candidate[name]), ('accepted', accepted[name])]:
+            coordinates = deviation(sample['coordinates'], baseline['coordinates'], index_by_ulp=True)
+            distances = deviation(sample['distances'], baseline['distances'], index_by_ulp=True)
+            structure = all(sample[key] == baseline[key] for key in ('rowOffsets', 'neighborIndices'))
+            passed = coordinates['maxULP'] == distances['maxULP'] == 0 and structure
+            rows[label] = {'coordinates': coordinates, 'distances': distances,
+                           'structureMatches': structure, 'passed': passed}
+            result['passed'] &= passed
+        result['cases'][name] = rows
     return result
 
 
@@ -89,6 +120,7 @@ def capture(dependency, label, configuration, output, modern):
     (client / 'Package.swift').write_text(manifest)
     fixtures = reference.ROOT / 'Scripts/ci/fixtures/umap-reference'
     shutil.copyfile(fixtures / 'LegacyCapture.swift', client / 'Sources/Capture/main.swift')
+    shutil.copyfile(reference.ROOT / CONTROL_FIXTURE, client / 'Sources/Capture/UMAPControlFixtures.swift')
     if modern:
         shutil.copyfile(fixtures / 'CurveCapture.swift', client / 'Sources/Capture/CurveCapture.swift')
     env = reference.test_environment(os.environ, {}, output)
@@ -129,13 +161,22 @@ def alpha_control(alpha, accepted, profile):
 
 
 def markdown(report):
-    lines = ['| Case | Max abs vs historical | Max abs vs same-runner control | Max ULP vs same-runner control | Worst historical index | Result |',
-             '|---|---:|---:|---:|---:|---|']
+    lines = ['| Case | Max abs vs historical | Max abs vs same-runner control | Max ULP vs same-runner control | Worst historical index | Worst same-runner ULP index | Result |',
+             '|---|---:|---:|---:|---:|---:|---|']
     for name, row in report['comparison']['cases'].items():
         lines.append(f"| {name} | {row['historical']['maxAbsolute']:.9g} | {row['sameRunner']['maxAbsolute']:.9g} | "
-                     f"{row['sameRunner']['maxULP']} | {row['historical']['worstIndex']} | {'pass' if row['passed'] else 'FAIL'} |")
+                     f"{row['sameRunner']['maxULP']} | {row['historical']['worstIndex']} | "
+                     f"{row['sameRunner']['worstIndex']} | {'pass' if row['passed'] else 'FAIL'} |")
     lines += ['', 'Discrete graph structure: ' + ('pass' if report['comparison']['structureMatches'] else 'FAIL'),
               'The coefficient control uses the retained public-API snapshot; all graph/layout controls use the alpha.']
+    if 'controlOnly' in report:
+        lines += ['', '| Control-only case | Revision vs alpha | Max coordinate ULP | Worst coordinate index | Max distance ULP | Worst distance index | Graph structure | Result |',
+                  '|---|---|---:|---:|---:|---:|---|---|']
+        for name, revisions in report['controlOnly']['cases'].items():
+            for label, row in revisions.items():
+                lines.append(f"| {name} | {label} | {row['coordinates']['maxULP']} | {row['coordinates']['worstIndex']} | "
+                             f"{row['distances']['maxULP']} | {row['distances']['worstIndex']} | "
+                             f"{'pass' if row['structureMatches'] else 'FAIL'} | {'pass' if row['passed'] else 'FAIL'} |")
     return '\n'.join(lines) + '\n'
 
 
@@ -154,7 +195,8 @@ def main():
         report['source'] = reference.source_identity()
         report['profileSHA256'] = hashlib.sha256(reference.PROFILE.read_bytes()).hexdigest()
         report['clientSHA256'] = reference.digest_files(reference.ROOT, [
-            'Scripts/ci/fixtures/umap-reference/LegacyCapture.swift', 'Scripts/ci/fixtures/umap-reference/CurveCapture.swift'])
+            'Scripts/ci/fixtures/umap-reference/LegacyCapture.swift', 'Scripts/ci/fixtures/umap-reference/CurveCapture.swift',
+            CONTROL_FIXTURE])
         alpha = checkout_revision(profile['alphaRevision'], output / 'alpha-source/VectorCore')
         accepted = checkout_revision(profile['acceptedRevision'], output / 'accepted-source/VectorCore')
         old = capture(alpha, 'alpha', args.configuration, output, False)
@@ -164,7 +206,8 @@ def main():
         if len(set(report['providers'].values())) != 1:
             raise ValueError('reference/candidate provider mismatch')
         report['comparison'] = compare(current, alpha_control(old, prior, profile), profile)
-        report['passed'] = report['comparison']['passed']
+        report['controlOnly'] = compare_control_cases(current['controlOnly'], prior['controlOnly'], old['controlOnly'])
+        report['passed'] = report['comparison']['passed'] and report['controlOnly']['passed']
         if reference.source_identity() != report['source']:
             raise ValueError('source or harness changed during observation')
         (output / 'deviations.md').write_text(markdown(report))
@@ -175,8 +218,10 @@ def main():
         (output / 'summary.json').write_text(json.dumps(report, indent=2) + '\n')
     if not report['passed']:
         raise SystemExit('UMAP observation failed: ' + report.get('error', 'reference comparison failed (see deviations.md)'))
-    print('All 35 cases match their same-runner controls bit for bit and meet their historical budgets. '
-          'Each capture ran twice.', flush=True)
+    frozen = len(report['comparison']['cases'])
+    controls = len(report['controlOnly']['cases'])
+    print(f"{frozen} frozen case{'s' if frozen != 1 else ''} passed the historical budgets and exact controls. "
+          f"{controls} control-only cases matched the alpha for both revisions. Each capture ran twice.", flush=True)
 
 
 if __name__ == '__main__':

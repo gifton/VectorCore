@@ -73,7 +73,7 @@ struct KNNMetricTests {
     }
 
     @Test func euclideanDefaultAndExplicitMatchAtBlockBoundary() throws {
-        // This entire graph was also checked against the independent alpha module.
+        // The observer's pruned-multiblock case compares a separate 513-point graph to the alpha.
         let values = (0..<257).map { DynamicVector([Float($0), 0]) }
         let old = try KNNGraph.bruteForce(values, neighbors: 2)
         let explicit = try KNNGraph.bruteForce(values, neighbors: 2, metric: .euclidean)

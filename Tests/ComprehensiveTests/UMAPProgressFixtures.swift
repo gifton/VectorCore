@@ -39,8 +39,10 @@ enum UMAPProgressFixtures {
 
     static func run(_ route: Route, dimensions: Int, metric: KNNGraph.Metric? = nil, progress: ((UMAPProgress) -> Void)? = nil) throws -> UMAPResult {
         let data = vectors()
-        var config = config(initialization: route.initialization)
-        if let metric { config.metric = metric }
+        let config = metric.map {
+            UMAPConfig(neighbors: 3, epochs: 7, negativeSampleRate: 2,
+                       initialization: route.initialization, seed: 19, metric: $0)
+        } ?? config(initialization: route.initialization)
         switch route {
         case .builtRandom, .builtPCA:
             return try Operations.umap(data, dimensions: dimensions, config: config, progress: progress)

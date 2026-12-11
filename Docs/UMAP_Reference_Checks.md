@@ -2,8 +2,10 @@
 
 The frozen layout fixtures use eight six-dimensional points for seven epochs or
 four one-dimensional points for ten epochs. They exercise exact PCA and a single
-graph block. The randomized PCA sketch, pruning of positive-weight edges, and
-construction of a second graph block remain outside this coverage.
+graph block. Two larger same-runner controls extend coverage. A 300-point,
+24-feature PCA start exercises the randomized sketch. A 513-point, 16-feature
+random start builds three graph blocks and prunes positive-weight edges at 12
+epochs. Both use 15 neighbors and produce two-dimensional layouts.
 These development checks do not qualify a release or change the compiler-support policy.
 
 ## Required before and after changes
@@ -20,7 +22,8 @@ After the last covered change, commit the candidate and run:
 python3 -B Scripts/ci/check_umap_reference.py --output "$TMPDIR/umap-reference-after"
 ```
 
-Each output directory must be new. Both commands run Debug and Release. A clean
+Each output directory must be new. Both commands run Debug and Release, with a
+30-minute limit per configuration covering the SwiftPM build and selected tests. A clean
 tree, matching reviewed host profile, successful test process and complete exact
 comparison inventory are required. A mismatch or missing check is a failure,
 never a successful skip. Ordinary CI cannot replace these exact runs.
@@ -134,8 +137,9 @@ The existing macOS 15 matrix runs Xcode 16.2/26.3 in Debug/Release. The observat
 step records actual host/provider identities, candidate/source/fixture hashes,
 repeated alpha/control/candidate captures, and a per-case maximum absolute
 deviation against both historical words and the same-runner control. The table
-shows the worst historical index and the maximum same-runner ULP distance.
-A line below the table reports whether the graph indices and offsets match.
+shows the index of the largest historical absolute error and the index and size
+of the largest same-runner ULP distance. A line below the table reports whether
+the graph indices and offsets match.
 
 Budgets chosen before measurement are absolute `1e-4` for layout coordinates,
 `1e-5` for the compact six-dimensional graph-distance fixture, and `1e-6` for the
@@ -145,10 +149,24 @@ Every candidate word must match its same-runner control bit for bit
 (maximum ULP distance of zero). The alpha controls graph and layout outputs.
 The accepted snapshot controls the public coefficient pair.
 
+The second table compares each larger graph and layout twice, candidate to alpha
+and accepted snapshot to alpha. Every coordinate word, distance word, neighbor
+index and row offset must agree. Each capture must contain two coordinates and
+15 neighbor indices and distances per point, plus one row offset per point and a
+final offset. These cases have no historical words or budgets.
+The public client also compares its supplied-graph layout with a fit that builds
+the graph from the fixture vectors using the specified configuration. This checks
+the overload and epoch count even when all three revisions run the same client.
+`UMAPControlCoverageTests` exercises that capture, checks the sketch width and
+intermediate graph blocks, and finds positive fuzzy weights below the pruning
+cutoff. The fixture policy checks the optimizer's scheduling guard across builds
+because retaining a weak edge at 12 epochs can leave every coordinate unchanged.
+
 A nonfinite value, missing case, shape/index change, historical budget miss or
 same-runner word mismatch fails the lane and blocks cleanup readiness.
 Report the measured maxima from each CI cell in the PR. Local zero deviation
-does not establish CI coverage. Investigate misses with the same-runner alpha.
+does not establish CI coverage. Investigate graph and layout misses with the
+same-runner alpha. For `default-coefficients`, inspect the accepted snapshot.
 Do not automatically enlarge a limit, omit a route or skip a comparison.
 An environment-specific reference or a changed numerical policy needs a separate
 justified review. A control that cannot run is unassessed coverage, not a pass.

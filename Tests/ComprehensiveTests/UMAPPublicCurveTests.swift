@@ -55,7 +55,7 @@ struct UMAPPublicCurveTests {
 
         // Captured before the API change at 0e7fbf182d5d (alpha UMAP sources).
         // SwiftPM Debug and Release, Xcode 27.2 (27B52), Swift 6.4.2 (swiftlang-6.4.2.1.9),
-        // arm64 macOS 27.0.1 (26A434). The supplied CSR and random init bypass linear-algebra providers.
+        // arm64 macOS 27.0.1 (26A434). Provider dispatch was not instrumented for this capture.
         let expected: [UInt32]
         switch (dimensions, usesDefaultCurve) {
         case (2, true):

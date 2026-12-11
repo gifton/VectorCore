@@ -33567,8 +33567,8 @@
    "disposition": "corrected",
    "evidence": {
     "kind": "adjacent-invariant",
-    "reference": "The fixed panel is fitted once. For a centered target above the exact repetition limit, selection compares each column with its first coordinate in the existing column-major panel and stops at a mismatch. It stores a Boolean, scans up to the cap and copies k by d output words.",
-    "domain": "Additional work of centered identity checking and prefix selection after a successful capped fit.",
+    "reference": "Before the fixed-cap fit, a centered target above the exact repetition limit compares each captured column with its first coordinate and stops at a mismatch. After the fit succeeds, the saved Boolean determines whether to report zero variance or scan up to the cap and copy k by d output words.",
+    "domain": "Equality checking on the captured input before the fit and target selection after a successful fit.",
     "limitations": "Scope is limited to the stated implementation or named fixtures."
    },
    "acceptedContract": null,
@@ -33779,7 +33779,7 @@
      "Tests/ComprehensiveTests/PCAIdenticalRowsTests.swift::PCAIdenticalRowsTests.publicTargetAndFixedCountOnConstantAndNeighbor",
      "Tests/ComprehensiveTests/PCAIdenticalRowsTests.swift::PCAIdenticalRowsTests.providerMutationUsesCapturedPanel"
     ],
-    "domain": "After a successful capped fit, comparison uses the captured panel. A positive controlled spectrum distinguishes signed-zero equality and a single differing coordinate. Real providers that update caller storage after SVD exercise both transitions.",
+    "domain": "Equality is measured on the captured panel before the fixed-cap fit. Only a successful fit can produce the zero-variance target diagnostic. A positive controlled spectrum distinguishes signed-zero equality and a single differing coordinate. Real providers that update caller storage after SVD exercise both transitions.",
     "limitations": "The centered mean rounding witness with 536,870,945 rows is recorded separately in Docs/reviews/2026-12-10-pca-options/controls.json."
    },
    "acceptedContract": null,

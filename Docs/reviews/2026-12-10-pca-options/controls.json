@@ -1309,7 +1309,7 @@
           "rowsIdentical": true,
           "trueMean": 2.1267646664908054e+37
         },
-        "replay": "Use identical-row-original.swift with inputBits 0x7d7fffff and 536870945 rows."
+        "replay": "Copy identical-row-original.swift to a scratch path, replace the 0x4b7fffff literal with 0x7d7fffff, compile the copy against VectorCore in Release, then run the resulting executable with the single row-count argument 536870945."
       },
       "isolatedRegressions": [
         {

@@ -29,6 +29,51 @@ struct UMAPPlacementInterpolationTests {
         for position in positions { #expect(abs(position - expected) < 1e-4) }
     }
 
+    @Test func parallelCosineDirectionsInterpolateFromTheirStoredDistanceWords() throws {
+        let references = UMAPPlacementFixtures.rows([[1, 1], [3, 3]])
+        let queries = UMAPPlacementFixtures.rows([[2, 2], [6, 6]])
+        let config = UMAPPlacementConfig(neighbors: 2, metric: .cosine)
+        func place(_ graph: BipartiteKNNGraph?) throws -> [Float] {
+            try Operations.umapPlacementStart(queries, referenceVectors: references, referenceCoordinates: [0, 10],
+                                              dimensions: 1, graph: graph, config: config).coordinates
+        }
+        let graph = try BipartiteKNNGraph.bruteForce(queries, referenceVectors: references, neighbors: 2, metric: .cosine)
+        let built = try place(nil)
+        let replay = try place(graph)
+        #expect(built.map(\.bitPattern) == replay.map(\.bitPattern))
+
+        let target = log2(3.0)
+        for (row, scale) in [2.0, 6.0].enumerated() {
+            // Each vector has two equal components, so its dot product sums two identical rounded products.
+            let queryUnit = scale / sqrt(2 * scale * scale)
+            let distances = [1.0, 3.0].map { reference -> Double in
+                let referenceUnit = reference / sqrt(2 * reference * reference)
+                let term = queryUnit * referenceUnit
+                return min(2, max(0, 1 - (term + term)))
+            }
+            let indexed = graph.neighborRange(of: row).sorted { graph.neighborIndices[$0] < graph.neighborIndices[$1] }
+            #expect(indexed.map { graph.neighborIndices[$0] } == [0, 1])
+            #expect(indexed.map { graph.distances[$0].bitPattern } == distances.map(\.bitPattern))
+
+            let delta = abs(distances[0] - distances[1])
+            var expected = 5.0
+            if delta > 0 {
+                let solved = -delta / log(target - 1)
+                let floor = 1e-3 * (distances[0] + distances[1]) / 2
+                let weaker = exp(-delta / max(solved, floor))
+                expected = (distances[0] < distances[1] ? 10 * weaker : 10) / (1 + weaker)
+            }
+            #expect(abs(Double(built[row]) - expected) < 1e-4)
+        }
+
+        // Supply the reference-host distance words even if another toolchain rounds the built graph differently.
+        let measured = try BipartiteKNNGraph(queryCount: 2, referenceCount: 2, rowOffsets: [0, 2, 4],
+                                             neighborIndices: [1, 0, 0, 1], distances: [0, 0x1p-52, 0, 0])
+        let positions = try place(measured)
+        #expect(abs(Double(positions[0]) - 10 / target) < 1e-4)
+        #expect(positions[1].bitPattern == Float(5).bitPattern)
+    }
+
     @Test func zeroDistanceParticipatesInRowMinimum() throws {
         // With rho = 0 the positive weights are x and x⁸. Newton's method
         // solves x + x⁸ = 1 independently of the library's bandwidth bracket.

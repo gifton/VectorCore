@@ -143,6 +143,23 @@ normalizes into Double, reduces component products, checks finiteness, then stor
 used. Double storage permits distances greater than Float's maximum for valid
 finite Float pairs.
 
+Calibration uses the stored distance words, whether VectorCore computed them or
+the caller supplied them. Rounding during cosine normalization can affect the
+interpolation even for vectors pointing in the same direction. On the M3 Max
+reference host with Xcode 27.2, references `(1,1)` and `(3,3)`, mapped to 0 and
+10, gave these results with two neighbors. Both queries differ from both
+reference vectors.
+
+| Query | Binary64 distances in original reference order | Float starting position |
+|---|---|---:|
+| `(2,2)` | `[2^-52, 0]` | 6.30932188 |
+| `(6,6)` | `[0, 0]` | 5 |
+
+For the first row the second reference has unit membership and the first has
+membership approximately `log2(3) - 1`. For the second row both memberships are
+one. Replaying the computed graph on the supplied route gave the same Float
+words. The earlier nearest-positive calibration gave 5 for both queries.
+
 For a row of `m >= 1` distances, calibration is:
 
 ```text

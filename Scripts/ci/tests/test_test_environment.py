@@ -221,6 +221,115 @@ class EnvironmentPolicyTests(unittest.TestCase):
                                                      f'typealias Options = {target}')
                 self.assertEqual(self.check(), ['unclassified test environment key: ' + key for key in keys])
 
+    def test_extension_and_forwarded_static_dictionaries_keep_their_declared_owner(self):
+        support = self.root / 'Tests/VectorCoreTestSupport'
+        client = self.root / 'Tests/ComprehensiveTests'
+        support.mkdir()
+        client.mkdir()
+        (support / 'Flags.swift').write_text('import Foundation\npublic enum SharedFlags {\n'
+                                            '    public static let snapshot = ProcessInfo.processInfo.environment\n}')
+        imports = 'import Foundation\nimport VectorCoreTestSupport\n'
+        control = 'func control() -> String? { VectorCoreTestSupport.SharedFlags.snapshot["UI_THEME"] }'
+        for owner, receiver, live_value in (
+            ('extension ProcessInfo', 'ProcessInfo.testSnapshot', 'ProcessInfo.processInfo.environment'),
+            ('extension Foundation.ProcessInfo', 'ProcessInfo.testSnapshot', 'ProcessInfo.processInfo.environment'),
+            ('extension ProcessInfo', 'Foundation.ProcessInfo.testSnapshot', 'VectorCoreTestSupport.SharedFlags.snapshot'),
+            ('extension ProcessInfo', 'ProcessInfo.testSnapshot', 'LocalFlags.live'),
+            ('extension ProcessInfo', 'ProcessInfo.testSnapshot', 'ComprehensiveTests.LocalFlags.live'),
+            ('enum TestFlags', 'TestFlags.snapshot', 'VectorCoreTestSupport.SharedFlags.snapshot'),
+        ):
+            for value, keys in ((live_value, ['OWNER_GATE', 'UI_THEME']), ('Defaults.fixed', ['UI_THEME'])):
+                for same_file in (False, True):
+                    with self.subTest(owner=owner, receiver=receiver, value=value, same_file=same_file):
+                        field = receiver.rpartition('.')[2]
+                        declarations = ('enum Defaults { static let fixed = ["OWNER_GATE": "fixed"] }\n'
+                                        'enum LocalFlags { static let live = ProcessInfo.processInfo.environment }\n'
+                                        f'{owner} {{ static let {field} = {value} }}\n')
+                        (client / 'Flags.swift').write_text(imports + ('' if same_file else declarations))
+                        read = f'func read() -> String? {{ {receiver}["OWNER_GATE"] }}'
+                        (client / 'Read.swift').write_text(imports + (declarations if same_file else '')
+                                                          + control + '\n' + read)
+                        self.assertEqual(self.check(), ['unclassified test environment key: ' + key for key in keys])
+
+    def test_a_foreign_extension_keeps_a_namesake_in_the_current_module(self):
+        support = self.root / 'Tests/VectorCoreTestSupport'
+        client = self.root / 'Tests/ComprehensiveTests'
+        support.mkdir()
+        client.mkdir()
+        (client / 'Read.swift').write_text('import VectorCoreTestSupport\n'
+                                           'func control() -> String? { VectorCoreTestSupport.ActualEnvironment.snapshot["UI_THEME"] }\n'
+                                           'func imported() -> String? { VectorCoreTestSupport.SharedFlags.snapshot["IMPORTED"] }\n'
+                                           'func read() -> String? { SharedFlags.snapshot["LOCAL"] }')
+        environment = 'ProcessInfo.processInfo.environment'
+        fixed = '["LOCAL": "fixed"]'
+        for extension in ('', 'extension VectorCoreTestSupport.SharedFlags {}\n'):
+            for imported, value, keys in ((environment, fixed, ['IMPORTED', 'UI_THEME']),
+                                          ('Defaults.fixed', environment, ['LOCAL', 'UI_THEME'])):
+                with self.subTest(extension=extension, value=value):
+                    (support / 'Flags.swift').write_text('import Foundation\n'
+                                                        f'public enum Defaults {{ public static let fixed = {fixed} }}\n'
+                                                        f'public enum ActualEnvironment {{ public static let snapshot = {environment} }}\n'
+                                                        f'public enum SharedFlags {{ public static let snapshot = {imported} }}')
+                    (client / 'Flags.swift').write_text('import Foundation\nimport VectorCoreTestSupport\n' + extension
+                                                        + f'enum SharedFlags {{ static let snapshot = {value} }}')
+                    self.assertEqual(self.check(), ['unclassified test environment key: ' + key for key in keys])
+
+    def test_stored_dictionary_initializers_keep_their_origin_at_binding_boundaries(self):
+        support = self.root / 'Tests/VectorCoreTestSupport'
+        client = self.root / 'Tests/ComprehensiveTests'
+        support.mkdir()
+        client.mkdir()
+        (support / 'Flags.swift').write_text('import Foundation\npublic enum SharedFlags {\n'
+                                            '    public static let snapshot = ProcessInfo.processInfo.environment\n}')
+        (client / 'Read.swift').write_text('import VectorCoreTestSupport\n'
+                                           'func control() -> String? { VectorCoreTestSupport.SharedFlags.snapshot["UI_THEME"] }\n'
+                                           'func read() -> String? { TestFlags.snapshot["STATE_GATE"] }')
+        for initializer, live in (('ProcessInfo.processInfo.environment', True),
+                                  ('VectorCoreTestSupport.SharedFlags.snapshot', True),
+                                  ('["STATE_GATE": "local"]', False), ('Defaults.fixed', False)):
+            for tail in ('', ', retries = 2', ' as [String: String]', ' { didSet {} }', ' { willSet(new) {} }',
+                         '\n{ didSet {} }', ' { @inline(never) didSet {} }', '\n{ @inline(never) didSet {} }'):
+                with self.subTest(initializer=initializer, tail=tail):
+                    (client / 'State.swift').write_text('import Foundation\nimport VectorCoreTestSupport\n'
+                                                        'enum Defaults { static let fixed = ["STATE_GATE": "local"] }\n'
+                                                        'enum TestFlags { nonisolated(unsafe) static var snapshot = '
+                                                        + initializer + tail + ' }')
+                    keys = ['STATE_GATE', 'UI_THEME'] if live else ['UI_THEME']
+                    self.assertEqual(self.check(), ['unclassified test environment key: ' + key for key in keys])
+
+    def test_forwarded_property_uses_the_enclosing_imported_type_and_the_complete_initializer(self):
+        support = self.root / 'Tests/VectorCoreTestSupport'
+        client = self.root / 'Tests/ComprehensiveTests'
+        support.mkdir()
+        client.mkdir()
+        live = 'ProcessInfo.processInfo.environment'
+        fixed = '["STATE": "fixed"]'
+        imports = 'import Foundation\nimport VectorCoreTestSupport\n'
+        for nested, local in ((live, fixed), (fixed, live)):
+            (support / 'Host.swift').write_text('import Foundation\npublic enum Host { public enum SharedFlags {\n'
+                                               f'    public static let snapshot = {nested} }} }}\n'
+                                               'public enum Empty {}\n'
+                                               f'public enum ActualEnvironment {{ public static let snapshot = {live} }}')
+            for owner, initializer, is_live in (
+                ('Host', 'SharedFlags.snapshot', nested == live),
+                ('Host', 'VectorCoreTestSupport.Host.SharedFlags.snapshot', nested == live),
+                ('Empty', 'SharedFlags.snapshot', local == live),
+                ('Host', 'ComprehensiveTests.SharedFlags.snapshot', local == live),
+                ('Host', f'{live} == [:] ? {fixed} : {fixed}', False),
+                ('Host', f'{live}\n    != [:] ? {fixed} : {fixed}', False),
+                ('Host', live, True),
+            ):
+                for same_file in (False, True):
+                    with self.subTest(nested=nested, owner=owner, initializer=initializer, same_file=same_file):
+                        declaration = (f'enum SharedFlags {{ static let snapshot = {local} }}\n'
+                                       f'extension {owner} {{ static let selected = {initializer} }}\n')
+                        (client / 'Owner.swift').write_text(imports + ('' if same_file else declaration))
+                        (client / 'Read.swift').write_text(imports + (declaration if same_file else '')
+                                                          + 'func control() -> String? { ActualEnvironment.snapshot["UI_THEME"] }\n'
+                                                          + f'func read() -> String? {{ {owner}.selected["STATE"] }}')
+                        keys = ['STATE', 'UI_THEME'] if is_live else ['UI_THEME']
+                        self.assertEqual(self.check(), ['unclassified test environment key: ' + key for key in keys])
+
     def test_associated_value_label_is_not_an_enum_case(self):
         source = ('enum Flags {\n    case scenario(id: Int, env: Bool), other\n'
                   '    static let env = ProcessInfo.processInfo.environment\n}\n')

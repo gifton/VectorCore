@@ -74,14 +74,23 @@ ACCESS = r'private|fileprivate|internal|package|public|open'
 EXPORTED = {'package', 'public', 'open'}
 TYPE_ALIAS = re.compile(rf'\b(?:(?P<access>{ACCESS})\s+)?typealias\s+(?P<name>\w+)'
                         r'(?:\s*<[^{};=\n]*>)?\s*=\s*')
+DIRECT_ENVIRONMENT = r'(?:Foundation\s*\.\s*)?ProcessInfo\s*\.\s*processInfo\s*\.\s*environment\b(?!\s*[.\[])'
+PROPERTY_OBSERVER = r'\{\s*(?:@[\w.]+(?:\s*\([^{}]*?\))?\s*)*(?:didSet|willSet)\b'
+DICTIONARY_CAST = r'(?:\s+as\s+\[\s*String\s*:\s*String\s*\])?'
+FORWARD_PROPERTY = rf'(?P<forward>\w+(?:\s*\.\s*\w+)*){DICTIONARY_CAST}(?=[ \t]*(?:[,}};\n]|$|{PROPERTY_OBSERVER}))'
+MEMBER = re.compile(rf'\b(?:(?P<access>{ACCESS})\s+)?static\s+(?:let|var)\s+(?P<property>\w+)'
+                    rf'(?:\s*:[^=\n]+)?\s*=\s*(?:(?P<direct>{DIRECT_ENVIRONMENT})|{FORWARD_PROPERTY})'
+                    r'|\bcase\s+(?P<case>\w+)')
 
 
 class TargetMembers:
     def __init__(self):
         self.types = {}  # Nominal path to an alias declaration, or None for a concrete type.
-        self.dictionaries = set()
+        self.exported_types = {}
         self.enum_cases = set()
-        self.exported_dictionaries = set()
+        self.properties = {}
+        self.exported_properties = {}
+        self.extensions = {}
 
 
 class NominalAlias:
@@ -91,8 +100,28 @@ class NominalAlias:
         self.target = None
 
 
+class StaticProperty:
+    def __init__(self, initializer):
+        self.initializer = initializer
+        self.source = None
+
+    def reads_environment(self):
+        prop = self
+        seen = set()
+        while prop and prop not in seen:
+            if prop.initializer in ('ProcessInfo.processInfo.environment', 'Foundation.ProcessInfo.processInfo.environment'):
+                return True
+            seen.add(prop)
+            prop = prop.source
+        return False
+
+
 def dotted(owner, name):
     return owner + '.' + name if owner else name
+
+
+def continues_expression(tail):
+    return tail.lstrip().startswith(tuple('.([=!?&|+-*/%<>^~'))
 
 
 def swift_imports(mask):
@@ -121,7 +150,20 @@ def static_receivers(source, target):
         return (len(owners) + 1 == len(scopes.ancestors[scope])
                 and all(t['access'] not in ('private', 'fileprivate') for t in [*owners, declaration]))
 
-    declarations = [(decl, None) for decl in types.values() if decl['kind'] != 'extension']
+    def exported(owners, declaration):
+        access = declaration['access']
+        if not access and owners and owners[-1]['kind'] == 'extension':
+            access = owners[-1]['access']
+        return access in EXPORTED and all(t['kind'] == 'extension' or t['access'] in EXPORTED for t in owners)
+
+    declarations = []
+    for decl in types.values():
+        if decl['kind'] == 'extension':
+            local.extensions[decl['name']] = imports
+            if decl['access'] not in ('private', 'fileprivate'):
+                target.extensions[decl['name']] = imports
+        else:
+            declarations.append((decl, None))
     for alias in aliases:
         rhs = re.match(r'(\w+(?:\s*\.\s*\w+)*)[ \t]*(?=[\n;}]|$)', mask[alias.end():])
         declarations.append((alias, NominalAlias(re.sub(r'\s+', '', rhs[1]), imports) if rhs else None))
@@ -134,30 +176,63 @@ def static_receivers(source, target):
         local.types[path] = nominal
         if visible(scope, owners, declaration):
             target.types[path] = nominal
-    for member in re.finditer(rf'\b(?:(?P<access>{ACCESS})\s+)?static\s+(?:let|var)\s+(?P<property>\w+)(?:\s*:[^=\n]+)?\s*=\s*'
-                              r'(?:Foundation\s*\.\s*)?ProcessInfo\s*\.\s*processInfo\s*\.\s*environment\b'
-                              r'(?!\s*[.\[])|\bcase\s+(?P<case>\w+)', mask):
+            if exported(owners, declaration):
+                target.exported_types[path] = nominal
+    for member in MEMBER.finditer(mask):
         scope = scopes.at[member.start()]
         if scopes.opens[scope] not in types:
             continue
         owners = enclosing(scope)
         owner = '.'.join(t['name'] for t in owners) + '.'
+        shared = visible(scope, owners, member)
         if member['property']:
-            names = {owner + member['property']}
-            local.dictionaries.update(names)
+            tail = mask[member.end():].lstrip()
+            if continues_expression(tail) or (member['forward'] and tail.startswith('{') and not re.match(PROPERTY_OBSERVER, tail)):
+                continue  # An operator, call or subscript produces a different value.
+            name = owner + member['property']
+            value = re.sub(r'\s+', '', member['direct'] or member['forward'])
+            prop = StaticProperty(value)
+            local.properties[name] = prop
+            if shared:
+                target.properties[name] = prop
+                if exported(owners, member):
+                    target.exported_properties[name] = prop
         elif owners[-1]['kind'] == 'enum':
             names = {owner + name for name in environment_enum_cases(mask, member.start('case'))}
             local.enum_cases.update(names)
-        else:
-            continue
-        if not visible(scope, owners, member):
-            continue
-        (target.dictionaries if member['property'] else target.enum_cases).update(names)
-        access = member['access'] or (owners[-1]['access'] if owners[-1]['kind'] == 'extension' else None)
-        if (member['property'] and access in EXPORTED
-                and all(t['kind'] == 'extension' or t['access'] in EXPORTED for t in owners)):
-            target.exported_dictionaries.update(names)
+            if shared:
+                target.enum_cases.update(names)
     return local, {offset: decl['name'] for offset, decl in types.items()}, imports
+
+
+def extension_owners(module, types, extensions, targets):
+    owners = {}
+    for spelling, imports in extensions.items():
+        root, dot, rest = spelling.partition('.')
+        imported = {name for _, name, symbol in imports if symbol in (None, root)}
+        if root in types:
+            path = dotted(module, spelling)
+        elif root == module or root in imported:
+            path = spelling
+        elif root == 'ProcessInfo' and 'Foundation' in imported:
+            path = dotted('Foundation', spelling)
+        else:
+            origin = next((name for name in sorted(imported) if name in targets and root in targets[name].types), module)
+            path = dotted(origin, spelling)
+        owners[spelling] = path
+        owners[path] = path
+        if dot and root in imported and rest.partition('.')[0] not in types:
+            owners[rest] = path
+    return owners
+
+
+def declared_path(module, spelling, extensions):
+    owner = spelling
+    while owner:
+        if owner in extensions:
+            return extensions[owner] + spelling[len(owner):]
+        owner = owner.rpartition('.')[0]
+    return dotted(module, spelling)
 
 
 class NominalMembers:
@@ -165,11 +240,15 @@ class NominalMembers:
     def __init__(self, module, targets, local, owners, imports):
         target = targets[module]
         self.module = module
+        self.modules = set(targets) | {name for _, name, _ in imports}
         self.owners = owners
         types = target.types | local.types
-        self.types = {dotted(module, name) for name in types}
-        self.dictionaries = {dotted(module, name) for name in target.dictionaries | local.dictionaries}
-        self.enum_cases = {dotted(module, name) for name in target.enum_cases | local.enum_cases}
+        self.extensions = extension_owners(module, types, target.extensions | local.extensions, targets)
+        self.types = {self.declared(name) for name in types}
+        self.enum_cases = {self.declared(name) for name in target.enum_cases | local.enum_cases}
+        self.properties = {self.declared(name): prop for name, prop in (target.properties | local.properties).items()}
+        self.declarations = {self.declared(name): prop for name, prop in local.properties.items()}
+        self.aliases = {self.declared(name): alias for name, alias in types.items() if alias}
 
         # An alias may be declared in a different file with its own imports.
         self.imports = {}
@@ -179,34 +258,58 @@ class NominalMembers:
                 if imported not in targets:
                     continue
                 foreign = targets[imported]
-                members = foreign.dictionaries if testable else foreign.exported_dictionaries
-                for member in members:
+                members = foreign.properties if testable else foreign.exported_properties
+                extensions = extension_owners(imported, foreign.types, foreign.extensions, targets)
+                imported_types = foreign.types if testable else foreign.exported_types
+                for name, alias in imported_types.items():
+                    root = name.partition('.')[0]
+                    if symbol is not None and symbol != root:
+                        continue
+                    path = declared_path(imported, name, extensions)
+                    self.types.add(path)
+                    if alias:
+                        self.aliases[path] = alias
+                    if group == imports:
+                        self.imports[imported] = imported
+                        self.imports[root] = declared_path(imported, root, extensions)
+                for member, prop in members.items():
                     root = member.partition('.')[0]
                     if symbol is None or symbol == root:
-                        self.dictionaries.add(dotted(imported, member))
+                        self.properties[declared_path(imported, member, extensions)] = prop
                         if group == imports:
                             self.imports[imported] = imported
-                            self.imports[root] = dotted(imported, root)
-        self.aliases = {dotted(module, name): alias for name, alias in types.items() if alias}
+                            self.imports[root] = declared_path(imported, root, extensions)
         for name, alias in local.types.items():
             if alias:
-                path = dotted(module, name)
+                path = self.declared(name)
                 alias.target = self.bind(alias.spelling, path.rpartition('.')[0])
+
+    def declared(self, name):
+        return declared_path(self.module, name, self.extensions)
+
+    def bind_properties(self):
+        for name, prop in self.declarations.items():
+            scope = name.rpartition('.')[0]
+            path = self.member_in(prop.initializer, scope) if '.' in prop.initializer else dotted(scope, prop.initializer)
+            prop.source = self.properties.get(path)
+
+    def classify_properties(self):
+        self.dictionaries = {name for name, prop in self.properties.items() if prop.reads_environment()}
         self.fields = {name.rpartition('.')[2] for name in self.dictionaries | self.enum_cases}
 
     def bind(self, spelling, scope):
         first, dot, rest = spelling.partition('.')
         if self.module and first == self.module:
             return spelling
-        while True:
+        while scope and scope not in self.modules:
             if dotted(scope, first) in self.types:
                 return dotted(scope, spelling)
-            if scope == self.module or not scope:
-                break
             scope = scope.rpartition('.')[0]
+        if dotted(self.module, first) in self.types:
+            return dotted(self.module, spelling)
         if first in self.imports:
             return self.imports[first] + dot + rest
-        return None
+        return self.extensions.get(spelling)
 
     def expand(self, path, visiting=frozenset()):
         owner = ''
@@ -221,23 +324,24 @@ class NominalMembers:
                     return None
         return owner
 
-    def member(self, spelling, scopes, position):
+    def member_in(self, spelling, enclosing):
         owner, dot, field = spelling.rpartition('.')
         if not dot:
             return None
-        enclosing = self.module
-        for i in sorted(scopes.ancestors[scopes.at[position]]):
-            if scopes.opens[i] in self.owners:
-                enclosing = dotted(enclosing, self.owners[scopes.opens[i]])
         path = self.bind(owner, enclosing)
         resolved = self.expand(path) if path else None
         return dotted(resolved, field) if resolved else None
+
+    def member(self, spelling, scopes, position):
+        enclosing = '.'.join(self.owners[scopes.opens[i]] for i in sorted(scopes.ancestors[scopes.at[position]])
+                             if scopes.opens[i] in self.owners)
+        return self.member_in(spelling, self.declared(enclosing) if enclosing else self.module)
 
     def other_static_member(self, member):
         if member is None or member in self.dictionaries:
             return False
         owner, _, field = member.rpartition('.')
-        return owner in self.types and field in self.fields
+        return (owner in self.types or owner in self.extensions.values()) and field in self.fields
 
 
 def subscript_start(mask, receiver):
@@ -268,6 +372,8 @@ def discover(source, shared_constants=None, *, static_members=None):
     if static_members is None:
         target = TargetMembers()
         static_members = NominalMembers('', {'': target}, *static_receivers(source, target))
+        static_members.bind_properties()
+        static_members.classify_properties()
     constants = dict(shared_constants or {})
     constants.update(string_constants(source))
     info = {'ProcessInfo.processInfo', 'Foundation.ProcessInfo.processInfo'}
@@ -284,9 +390,8 @@ def discover(source, shared_constants=None, *, static_members=None):
     for _ in range(len(assignments) + 1):
         prior = (set(info), set(aliases))
         for name, rhs, member, end in assignments:
-            if (member in static_members.enum_cases or static_members.other_static_member(member)
-                    or re.match(r'\s*\[', mask[end:])):
-                continue  # A subscript value is not an alias of the dictionary.
+            if member in static_members.enum_cases or static_members.other_static_member(member) or continues_expression(mask[end:]):
+                continue
             if qualified_alias(rhs, info):
                 info.add(name)
             if (member in static_members.dictionaries or qualified_alias(rhs, aliases)
@@ -481,7 +586,10 @@ def check(root, controls, special):
     # Bind each alias in its own file before a reader in any file follows it.
     readers = [(path, source, NominalMembers(target, members_by_target, *declarations))
                for path, source, target, declarations in files]
+    for _, _, members in readers:
+        members.bind_properties()
     for path, source, members in readers:
+        members.classify_properties()
         relative = path.relative_to(root).as_posix()
         reads, _, unresolved = discover(source, shared, static_members=members)
         for expression in unresolved:

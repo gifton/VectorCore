@@ -54,22 +54,41 @@ RELEASE_SUBJECT = r'(?:stable (?:[\d.]+ )?)?release(?: (?:work|preparation))?(?:
 TREE_SUBJECT = r'(?:the )?current (?:development )?(?:tree|branch)'
 SUBJECT = re.compile(rf'(?:(?P<tree>{TREE_SUBJECT})|(?P<release>{RELEASE_SUBJECT}))\b', re.I)
 RELEASE_PREDICATE = r'(?:is|are|remains?|has|have|resumes?|continues?|will)'
-TREE_PREDICATE = r'(?:is|was|remains?|becomes?|has|contains|includes|adds|uses|qualifies|represents)'
-COORDINATED = re.compile(r'\s*;\s*|(?:,\s*|\s+)(?:and|but|yet)\s+'
+TREE_PREDICATE = r'(?:is|was|remains?|becomes?|has|contains|includes|adds|uses|qualifies|represents|may|might|could|would)'
+COORDINATED = re.compile(r'\s+(?:and|but|yet)\s+'
                          rf'(?=(?:{TREE_SUBJECT}|{RELEASE_SUBJECT}|(?:(?:now|currently|explicitly)\s+)*'
                          rf'(?:{TREE_PREDICATE}|{RELEASE_PREDICATE}))\b)', re.I)
+DEPENDENT = re.compile(r'\b(?:(?:that|which|who)\s+(?P<verb>\w+)|'
+                       r'whose|where|when|while|until|if|because)\b[^,]*$', re.I)
+SINGULAR = re.compile(r'(?:(?:now|currently|explicitly)\s+)*(?:is|was|has|remains|becomes|qualifies|represents)\b', re.I)
 RELEASE_VERB = re.compile(RELEASE_PREDICATE + r'\b', re.I)
 PAUSED = re.compile(r'(?:is|are|remains?) paused\b', re.I)
-TREE_DETAIL = re.compile(r'(?:contains|includes|adds|uses)\b|'
-                         r'(?:is|was) (?:built from|assembled from|based on|composed of)\b', re.I)
-TREE_STATUS = re.compile(r'^(?:is|remains?|becomes?)\b|'
-                         r'\b(?:unqualified|qualified|qualifies|qualification|candidate|status|designation|approval)\b', re.I)
-UNQUALIFIED = re.compile(r'(?:is|remains?)\s+(?:(?:now|currently|explicitly)\s+)?'
-                         r'(?:unqualified|not the qualified candidate)\b', re.I)
+MODIFIERS = r'(?:(?:now|currently|already|explicitly)\s+)*'
+QUALIFICATION = r'(?:(?:the|a|an)\s+)?(?:(?:unqualified|qualified)(?:\s+candidate)?|candidate)'
+STATUS_NOUN = r'(?:(?:a|an|the|no)\s+)?(?:[\w-]+\s+){0,3}(?:status|designation|approval)'
+CLAIM_END = r'(?=\s*(?:[,.!?;:]|$)|\s+(?:today|now|for|as|and|but|yet|while|until|because)\b)'
+UNQUALIFIED = re.compile(rf'{MODIFIERS}(?:is|remains)\s+{MODIFIERS}(?:unqualified|not the qualified candidate){CLAIM_END}', re.I)
+TREE_STATUS = re.compile(rf'{MODIFIERS}(?:(?:is|remains|becomes|represents)\s+{MODIFIERS}(?:{QUALIFICATION}|{STATUS_NOUN})|'
+                         rf'has\s+{MODIFIERS}(?:been\s+qualified|{STATUS_NOUN})|qualifies|'
+                         rf'(?:may|might|could)\s+{MODIFIERS}be\s+{MODIFIERS}{QUALIFICATION}){CLAIM_END}', re.I)
 DATE = r'\d{4}-\d{2}-\d{2}'
 LABEL = re.compile(r'\*\*([^*]+)\*\*\s*')
 DATED_LABEL = re.compile(r'\b(?:correction|decision|update)\b', re.I)
 HISTORICAL = re.compile(r'\b(?:archive[d]?|historical|example|previous)\b', re.I)
+
+
+def dependent_number(clause):
+    match = DEPENDENT.search(clause)
+    if not match:
+        return None
+    verb = (match['verb'] or '').lower()
+    if verb in ('are', 'have', 'do', 'were'):
+        return 'plural'
+    # An uninflected present relative verb can coordinate with "remain", but not "is".
+    if (verb and verb not in ('will', 'may', 'might', 'could', 'would', 'can', 'did', 'had')
+            and not verb.endswith(('ed', 'ing')) and (not verb.endswith('s') or verb.endswith('ss'))):
+        return 'plural'
+    return 'dependent'
 
 
 def decision_header(text):
@@ -99,17 +118,28 @@ class ReleaseDecision:
     tree_unqualified: bool | None = None
 
     def read(self, paragraph):
-        for sentence in re.split(r'(?<=[.!?])\s+', paragraph.replace('**', '')):
+        for sentence in re.split(r'(?<=[.!?])\s+|;\s*', paragraph.replace('**', '')):
             subject = None
+            dependent = None
             for predicate in COORDINATED.split(sentence):
                 declaration = SUBJECT.match(predicate)
                 if declaration:
                     subject = declaration.lastgroup
                     predicate = predicate[declaration.end():].lstrip()
-                if subject == 'release' and RELEASE_VERB.match(predicate):
+                    dependent = None
+                elif dependent == 'plural' and SINGULAR.match(predicate):
+                    dependent = None  # A singular predicate cannot continue the plural subject.
+                owner = None if dependent else subject
+                if re.match(r'will\b', predicate, re.I):
+                    continue
+                dependent = None if predicate.endswith(',') else dependent_number(predicate) or dependent
+                if owner == 'release' and RELEASE_VERB.match(predicate):
                     self.release_paused = bool(PAUSED.match(predicate))
-                elif subject == 'tree' and not TREE_DETAIL.match(predicate) and TREE_STATUS.search(predicate):
-                    self.tree_unqualified = bool(UNQUALIFIED.match(predicate))
+                elif owner == 'tree':
+                    if UNQUALIFIED.match(predicate):
+                        self.tree_unqualified = True
+                    elif TREE_STATUS.match(predicate):
+                        self.tree_unqualified = False
 
     def allows_changed_inputs(self):
         return self.tree_unqualified if self.tree_unqualified is not None else self.release_paused
@@ -428,6 +458,69 @@ class ReleaseStatusTests(unittest.TestCase):
                     with self.subTest(label=label, date=date, decision=decision):
                         self.assert_decision(f'{prior}\n\n**{label}, {date}.** {decision}', accepted,
                                              heading='Current development — 2026-12-10')
+
+    def test_a_status_change_belongs_to_its_current_subject(self):
+        qualified = 'Release work is active. The current tree is the qualified candidate.'
+        unqualified = 'Release work is active. The current tree is unqualified'
+        for joined, separate, accepted in (
+            (qualified + ' The current tree contains components that compile and remain unqualified.',
+             qualified + ' The components remain unqualified.', False),
+            (qualified + ' The current tree contains a component which builds and remains unqualified.',
+             qualified + ' The component remains unqualified.', False),
+            (unqualified + '; the previous candidate is qualified.',
+             unqualified + '. The previous candidate is qualified.', True),
+            ('Release work is paused and will remain paused until qualification is complete.',
+             'Release work is paused.', True),
+            ('Release work is paused and will resume after review.', 'Release work is paused.', True),
+            ('Release work will resume after review but is paused.', 'Release work is paused.', True),
+            ('Release work is paused. The current tree will be rebuilt and is now the qualified candidate.',
+             'Release work is paused. The current tree is now the qualified candidate.', False),
+            ('Release work is paused. The current tree will be rebuilt when tests finish but is now the qualified candidate.',
+             'Release work is paused. The current tree will be rebuilt when tests finish. The current tree is now the qualified candidate.', False),
+            ('Release work is paused. The current tree may already be the qualified candidate.',
+             'Release work is paused. The current tree has an undetermined qualification status.', False),
+            ('Release work is paused. The current tree will be rebuilt next week.', 'Release work is paused.', True),
+            ('Release work is paused. The current tree contains fixtures and is now the qualified candidate.',
+             'Release work is paused. The current tree is now the qualified candidate.', False),
+            ('Release work is paused. The current tree contains fixtures that pass all tests and is now the qualified candidate.',
+             'Release work is paused. The current tree contains fixtures that pass all tests and the current tree is now the qualified candidate.', False),
+            ('Release work is paused. The current tree contains fixtures that pass all tests, and is now the qualified candidate.',
+             'Release work is paused. The current tree is now the qualified candidate.', False),
+            (unqualified + '; the current tree is the qualified candidate.',
+             unqualified + '. The current tree is the qualified candidate.', False),
+        ):
+            for record in (joined, separate):
+                with self.subTest(record=record):
+                    self.assert_decision(record, accepted)
+
+    def test_only_a_present_status_predicate_changes_the_declared_tree(self):
+        qualified = 'Release work is active. The current tree is the qualified candidate.'
+        unqualified = 'Release work is active. The current tree is unqualified'
+        for joined, separate, accepted in (
+            (qualified + ' The current tree includes fixtures whose dependencies build and remain unqualified.',
+             qualified + ' The dependencies remain unqualified.', False),
+            (qualified + ' The current tree includes an alias that resolves and remains unqualified.',
+             qualified + ' The alias remains unqualified.', False),
+            (qualified + ' The current tree includes an alias, but the current tree is now unqualified.',
+             qualified + ' The current tree is now unqualified.', True),
+            (unqualified + ' and may include the qualification fixtures.',
+             unqualified + '. The current tree may include the qualification fixtures.', True),
+            (unqualified + ' and has qualified dependencies.',
+             unqualified + '. The current tree has qualified dependencies.', True),
+            (unqualified + ' and has a pending qualification status.',
+             unqualified + '. The current tree has a pending qualification status.', False),
+            (unqualified + ' and might become the qualified candidate next week.',
+             unqualified + '. The current tree might become the qualified candidate next week.', True),
+            (unqualified + ' and might be the qualified candidate next week.',
+             unqualified + '. The current tree might be the qualified candidate next week.', True),
+            (unqualified + ' and may already be the qualified candidate.',
+             unqualified + '. The current tree may already be the qualified candidate.', False),
+            ('Release work is paused. The current tree will be rebuilt when unit tests finish but is now the qualified candidate.',
+             'Release work is paused. The current tree will be rebuilt when unit tests finish. The current tree is now the qualified candidate.', False),
+        ):
+            for record in (joined, separate):
+                with self.subTest(record=record):
+                    self.assert_decision(record, accepted)
 
     def test_qualification_page_must_exist_and_supply_the_machine_record(self):
         page = self.page.with_name('qualification-summary.md')

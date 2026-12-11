@@ -39,7 +39,9 @@ extension Operations {
     ///
     /// - Throws: Invalid counts, shapes or elements throw `VectorError` (see
     ///   `suppliedGraphReportsInvalidQueryLocation` and `graphAndCoordinateShapeValidationPrecedesFiniteElements`).
-    ///   Numerical range or convergence failure throws `.operationFailed` (see `cosineRejectsNonfiniteDotBeforeClamping`).
+    ///   `cosineRejectsNonfiniteDotBeforeClamping` checks `.operationFailed` for a nonfinite dot product.
+    ///   The same error is specified for an unmet calibration residual. Exhausting all 64 bisections
+    ///   on a valid input is an unverified failure path.
     ///   `entryCancellationPrecedesValidationAndAccess`, `nilHandlerStopsPackingAtTheNextRowBlock`
     ///   and `everyCallbackIncludingFinalCanCancel` exercise `CancellationError` at entry, packing and callback checkpoints.
     ///   `exactEventSequencesAndHandlerIndependence` covers empty calls and synchronous delivery.

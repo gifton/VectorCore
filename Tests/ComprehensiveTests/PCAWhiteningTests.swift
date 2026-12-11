@@ -47,7 +47,11 @@ enum PCAWhiteningOracle {
             let model = try PCAModel.fit(data, components: 4, config: PCAConfig(oversampling: 4, powerIterations: 2, seed: 17))
             let output = try model.transform(data, whiten: true)
             for r in 0..<4 {
-                #expect(abs(PCAWhiteningOracle.variance(output, component: r) - 1) <= 1e-2)
+                let observed = PCAWhiteningOracle.variance(output, component: r)
+                let reference = PCAWhiteningOracle.projectedVariance(data, model: model, component: r)
+                    / Double(model.explainedVariance[r])
+                #expect(abs(observed - reference) <= 1e-6)
+                #expect(abs(observed - 1) <= 5e-6)
             }
         }
     }
@@ -85,6 +89,26 @@ enum PCAWhiteningOracle {
         }
     }
 
+    @Test(arguments: [false, true])
+    func randomizedRankOneWhitening(_ swift: Bool) throws {
+        try PCAExtensionFixtures.withProvider(swift) {
+            let rows = (0..<40).map { i in
+                DynamicVector((0..<20).map { j in Float((i - 19) * (j + 1)) })
+            }
+            let calls = PCAFactorizationCalls()
+            let recorder = PCARecordingProvider(base: Operations.linearAlgebraProvider, calls: calls)
+            let model = try Operations.$linearAlgebraProvider.withValue(recorder) {
+                try PCAModel.fit(rows, components: 3, config: PCAConfig(oversampling: 2))
+            }
+            #expect(calls.snapshot().svdRows == [5])
+            let output = try model.transform(rows, whiten: true)
+            #expect(abs(PCAWhiteningOracle.variance(output, component: 0) - 1) < 5e-4)
+            for row in output {
+                #expect(row[1].bitPattern == 0 && row[2].bitPattern == 0)
+            }
+        }
+    }
+
     @Test func relativeCutoffIncludesEquality() throws {
         let epsilon = Float.ulpOfOne
         let model = PCAExtensionFixtures.model(variances: [1, epsilon.nextUp, epsilon, epsilon.nextDown, 0])
@@ -103,9 +127,9 @@ enum PCAWhiteningOracle {
 
     @Test func newVectorsUseFitMeanAndScale() throws {
         let model = try PCAModel.fit([DynamicVector([Float(8)]), DynamicVector([Float(12)])], components: 1)
-        let queries = [DynamicVector([Float(14)]), DynamicVector([Float(18)])]
+        let queries = [DynamicVector([Float(14)]), DynamicVector([Float(22)])]
         let batch = try model.transform(queries, whiten: true)
-        for (i, expected) in [Double(2).squareRoot(), 2 * Double(2).squareRoot()].enumerated() {
+        for (i, expected) in [Double(2).squareRoot(), 3 * Double(2).squareRoot()].enumerated() {
             #expect(abs(Double(batch[i][0]) - expected) < 2e-6)
             let single = try model.transform(queries[i].toArray(), whiten: true)
             #expect(abs(Double(single[0]) - expected) < 2e-6)
@@ -142,7 +166,7 @@ enum PCAWhiteningOracle {
         let repeated = try model.transform(data, whiten: true)
         #expect(first.map { $0.map(\.bitPattern) } == repeated.map { $0.map(\.bitPattern) })
         #expect(data.map { $0.toArray().map(\.bitPattern) } == originalInputs)
-        let refit = try PCAModel.fit(data, components: 3, config: config)
-        PCAExtensionFixtures.expectPrefix(model, of: refit, count: 3)
+        let oneShot = try Operations.pca(data, components: 3, config: config, whiten: true)
+        PCAExtensionFixtures.expectPrefix(oneShot.model, of: model, count: 3)
     }
 }

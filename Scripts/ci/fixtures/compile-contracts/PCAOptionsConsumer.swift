@@ -38,7 +38,15 @@ precondition(old.projected.map { $0.map(\.bitPattern) } == unchanged.projected.m
 let fixedWhite = try fixedOperation(data, 2, config, true)
 let targetWhite = try targetOperation(data, 0.75, 2, config, true)
 precondition(targetWhite.projected.map { $0.map(\.bitPattern) } == scores.map { $0.map(\.bitPattern) })
-precondition(fixedWhite.projected.count == data.count)
+func sameModel(_ a: PCAModel, _ b: PCAModel) -> Bool {
+    a.inputDimension == b.inputDimension && a.componentCount == b.componentCount
+        && a.mean.map(\.bitPattern) == b.mean.map(\.bitPattern)
+        && a.components.map(\.bitPattern) == b.components.map(\.bitPattern)
+        && a.explainedVariance.map(\.bitPattern) == b.explainedVariance.map(\.bitPattern)
+        && a.explainedVarianceRatio.map(\.bitPattern) == b.explainedVarianceRatio.map(\.bitPattern)
+}
+precondition(sameModel(fixedWhite.model, full) && sameModel(unchanged.model, full))
+precondition(sameModel(targetWhite.model, model))
 let defaultPlain = try Operations.pca(data, varianceTarget: 0.75, maxComponents: 2, config: config)
 precondition(defaultPlain.projected.map { $0.map(\.bitPattern) } == raw.map { $0.map(\.bitPattern) })
 do {
@@ -61,4 +69,10 @@ let wide = (0..<64).map { _ in
 let native = try Operations.pca(wide, components: 10, whiten: true)
 precondition(native.projected.count == 64)
 precondition(native.projected.allSatisfy { $0.count == 10 && $0.allSatisfy { $0.isFinite } })
+for column in 0..<10 {
+    let values = native.projected.map { Double($0[column]) }
+    let mean = values.reduce(0, +) / Double(values.count)
+    let variance = values.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(values.count - 1)
+    precondition(abs(variance - 1) <= 1e-2, "component \(column) has sample variance \(variance)")
+}
 print("PCA_OPTIONS_OK")

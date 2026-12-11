@@ -10,7 +10,9 @@ extension Operations {
     }
 
     /// Fits once at `maxComponents`, retaining the first prefix that reaches the target.
-    /// Throws when the cap cannot reach the target; whitening uses the retained model's scales.
+    /// Whitening uses the retained model's scales. PCAOptionsTests.oneShotFitsOnceAndRepeatsExactly
+    /// and targetOptionSelectsAndScales exercise both outputs. targetFailuresArePropagated
+    /// covers a cap that cannot reach the target.
     public static func pca<V: VectorProtocol>(
         _ vectors: [V], varianceTarget: Float, maxComponents: Int,
         config: PCAConfig = PCAConfig(), whiten: Bool = false

@@ -99,6 +99,45 @@ import Testing
     }
 
     @Test(arguments: [false, true])
+    func randomizedZeroSpectrumReportsMissAndValidatesQueries(_ swift: Bool) throws {
+        try PCAExtensionFixtures.withProvider(swift) {
+            let vector = [Float](repeating: 7, count: 20)
+            let data = Array(repeating: DynamicVector(vector), count: 40)
+            let config = PCAConfig(oversampling: 2)
+            let calls = PCAFactorizationCalls()
+            let recorder = PCARecordingProvider(base: Operations.linearAlgebraProvider, calls: calls)
+            let model = try Operations.$linearAlgebraProvider.withValue(recorder) {
+                try PCAModel.fit(data, components: 3, config: config)
+            }
+            #expect(calls.snapshot().svdRows == [5])
+            #expect(model.explainedVarianceRatio.map(\.bitPattern) == [0, 0, 0])
+            let error = try PCAExtensionFixtures.error {
+                _ = try PCAModel.fit(data, varianceTarget: 0.5, maxComponents: 3, config: config)
+            }
+            let info = error.context.additionalInfo
+            #expect(error.kind == .operationFailed && info["reason"] == "varianceTargetNotReached")
+            #expect(Double(info["cumulativeRatio"] ?? "") == 0 && Double(info["totalVariance"] ?? "") == 0)
+            #expect(info["message"]?.contains("total variance is zero") == true)
+            let single = try model.transform(vector, whiten: true)
+            let batch = try model.transform(data, whiten: true)
+            #expect(single.map(\.bitPattern) == [0, 0, 0])
+            #expect(batch.allSatisfy { $0.map(\.bitPattern) == [0, 0, 0] })
+            var invalid = vector
+            invalid[17] = .infinity
+            let singleError = try PCAExtensionFixtures.error { _ = try model.transform(invalid, whiten: true) }
+            let batchError = try PCAExtensionFixtures.error { _ = try model.transform([DynamicVector(invalid)], whiten: true) }
+            #expect(singleError.kind == .invalidData && batchError.kind == .invalidData)
+            let short = Array(vector.dropLast())
+            let shape = try PCAExtensionFixtures.error { _ = try model.transform(short, whiten: true) }
+            let ragged = try PCAExtensionFixtures.error {
+                _ = try model.transform([DynamicVector(invalid), DynamicVector(short)], whiten: true)
+            }
+            #expect(shape.kind == .dimensionMismatch && ragged.kind == .dimensionMismatch)
+            #expect(try model.transform([DynamicVector](), whiten: true).isEmpty)
+        }
+    }
+
+    @Test(arguments: [false, true])
     func underflowedPublishedVarianceStillHasPositiveRatio(_ swift: Bool) throws {
         try PCAExtensionFixtures.withProvider(swift) {
             let data = [DynamicVector([Float(-1e-30)]), DynamicVector([Float(1e-30)])]
@@ -122,13 +161,25 @@ import Testing
         #expect(error.context.additionalInfo["varianceTarget"] != nil)
     }
 
+    @Test func publicTargetOfOneReachesCapValidation() throws {
+        let error = try PCAExtensionFixtures.error {
+            _ = try PCAModel.fit(PCAExtensionFixtures.diagonal, varianceTarget: 1, maxComponents: 0)
+        }
+        #expect(error.kind == .invalidDimension)
+        #expect(error.context.additionalInfo["dimension"] == "0")
+    }
+
     @Test(arguments: [0, -1, 5, Int.max])
     func invalidCapsAreNotClamped(_ cap: Int) throws {
         let error = try PCAExtensionFixtures.error {
             _ = try PCAModel.fit(PCAExtensionFixtures.diagonal, varianceTarget: 0.1, maxComponents: cap)
         }
         #expect(error.kind == .invalidDimension)
-        #expect(error.context.additionalInfo["reason"] != "varianceTargetNotReached")
+        #expect(error.context.additionalInfo["reason"]?.hasPrefix("maxComponents must be in 1...4") == true)
+        let fixed = try PCAExtensionFixtures.error {
+            _ = try PCAModel.fit(PCAExtensionFixtures.diagonal, components: cap)
+        }
+        #expect(fixed.context.additionalInfo["reason"]?.hasPrefix("components must be in 1...4") == true)
     }
 
     @Test func existingFitErrorsAndProviderIdentitySurvive() throws {

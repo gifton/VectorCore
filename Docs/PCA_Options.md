@@ -49,7 +49,8 @@ the retained prefix. Ratios still use the full panel's total energy, not just th
 retained energy. Prefix arrays preserve their original words and mean.
 
 Published Float variances may underflow to zero while ratios and the internal
-Double total remain positive. See `exactAndRandomizedPrefixesPreserveModelWords`,
+Double total remain positive. Small published variances also limit whitening accuracy,
+as described under Whitening arithmetic. See `exactAndRandomizedPrefixesPreserveModelWords`,
 `accumulationRetainsTermsLostByFloat`, `oneIsNotSpecialCasedOrRoundedUp` and
 `underflowedPublishedVarianceStillHasPositiveRatio` in
 [PCAVarianceTargetTests](../Tests/ComprehensiveTests/PCAVarianceTargetTests.swift).
@@ -79,7 +80,21 @@ coordinates become `Float(Double(y[j]) / sqrt(Double(lambda[j])))`. The cutoff i
 At or below it, output is literal positive Float zero. The comparison and square
 roots use Double, including for subnormal variances, with one square root per
 active component per call. This relative cutoff is an engineering choice for
-suppressing poorly resolved axes, not an estimate of matrix rank.
+suppressing poorly resolved axes.
+
+For scale-independent whitening, the largest reported variance must be large enough
+to keep retained variances in the normal Float range. A sufficient bound is
+`max(lambda) >= Float.leastNormalMagnitude / Float.ulpOfOne = 2^-103`
+(about `9.86e-32`), up to `Float.greatestFiniteMagnitude`, subject to the
+existing fit and projection range checks. At the lower bound the relative cutoff equals the smallest normal
+Float, `2^-126`, and retention requires a variance strictly above the cutoff.
+Below the bound, a retained variance may round to a subnormal Float and give
+inaccurate scaling without an error. The condition applies to the published
+variances of each fit. `whiteningJustInsideNormalVarianceRange` pins the cutoff
+one Float step inside the bound and `fitJustAboveNormalVarianceBoundary` checks
+the 96×20 training sample at 1.01 times the bound on both providers.
+`fittedSmallestActiveAxisNearNormalBoundary` also fits two orthogonal axes with
+the smaller variance just above the cutoff and checks its whitened sample variance.
 
 The existing corresponding transform runs first, preserving validation, centering,
 projection and failures. Invalid input still throws when every axis will become
@@ -118,8 +133,10 @@ Randomized whitening need not give exactly unit training variance or identity
 covariance. A poorly captured direction can have whitened energy above one.
 `poorSketchRetainsItsApproximationError` checks independently measured projected
 energy; whitening does not repair the subspace. The exact fixture's sample-variance
-error budget is `5e-4`; the resolved randomized fixture's budget is `1e-2`, on both
-bundled providers. Scaling fixtures by `1e-4` and `1e4` agrees within
+error budget is `5e-4`. On the resolved 96×20 sketch, each whitened axis has
+sample variance within `5e-6` of one and within `1e-6` of its independently
+projected variance divided by its reported variance
+(`resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget`). Scaling fixtures by `1e-4` and `1e4` agrees within
 `5e-4 * max(1, abs(a), abs(b))` for corresponding whitened values
 (`positiveScalingPreservesRepresentableWhitenedValues`). These are fixture budgets,
 not universal guarantees. Input rounding, centering loss, variance underflow,
@@ -146,6 +163,9 @@ change the active provider's concurrency obligations.
 [PCAOptionsTests](../Tests/ComprehensiveTests/PCAOptionsTests.swift) checks old typed
 function references, one-fit composition and repeated same-seed words. The
 ordinary-import [PCAOptionsConsumer](../Scripts/ci/fixtures/compile-contracts/PCAOptionsConsumer.swift)
-executes the public forms and a 1,024-dimensional fit. The
+executes the public forms, compares the returned models and measures whitened
+sample variance on all ten axes of a 64×1,024 fit. The alpha function-reference
+fixture is compiled against the tag, the accepted snapshot and the candidate
+on both CI compiler families. The
 [observation record](PCA_Options_Observations.md) describes costs on one host;
 it does not establish a supported corpus-size envelope.

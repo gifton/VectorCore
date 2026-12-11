@@ -6,18 +6,22 @@ extension PCAModel {
     /// reported variance becomes positive zero. The relative comparison and
     /// square roots use Double (PCAWhiteningTests.relativeCutoffIncludesEquality,
     /// PCAWhiteningRangeTests.subnormalCutoffMustBeMultipliedInDouble).
-    /// No statistics are estimated from the new batch.
+    /// Every retained variance is normal when the largest reported variance is at least
+    /// 2^-103. Below this range a retained subnormal variance can give inaccurate scaling
+    /// without an error. PCAWhiteningRangeTests.fittedSmallestActiveAxisNearNormalBoundary
+    /// exercises the smallest retained axis. whiteningJustInsideNormalVarianceRange checks the cutoff tie.
+    /// New vectors use the fit's statistics (PCAWhiteningTests.newVectorsUseFitMeanAndScale).
     ///
-    /// Exact and randomized unit-variance fixture budgets, scale limits and
-    /// uncentered energy interpretation are documented in Docs/PCA_Options.md.
+    /// Exact and randomized unit-variance budgets are measured by PCAWhiteningTests.exactFitHasUnitSampleVariance
+    /// and resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget.
     /// False preserves the legacy projection words
     /// (PCAWhiteningTests.falsePreservesLegacyWordsAndModelIsImmutable).
     ///
     /// - Complexity: Existing projection plus O(n * k) scaling, with O(k)
     ///   scale storage. No second projection pass.
-    /// - Throws: Existing transform errors; .operationFailed with reason
-    ///   whiteningResultNotRepresentable and row/component metadata if an
-    ///   active scaled coordinate cannot be represented as a finite Float.
+    /// - Throws: Existing transform errors propagate (PCAWhiteningRangeTests.projectionFailuresRemainProjectionFailures).
+    ///   An active scaled coordinate outside the finite Float range throws .operationFailed with reason
+    ///   whiteningResultNotRepresentable and row/component metadata (activeOverflowIdentifiesItsRowAndComponent).
     public func transform<V: VectorProtocol>(
         _ vectors: [V],
         whiten: Bool
@@ -41,7 +45,8 @@ extension PCAModel {
     /// Existing single-vector validation and projection errors occur before
     /// scaling, even if every component is degenerate. An active scaling
     /// overflow reports row zero and the component in VectorError metadata.
-    /// See PCAWhiteningRangeTests for invalid-input and range controls.
+    /// PCAWhiteningRangeTests.zeroSpectrumStillValidatesBothInputs and
+    /// activeOverflowIdentifiesItsRowAndComponent exercise these diagnostics.
     /// Preserve inferred legacy references; covered by
     /// PCAOptionsTests.oldFunctionReferencesAndDefaultWhiteningPreserveWords.
     @_disfavoredOverload

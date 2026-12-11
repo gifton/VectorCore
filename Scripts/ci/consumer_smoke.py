@@ -68,6 +68,8 @@ CONTRACTS = (
      "expect": "run", "marker": "UMAP_PROGRESS_OK"},
     {"id": "umap-placement", "path": "Scripts/ci/fixtures/compile-contracts/UMAPPlacementConsumer.swift",
      "expect": "run", "marker": "UMAP_PLACEMENT_OK"},
+    {"id": "alpha-function-references", "path": "Scripts/ci/fixtures/compile-contracts/AlphaFunctionReferences.swift",
+     "expect": "compile"},
     {"id": "pca-options", "path": "Scripts/ci/fixtures/compile-contracts/PCAOptionsConsumer.swift",
      "expect": "run", "marker": "PCA_OPTIONS_OK"},
     {"id": "knn-metric", "path": "Scripts/ci/fixtures/compile-contracts/KNNMetricConsumer.swift",

@@ -22,6 +22,70 @@ import Testing
         }
     }
 
+    @Test func whiteningJustInsideNormalVarianceRange() throws {
+        let boundary = Float.leastNormalMagnitude / Float.ulpOfOne
+        let largest = boundary.nextUp
+        let atCutoff = Float.leastNormalMagnitude.nextUp
+        let retained = atCutoff.nextUp
+        #expect((Double(largest) * Double(Float.ulpOfOne)).bitPattern == Double(atCutoff).bitPattern)
+        let model = PCAExtensionFixtures.model(variances: [largest, retained, atCutoff])
+        let query = [largest.squareRoot(), retained.squareRoot(), atCutoff.squareRoot()]
+        let single = try model.transform(query, whiten: true)
+        let batch = try model.transform([DynamicVector(query)], whiten: true)
+        for row in [single, batch[0]] {
+            #expect(abs(row[0] - 1) < 2e-6 && abs(row[1] - 1) < 2e-6)
+            #expect(row[2].bitPattern == Float.zero.bitPattern)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func fitJustAboveNormalVarianceBoundary(_ swift: Bool) throws {
+        try PCAExtensionFixtures.withProvider(swift) {
+            let data = PCAExtensionFixtures.sample()
+            let config = PCAConfig(oversampling: 4, powerIterations: 2, seed: 17)
+            let reference = try PCAModel.fit(data, components: 4, config: config)
+            let boundary = Double(Float.leastNormalMagnitude) / Double(Float.ulpOfOne)
+            let scale = Float((1.01 * boundary / Double(reference.explainedVariance[0])).squareRoot())
+            let scaled = data.map { DynamicVector($0.toArray().map { $0 * scale }) }
+            let fit = try PCAModel.fit(scaled, components: 4, config: config)
+            let largest = Double(fit.explainedVariance[0])
+            #expect(largest >= boundary && largest < 1.02 * boundary)
+            let original = try reference.transform(data, whiten: true)
+            let result = try fit.transform(scaled, whiten: true)
+            for row in data.indices {
+                for axis in 0..<4 {
+                    let a = Double(original[row][axis]), b = Double(result[row][axis])
+                    #expect(a.isFinite && b.isFinite && abs(a - b) <= 5e-4 * max(1, abs(a), abs(b)))
+                }
+            }
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func fittedSmallestActiveAxisNearNormalBoundary(_ swift: Bool) throws {
+        try PCAExtensionFixtures.withProvider(swift) {
+            let normal = Double(Float.leastNormalMagnitude)
+            let epsilon = Double(Float.ulpOfOne)
+            let boundary = normal / epsilon
+            // Four sign combinations give independent sample variances 4a²/3 and 4b²/3.
+            let a = Float((0.75 * boundary).squareRoot() * 1.0005)
+            let b = Float(Double(a) * (epsilon * 1.005).squareRoot())
+            let values: [[Float]] = [[a, b], [a, -b], [-a, b], [-a, -b]]
+            let rows = values.map { DynamicVector($0) }
+            let fit = try PCAModel.fit(rows, components: 2)
+            let largest = Double(fit.explainedVariance[0])
+            let retained = Double(fit.explainedVariance[1])
+            #expect(largest > boundary && largest < 1.002 * boundary)
+            #expect(retained > largest * epsilon && retained < 1.007 * normal)
+            let white = try fit.transform(rows, whiten: true)
+            for axis in 0..<2 {
+                #expect(abs(PCAWhiteningOracle.variance(white, component: axis) - 1) < 2e-5)
+            }
+            let single = try fit.transform(values[0], whiten: true)
+            #expect(single.map(\.bitPattern) == white[0].map(\.bitPattern))
+        }
+    }
+
     @Test func subnormalCutoffMustBeMultipliedInDouble() throws {
         let largest: Float = Float.leastNormalMagnitude * 0.75
         let smallest = Float.leastNonzeroMagnitude

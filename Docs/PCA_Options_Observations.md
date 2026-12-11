@@ -10,7 +10,8 @@ separate release blocker; see [release status](../RELEASE_STATUS.md).
 
 ## Reproduce and interpret
 
-Run from this checkout with a new output directory:
+Use a clean checkout and a new output directory outside it. The runner records the
+revision and worktree status and checks them again before writing the summary.
 
 ```sh
 python3 -B Scripts/validation/observe_pca_options.py --output "$PCA_EVIDENCE_ROOT"
@@ -45,8 +46,9 @@ retains every timing sample, process peak RSS, thermal states and source/tool
 hashes. Library and observation tooling were committed at
 `571b63b34e2be84ca216c489a25e535c1f9e3528`. Their hashes are retained in the record;
 core source hashes were checked unchanged after the run.
-Raw build logs and process timing outputs are retained with the implementation's
-private evidence. This grid is not the benchmark CLI's comparison schema.
+**2026-12-10 record correction.** The archived runner output contains an empty
+worktree status. Restoring that field reproduces the original summary byte for byte,
+including all 60 measured cases and their seven timing samples.
 
 ## Fit and repeated projection
 

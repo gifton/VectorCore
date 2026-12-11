@@ -22,6 +22,47 @@ CONTROL_FIXTURE = 'Tests/ComprehensiveTests/UMAPControlFixtures.swift'
 CONTROL_POINTS = {'pca-sketch': 300, 'pruned-multiblock': 513}
 
 
+PCA_SHAPES = {'exactSmall': (8, 6, 2), 'exactTall': (40, 10, 4), 'exactSquare': (12, 12, 11),
+              'sketchTall': (300, 24, 2), 'sketchLarge': (600, 64, 5), 'sketchWide': (20, 64, 3),
+              'uncentered': (300, 24, 3), 'noPower': (300, 24, 3)}
+
+
+def compare_pca_cases(candidate, accepted, alpha):
+    revisions = {'alpha': alpha, 'accepted': accepted, 'candidate': candidate}
+    if any(set(cases) != set(PCA_SHAPES) for cases in revisions.values()):
+        raise ValueError('direct PCA capture inventory mismatch')
+    result = {'passed': True, 'cases': {}}
+    for name, (rows, columns, count) in PCA_SHAPES.items():
+        lengths = {field: rows * count for field in ('batch', 'single', 'oneShot.projected')}
+        for prefix in ('fit', 'oneShot'):
+            for field, length in [('mean', columns), ('components', count * columns), ('variance', count), ('ratio', count)]:
+                lengths[f'{prefix}.{field}'] = length
+        for label, cases in revisions.items():
+            if set(cases[name]) != set(lengths):
+                raise ValueError(f'{name} {label}: PCA field inventory mismatch')
+            for field, length in lengths.items():
+                words = cases[name][field]
+                width, fraction = (64, 52) if field.endswith('.mean') else (32, 23)
+                exponent = (1 << (width - fraction - 1)) - 1
+                if not isinstance(words, list) or len(words) != length or any(
+                        type(w) is not int or not 0 <= w < (1 << width) or ((w >> fraction) & exponent) == exponent
+                        for w in words):
+                    raise ValueError(f'{name} {label} {field}: expected {length} finite {width}-bit words')
+        pairs = {}
+        for label in ('candidate', 'accepted'):
+            fields = {}
+            for field, baseline in alpha[name].items():
+                sample = revisions[label][name][field]
+                mismatches = [i for i, pair in enumerate(zip(sample, baseline)) if pair[0] != pair[1]]
+                fields[field] = {'words': len(baseline), 'different': len(mismatches),
+                                 'firstDifference': mismatches[0] if mismatches else None}
+            passed = all(row['different'] == 0 for row in fields.values())
+            pairs[label] = {'passed': passed, 'fields': fields}
+            result['passed'] &= passed
+        result['cases'][name] = pairs
+    return result
+
+
 def decode_word(word):
     if type(word) is not int or not 0 <= word <= 0xffffffff:
         raise ValueError('invalid Float word')
@@ -111,7 +152,7 @@ def checkout_revision(revision, output):
 def capture(dependency, label, configuration, output, modern):
     client = output / label
     (client / 'Sources/Capture').mkdir(parents=True)
-    defines = '[.define("VECTORCORE_CURRENT_API")]' if modern else '[]'
+    defines = '[.define("VECTORCORE_CURRENT_API")]' if modern else '[.define("VECTORCORE_ALPHA_API")]'
     manifest = ('// swift-tools-version: 6.0\nimport PackageDescription\n'
                 'let package = Package(name: "UMAPReferenceCapture", platforms: [.macOS(.v14)],\n'
                 'dependencies: [.package(name: "VectorCore", path: ' + json.dumps(str(dependency)) + ')],\n'
@@ -121,6 +162,9 @@ def capture(dependency, label, configuration, output, modern):
     fixtures = reference.ROOT / 'Scripts/ci/fixtures/umap-reference'
     shutil.copyfile(fixtures / 'LegacyCapture.swift', client / 'Sources/Capture/main.swift')
     shutil.copyfile(reference.ROOT / CONTROL_FIXTURE, client / 'Sources/Capture/UMAPControlFixtures.swift')
+    shutil.copyfile(reference.ROOT / 'Tests/ComprehensiveTests/PCAControlFixtures.swift', client / 'Sources/Capture/PCAControlFixtures.swift')
+    reference_client = 'Scripts/ci/fixtures/compile-contracts/AlphaFunctionReferences.swift'
+    shutil.copyfile(reference.ROOT / reference_client, client / 'Sources/Capture/AlphaFunctionReferences.swift')
     if modern:
         shutil.copyfile(fixtures / 'CurveCapture.swift', client / 'Sources/Capture/CurveCapture.swift')
     env = reference.test_environment(os.environ, {}, output)
@@ -177,6 +221,14 @@ def markdown(report):
                 lines.append(f"| {name} | {label} | {row['coordinates']['maxULP']} | {row['coordinates']['worstIndex']} | "
                              f"{row['distances']['maxULP']} | {row['distances']['worstIndex']} | "
                              f"{'pass' if row['structureMatches'] else 'FAIL'} | {'pass' if row['passed'] else 'FAIL'} |")
+    if 'pca' in report:
+        lines += ['', '| Direct PCA | Revision vs alpha | Different words | Compared words | Result |',
+                  '|---|---|---:|---:|---|']
+        for name, pairs in report['pca']['cases'].items():
+            for label, row in pairs.items():
+                fields = row['fields'].values()
+                lines.append(f"| {name} | {label} | {sum(f['different'] for f in fields)} | "
+                             f"{sum(f['words'] for f in fields)} | {'pass' if row['passed'] else 'FAIL'} |")
     return '\n'.join(lines) + '\n'
 
 
@@ -196,7 +248,8 @@ def main():
         report['profileSHA256'] = hashlib.sha256(reference.PROFILE.read_bytes()).hexdigest()
         report['clientSHA256'] = reference.digest_files(reference.ROOT, [
             'Scripts/ci/fixtures/umap-reference/LegacyCapture.swift', 'Scripts/ci/fixtures/umap-reference/CurveCapture.swift',
-            CONTROL_FIXTURE])
+            CONTROL_FIXTURE, 'Tests/ComprehensiveTests/PCAControlFixtures.swift',
+            'Scripts/ci/fixtures/compile-contracts/AlphaFunctionReferences.swift'])
         alpha = checkout_revision(profile['alphaRevision'], output / 'alpha-source/VectorCore')
         accepted = checkout_revision(profile['acceptedRevision'], output / 'accepted-source/VectorCore')
         old = capture(alpha, 'alpha', args.configuration, output, False)
@@ -207,7 +260,8 @@ def main():
             raise ValueError('reference/candidate provider mismatch')
         report['comparison'] = compare(current, alpha_control(old, prior, profile), profile)
         report['controlOnly'] = compare_control_cases(current['controlOnly'], prior['controlOnly'], old['controlOnly'])
-        report['passed'] = report['comparison']['passed'] and report['controlOnly']['passed']
+        report['pca'] = compare_pca_cases(current['pca'], prior['pca'], old['pca'])
+        report['passed'] = all(report[key]['passed'] for key in ('comparison', 'controlOnly', 'pca'))
         if reference.source_identity() != report['source']:
             raise ValueError('source or harness changed during observation')
         (output / 'deviations.md').write_text(markdown(report))
@@ -219,7 +273,7 @@ def main():
     if not report['passed']:
         raise SystemExit('UMAP observation failed: ' + report.get('error', 'reference comparison failed (see deviations.md)'))
     frozen = len(report['comparison']['cases'])
-    controls = len(report['controlOnly']['cases'])
+    controls = len(report['controlOnly']['cases']) + len(report['pca']['cases'])
     print(f"{frozen} frozen case{'s' if frozen != 1 else ''} passed the historical budgets and exact controls. "
           f"{controls} control-only cases matched the alpha for both revisions. Each capture ran twice.", flush=True)
 

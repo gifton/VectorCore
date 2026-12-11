@@ -6,6 +6,13 @@ graph block. Two larger same-runner controls extend coverage. A 300-point,
 24-feature PCA start exercises the randomized sketch. A 513-point, 16-feature
 random start builds three graph blocks and prunes positive-weight edges at 12
 epochs. Both use 15 neighbors and produce two-dimensional layouts.
+
+Eight direct PCA cases also compare the candidate and accepted snapshot to the
+alpha. The legacy APIs fit three exact shapes (8×6, 40×10, 12×12) and five
+randomized cases (300×24, 600×64, 20×64, uncentered 300×24 and 300×24 with
+zero power iterations). The raw captures include the mean as Double words, axes,
+both variance arrays, each single-vector projection, the batch projection and
+the one-shot projection and model. These cases use the same-runner alpha.
 These development checks do not qualify a release or change the compiler-support policy.
 
 ## Required before and after changes

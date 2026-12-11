@@ -13,6 +13,21 @@ import Testing
     }
 
     @Test(arguments: [false, true])
+    func nondefaultFixedCountForwardsConfiguration(_ whiten: Bool) throws {
+        let data = PCAExtensionFixtures.sample()
+        let config = PCAConfig(oversampling: 2, powerIterations: 1, center: false, seed: 19)
+        let fit = try PCAModel.fit(data, components: 4, config: config)
+        let legacy = try Operations.pca(data, components: 4, config: config)
+        let expected = whiten ? try fit.transform(data, whiten: true) : legacy.projected
+        let result = try Operations.pca(data, components: 4, config: config, whiten: whiten)
+        let defaults = try Operations.pca(data, components: 4, whiten: whiten)
+        let words = expected.map { $0.map(\.bitPattern) }
+        #expect(result.projected.map { $0.map(\.bitPattern) } == words)
+        #expect(defaults.projected.map { $0.map(\.bitPattern) } != words)
+        PCAExtensionFixtures.expectPrefix(result.model, of: fit, count: 4)
+    }
+
+    @Test(arguments: [false, true])
     func targetOptionSelectsAndScales(_ whiten: Bool) throws {
         let result = try Operations.pca(PCAExtensionFixtures.diagonal, varianceTarget: 0.9, maxComponents: 3, whiten: whiten)
         #expect(result.model.componentCount == 2)

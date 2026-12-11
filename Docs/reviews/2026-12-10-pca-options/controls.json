@@ -1,0 +1,560 @@
+{
+  "date": "2026-12-10",
+  "host": "Apple M3 Max, Xcode 27.2, Swift 6.4.2",
+  "scope": "Each mutation ran separately in a scratch checkout. A fresh Swift process captured each direct PCA fixture twice.",
+  "swift": [
+    {
+      "id": "7",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "if !whiten { return try pca(vectors, components: components, config: config) }",
+      "replacement": "if !whiten { return try pca(vectors, components: components, config: PCAConfig()) }",
+      "test": "PCAOptionsTests/nondefaultFixedCountForwardsConfiguration",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) recorded an issue with 1 argument whiten → false at PCAOptionsTests.swift:25:9: Expectation failed: result.projected.map { $0.map(\\.bitPattern) } == words",
+      "cleanExit": 0,
+      "cleanReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) with 2 test cases passed after 0.107 seconds."
+    },
+    {
+      "id": "8",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+      "original": "varianceTarget <= 1 else",
+      "replacement": "varianceTarget < 1 else",
+      "test": "PCAVarianceTargetTests/publicTargetOfOneReachesCapValidation",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test publicTargetOfOneReachesCapValidation() recorded an issue at PCAVarianceTargetTests.swift:168:9: Expectation failed: error.kind == .invalidDimension",
+      "cleanExit": 0,
+      "cleanReceipt": "Test publicTargetOfOneReachesCapValidation() passed after 0.070 seconds."
+    },
+    {
+      "id": "range",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+      "original": "let cutoff = largest * Double(Float.ulpOfOne)",
+      "replacement": "let cutoff = max(largest * Double(Float.ulpOfOne), Double(Float.leastNormalMagnitude.nextUp.nextUp))",
+      "test": "PCAWhiteningRangeTests/whiteningJustInsideNormalVarianceRange",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test whiteningJustInsideNormalVarianceRange() recorded an issue at PCAWhiteningRangeTests.swift:36:13: Expectation failed: abs(row[0] - 1) < 2e-6 && abs(row[1] - 1) < 2e-6",
+      "cleanExit": 0,
+      "cleanReceipt": "Test whiteningJustInsideNormalVarianceRange() passed after 0.070 seconds."
+    },
+    {
+      "id": "resolved-budget",
+      "file": "Sources/VectorCore/LinearAlgebra/PCA.swift",
+      "original": "explained[r] = try Self.publish(variance, stage: \"explained variance\")",
+      "replacement": "explained[r] = try Self.publish(variance * (sketchWidth < min(n, d) ? 1.0001 : 1), stage: \"explained variance\")",
+      "test": "PCAWhiteningTests/resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget(_:) recorded an issue with 1 argument swift → false at PCAWhiteningTests.swift:54:17: Expectation failed: abs(observed - 1) <= 5e-6",
+      "cleanExit": 0,
+      "cleanReceipt": "Test resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget(_:) with 2 test cases passed after 0.070 seconds."
+    },
+    {
+      "id": "rank",
+      "file": "Sources/VectorCore/LinearAlgebra/PCA.swift",
+      "original": "explained[r] = try Self.publish(variance, stage: \"explained variance\")",
+      "replacement": "explained[r] = try Self.publish(sketchWidth < min(n, d) && r > 0 ? max(variance, 1) : variance, stage: \"explained variance\")",
+      "test": "PCAWhiteningTests/randomizedRankOneWhitening",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test randomizedRankOneWhitening(_:) recorded an issue with 1 argument swift → false at PCAWhiteningTests.swift:107:17: Expectation failed: row[1].bitPattern == 0 && row[2].bitPattern == 0",
+      "cleanExit": 0,
+      "cleanReceipt": "Test randomizedRankOneWhitening(_:) with 2 test cases passed after 0.076 seconds."
+    },
+    {
+      "id": "new-query",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+      "original": "let scales = whiteningScales()\n        for row in output.indices",
+      "replacement": "var scales = whiteningScales()\n        if output.count == 2 && componentCount == 1 {\n            scales[0] = abs(Double(output[1][0]) - Double(output[0][0])) / 2.0.squareRoot()\n        }\n        for row in output.indices",
+      "test": "PCAWhiteningTests/newVectorsUseFitMeanAndScale",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test newVectorsUseFitMeanAndScale() recorded an issue at PCAWhiteningTests.swift:133:13: Expectation failed: abs(Double(batch[i][0]) - expected) < 2e-6",
+      "cleanExit": 0,
+      "cleanReceipt": "Test newVectorsUseFitMeanAndScale() passed after 0.069 seconds."
+    },
+    {
+      "id": "fitted-small-axis",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+      "original": "let cutoff = largest * Double(Float.ulpOfOne)",
+      "replacement": "let cutoff = max(largest * Double(Float.ulpOfOne), Double(Float.leastNormalMagnitude) * 1.007)",
+      "test": "PCAWhiteningRangeTests/fittedSmallestActiveAxisNearNormalBoundary",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test fittedSmallestActiveAxisNearNormalBoundary(_:) recorded an issue with 1 argument swift → false at PCAWhiteningRangeTests.swift:82:17: Expectation failed: abs(PCAWhiteningOracle.variance(white, component: axis) - 1) < 2e-5",
+      "cleanExit": 0,
+      "cleanReceipt": "Test fittedSmallestActiveAxisNearNormalBoundary(_:) with 2 test cases passed after 0.070 seconds."
+    },
+    {
+      "id": "cap-label",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+      "original": "countParameter: \"maxComponents\"",
+      "replacement": "countParameter: \"components\"",
+      "test": "PCAVarianceTargetTests/invalidCapsAreNotClamped",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test invalidCapsAreNotClamped(_:) recorded an issue with 1 argument cap → 9223372036854775807 at PCAVarianceTargetTests.swift:178:9: Expectation failed: error.context.additionalInfo[\"reason\"]?.hasPrefix(\"maxComponents must be in 1...4\") == true",
+      "cleanExit": 0,
+      "cleanReceipt": "Test invalidCapsAreNotClamped(_:) with 4 test cases passed after 0.070 seconds."
+    },
+    {
+      "id": "route",
+      "file": "Tests/ComprehensiveTests/PCAControlFixtures.swift",
+      "original": "self == .noPower ? 4 : 8",
+      "replacement": "self == .noPower ? 100 : 8",
+      "test": "PCAControlRouteTests/alphaFixturesExerciseExactAndSketchFactorizations",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test alphaFixturesExerciseExactAndSketchFactorizations() recorded an issue at PCAControlRouteTests.swift:17:17: Expectation failed: width < min(rows, columns)",
+      "cleanExit": 0,
+      "cleanReceipt": "Test alphaFixturesExerciseExactAndSketchFactorizations() passed after 0.260 seconds."
+    },
+    {
+      "id": "default-oversampling",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "config: config",
+      "replacement": "config: PCAConfig(oversampling: PCAConfig().oversampling, powerIterations: config.powerIterations, center: config.center, seed: config.seed) in the unwhitened forwarding call",
+      "test": "PCAOptionsTests/nondefaultFixedCountForwardsConfiguration",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) recorded an issue with 1 argument whiten → false at PCAOptionsTests.swift:25:9: Expectation failed: result.projected.map { $0.map(\\.bitPattern) } == words",
+      "cleanExit": 0,
+      "cleanReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) with 2 test cases passed after 0.107 seconds."
+    },
+    {
+      "id": "default-powerIterations",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "config: config",
+      "replacement": "config: PCAConfig(oversampling: config.oversampling, powerIterations: PCAConfig().powerIterations, center: config.center, seed: config.seed) in the unwhitened forwarding call",
+      "test": "PCAOptionsTests/nondefaultFixedCountForwardsConfiguration",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) recorded an issue with 1 argument whiten → false at PCAOptionsTests.swift:25:9: Expectation failed: result.projected.map { $0.map(\\.bitPattern) } == words",
+      "cleanExit": 0,
+      "cleanReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) with 2 test cases passed after 0.107 seconds."
+    },
+    {
+      "id": "default-center",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "config: config",
+      "replacement": "config: PCAConfig(oversampling: config.oversampling, powerIterations: config.powerIterations, center: PCAConfig().center, seed: config.seed) in the unwhitened forwarding call",
+      "test": "PCAOptionsTests/nondefaultFixedCountForwardsConfiguration",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) recorded an issue with 1 argument whiten → false at PCAOptionsTests.swift:25:9: Expectation failed: result.projected.map { $0.map(\\.bitPattern) } == words",
+      "cleanExit": 0,
+      "cleanReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) with 2 test cases passed after 0.107 seconds."
+    },
+    {
+      "id": "default-seed",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "config: config",
+      "replacement": "config: PCAConfig(oversampling: config.oversampling, powerIterations: config.powerIterations, center: config.center, seed: PCAConfig().seed) in the unwhitened forwarding call",
+      "test": "PCAOptionsTests/nondefaultFixedCountForwardsConfiguration",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) recorded an issue with 1 argument whiten → false at PCAOptionsTests.swift:25:9: Expectation failed: result.projected.map { $0.map(\\.bitPattern) } == words",
+      "cleanExit": 0,
+      "cleanReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) with 2 test cases passed after 0.107 seconds."
+    },
+    {
+      "id": "one-shot-model",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "return (try model.transform(vectors, whiten: true), model)",
+      "replacement": "return (try model.transform(vectors, whiten: true), try PCAModel.fit(vectors, components: components))",
+      "test": "PCAOptionsTests/nondefaultFixedCountForwardsConfiguration",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) recorded an issue with 1 argument whiten → true at PCAExtensionFixtures.swift:58:9: Expectation failed: selected.mean.map(\\.bitPattern) == full.mean.map(\\.bitPattern)",
+      "cleanExit": 0,
+      "cleanReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) with 2 test cases passed after 0.107 seconds."
+    },
+    {
+      "id": "zero-sketch",
+      "file": "Sources/VectorCore/LinearAlgebra/PCA.swift",
+      "original": "totalVariance > 0 ? variance / totalVariance : 0",
+      "replacement": "totalVariance > 0 ? variance / totalVariance : (sketchWidth < min(n, d) ? 1 : 0)",
+      "test": "PCAVarianceTargetTests/randomizedZeroSpectrumReportsMissAndValidatesQueries",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test randomizedZeroSpectrumReportsMissAndValidatesQueries(_:) recorded an issue with 1 argument swift → true at PCAVarianceTargetTests.swift:113:13: Expectation failed: model.explainedVarianceRatio.map(\\.bitPattern) == [0, 0, 0]",
+      "cleanExit": 0,
+      "cleanReceipt": "Test randomizedZeroSpectrumReportsMissAndValidatesQueries(_:) with 2 test cases passed after 0.070 seconds."
+    },
+    {
+      "id": "resolved-oracle",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+      "original": "let scaled = Double(value) / scale",
+      "replacement": "let scaled = 1.0000015 * Double(value) / scale",
+      "test": "PCAWhiteningTests/resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget(_:) recorded an issue with 1 argument swift → false at PCAWhiteningTests.swift:53:17: Expectation failed: abs(observed - reference) <= 1e-6",
+      "cleanExit": 0,
+      "cleanReceipt": "Test resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget(_:) with 2 test cases passed after 0.070 seconds."
+    }
+  ],
+  "consumer": [
+    {
+      "id": "wide",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "replacement": "model.transform(vectors, whiten: model.inputDimension < 1024)",
+      "test": "PCAOptionsConsumer.swift",
+      "mutatedExit": -5,
+      "mutatedReceipt": [
+        "FIXED_MODEL_MATCH true returnedComponents=2 expectedComponents=2",
+        "WHITENED_SAMPLE_VARIANCE 0 0.3808277190261134"
+      ],
+      "cleanExit": 0,
+      "cleanReceipt": [
+        "FIXED_MODEL_MATCH true returnedComponents=2 expectedComponents=2",
+        "WHITENED_SAMPLE_VARIANCE 0 0.999999905131302",
+        "WHITENED_SAMPLE_VARIANCE 1 1.0000007623360145",
+        "WHITENED_SAMPLE_VARIANCE 2 0.999999993154418",
+        "WHITENED_SAMPLE_VARIANCE 3 1.0000002618383712",
+        "WHITENED_SAMPLE_VARIANCE 4 1.0000018303298435",
+        "WHITENED_SAMPLE_VARIANCE 5 1.0000079468161678",
+        "WHITENED_SAMPLE_VARIANCE 6 1.000018326997301",
+        "WHITENED_SAMPLE_VARIANCE 7 1.0000387748401072",
+        "WHITENED_SAMPLE_VARIANCE 8 1.0008563764369132",
+        "WHITENED_SAMPLE_VARIANCE 9 1.0008491258578498",
+        "PCA_OPTIONS_OK"
+      ]
+    },
+    {
+      "id": "consumer-model",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "replacement": "return the projections and a one-component model fitted to the same vectors",
+      "test": "PCAOptionsConsumer.swift",
+      "mutatedExit": -5,
+      "mutatedReceipt": [
+        "FIXED_MODEL_MATCH false returnedComponents=1 expectedComponents=2"
+      ],
+      "cleanExit": 0,
+      "cleanReceipt": [
+        "FIXED_MODEL_MATCH true returnedComponents=2 expectedComponents=2",
+        "WHITENED_SAMPLE_VARIANCE 0 0.999999905131302",
+        "WHITENED_SAMPLE_VARIANCE 1 1.0000007623360145",
+        "WHITENED_SAMPLE_VARIANCE 2 0.999999993154418",
+        "WHITENED_SAMPLE_VARIANCE 3 1.0000002618383712",
+        "WHITENED_SAMPLE_VARIANCE 4 1.0000018303298435",
+        "WHITENED_SAMPLE_VARIANCE 5 1.0000079468161678",
+        "WHITENED_SAMPLE_VARIANCE 6 1.000018326997301",
+        "WHITENED_SAMPLE_VARIANCE 7 1.0000387748401072",
+        "WHITENED_SAMPLE_VARIANCE 8 1.0008563764369132",
+        "WHITENED_SAMPLE_VARIANCE 9 1.0008491258578498",
+        "PCA_OPTIONS_OK"
+      ]
+    }
+  ],
+  "untypedReferences": {
+    "file": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+    "removed": "@_disfavoredOverload",
+    "test": "AlphaFunctionReferences.swift",
+    "mutatedExit": 1,
+    "mutatedReceipt": [
+      "AlphaFunctionReferences.swift:8:19: error: ambiguous use of 'transform'",
+      "AlphaFunctionReferences.swift:10:22: error: ambiguous use of 'transform'",
+      "AlphaFunctionReferences.swift:1245:22: error: ambiguous use of 'transform'"
+    ],
+    "cleanCompiler": "Apple Swift 6.4.2",
+    "cleanBuildExit": 0,
+    "generatedAlphaExpressions": 1574
+  },
+  "observer": {
+    "release": {
+      "change": [
+        "result[\"configuration\"] != \"release\"",
+        "False"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (key='configuration', value='debug')"
+    },
+    "warmups": {
+      "change": [
+        "result[\"warmups\"] != 1",
+        "False"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (key='warmups', value=0)"
+    },
+    "sample-count": {
+      "change": [
+        "result[\"samples\"] != 7",
+        "False"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (key='samples', value=6)"
+    },
+    "length": {
+      "change": [
+        "len(times) != 7",
+        "False"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (key='milliseconds', value=[1, 1, 1, 1, 1, 1])"
+    },
+    "finite": {
+      "change": [
+        " or not math.isfinite(t)",
+        ""
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (key='milliseconds', value=[1, 1, 1, 1, 1, 1, nan])"
+    },
+    "positive": {
+      "change": [
+        " or t <= 0",
+        ""
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (key='milliseconds', value=[1, 1, 1, 1, 1, 1, 0])"
+    },
+    "retained": {
+      "change": [
+        "not 1 <= result[\"selected\"] <= result[\"cap\"]",
+        "False"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (key='selected', value=0)"
+    },
+    "rss": {
+      "change": [
+        "if not match or int(match.group(1)) <= 0:",
+        "if not match:"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (timing='0 maximum resident set size')"
+    },
+    "case": {
+      "change": [
+        "if observed != case:",
+        "if False:"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_driver_retains_status_and_rejects_each_isolated_failure (test_pca_observations.PCAObservationTests.test_driver_retains_status_and_rejects_each_isolated_failure) (defect='case')"
+    },
+    "dirty-start": {
+      "change": [
+        "if status:",
+        "if False:"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_driver_retains_status_and_rejects_each_isolated_failure (test_pca_observations.PCAObservationTests.test_driver_retains_status_and_rejects_each_isolated_failure) (defect='tracked')"
+    },
+    "source": {
+      "change": [
+        "source_identity(root) != inputs or ",
+        ""
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_driver_retains_status_and_rejects_each_isolated_failure (test_pca_observations.PCAObservationTests.test_driver_retains_status_and_rejects_each_isolated_failure) (defect='digest')"
+    },
+    "revision": {
+      "change": [
+        "command([\"git\", \"rev-parse\", \"HEAD\"], root) != revision",
+        "False"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_driver_retains_status_and_rejects_each_isolated_failure (test_pca_observations.PCAObservationTests.test_driver_retains_status_and_rejects_each_isolated_failure) (defect='revision')"
+    },
+    "dirty-end": {
+      "change": [
+        "or command([\"git\", \"status\", \"--porcelain\", \"--untracked-files=all\"], root) != status",
+        "or False"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_driver_retains_status_and_rejects_each_isolated_failure (test_pca_observations.PCAObservationTests.test_driver_retains_status_and_rejects_each_isolated_failure) (defect='endDirty')"
+    },
+    "status": {
+      "change": [
+        "\"sourceSHA256\": inputs, \"status\": status",
+        "\"sourceSHA256\": inputs"
+      ],
+      "exitCode": 1,
+      "receipt": "ERROR: test_driver_retains_status_and_rejects_each_isolated_failure (test_pca_observations.PCAObservationTests.test_driver_retains_status_and_rejects_each_isolated_failure) (defect=None)"
+    },
+    "clean": {
+      "exitCode": 0,
+      "receipt": "Ran 3 tests in 1.196s; OK"
+    }
+  },
+  "claimRegions": {
+    "removed": [
+      "PCAOptions.swift",
+      "PCAVarianceTarget.swift",
+      "PCAWhitening.swift"
+    ],
+    "test": "test_pca_sources_are_whole_file_claim_regions",
+    "mutatedExit": 1,
+    "mutatedReceipt": "AssertionError: Items in the first set but not the second: all three source paths",
+    "cleanExit": 0
+  },
+  "sketchSeed": {
+    "original": "GaussianSource(seed: config.seed)",
+    "replacement": "GaussianSource(seed: config.seed &+ 1)",
+    "containsUMAPCalls": false,
+    "alpha": "44c9ffaf145a59688f420023b28cdcf87c158070",
+    "accepted": "a676d9745dec60450a2f1ff86da94824eb8b4f5e",
+    "canonicalWordsSHA256": {
+      "alpha": "7570ba842e52c422fa6c4f171e04cc22e9ef15d0371fbbd93281ff3d88a1e244",
+      "accepted": "7570ba842e52c422fa6c4f171e04cc22e9ef15d0371fbbd93281ff3d88a1e244",
+      "clean": "7570ba842e52c422fa6c4f171e04cc22e9ef15d0371fbbd93281ff3d88a1e244",
+      "seed": "f0496eba6694d3c6df03921c6aa73b35ed6e7e82821e54e72f7d20ab9e078547"
+    },
+    "raw": "sketch-seed-words.json.gz",
+    "rawFormat": "Canonical sorted compact JSON. The alpha, accepted and clean inputs were byte-identical after canonicalization. The second record contains every word of the changed-seed candidate.",
+    "verdicts": {
+      "clean": {
+        "exactSmall": {
+          "candidate": {
+            "different": 0,
+            "words": 92
+          },
+          "accepted": {
+            "different": 0,
+            "words": 92
+          }
+        },
+        "exactTall": {
+          "candidate": {
+            "different": 0,
+            "words": 596
+          },
+          "accepted": {
+            "different": 0,
+            "words": 596
+          }
+        },
+        "exactSquare": {
+          "candidate": {
+            "different": 0,
+            "words": 728
+          },
+          "accepted": {
+            "different": 0,
+            "words": 728
+          }
+        },
+        "sketchTall": {
+          "candidate": {
+            "different": 0,
+            "words": 1952
+          },
+          "accepted": {
+            "different": 0,
+            "words": 1952
+          }
+        },
+        "sketchLarge": {
+          "candidate": {
+            "different": 0,
+            "words": 9788
+          },
+          "accepted": {
+            "different": 0,
+            "words": 9788
+          }
+        },
+        "sketchWide": {
+          "candidate": {
+            "different": 0,
+            "words": 704
+          },
+          "accepted": {
+            "different": 0,
+            "words": 704
+          }
+        },
+        "uncentered": {
+          "candidate": {
+            "different": 0,
+            "words": 2904
+          },
+          "accepted": {
+            "different": 0,
+            "words": 2904
+          }
+        },
+        "noPower": {
+          "candidate": {
+            "different": 0,
+            "words": 2904
+          },
+          "accepted": {
+            "different": 0,
+            "words": 2904
+          }
+        }
+      },
+      "seed": {
+        "exactSmall": {
+          "candidate": {
+            "different": 0,
+            "words": 92
+          },
+          "accepted": {
+            "different": 0,
+            "words": 92
+          }
+        },
+        "exactTall": {
+          "candidate": {
+            "different": 0,
+            "words": 596
+          },
+          "accepted": {
+            "different": 0,
+            "words": 596
+          }
+        },
+        "exactSquare": {
+          "candidate": {
+            "different": 0,
+            "words": 728
+          },
+          "accepted": {
+            "different": 0,
+            "words": 728
+          }
+        },
+        "sketchTall": {
+          "candidate": {
+            "different": 1904,
+            "words": 1952
+          },
+          "accepted": {
+            "different": 0,
+            "words": 1952
+          }
+        },
+        "sketchLarge": {
+          "candidate": {
+            "different": 9660,
+            "words": 9788
+          },
+          "accepted": {
+            "different": 0,
+            "words": 9788
+          }
+        },
+        "sketchWide": {
+          "candidate": {
+            "different": 576,
+            "words": 704
+          },
+          "accepted": {
+            "different": 0,
+            "words": 704
+          }
+        },
+        "uncentered": {
+          "candidate": {
+            "different": 2856,
+            "words": 2904
+          },
+          "accepted": {
+            "different": 0,
+            "words": 2904
+          }
+        },
+        "noPower": {
+          "candidate": {
+            "different": 2856,
+            "words": 2904
+          },
+          "accepted": {
+            "different": 0,
+            "words": 2904
+          }
+        }
+      }
+    }
+  }
+}

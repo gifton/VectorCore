@@ -10,7 +10,8 @@ extension PCAModel {
     /// With an uncentered config, ratios describe energy about the origin.
     /// Computed Float variances are neither certified lower nor upper bounds
     /// on the variance captured by the returned directions. Randomized fitting
-    /// adds approximation error; see Docs/PCA_Options.md.
+    /// adds approximation error. See PCAWhiteningTests.uncenteredWhiteningNormalizesEnergyNotCenteredVariance
+    /// and poorSketchRetainsItsApproximationError.
     ///
     /// - Complexity: One fixed-cap fit, O(maxComponents) selection and
     ///   O(componentCount * inputDimension) prefix storage.
@@ -30,12 +31,12 @@ extension PCAModel {
                 .parameter("varianceTarget", value: String(varianceTarget))
                 .build()
         }
-        return try fit(vectors, components: maxComponents, config: config)
+        return try fit(vectors, components: maxComponents, config: config, countParameter: "maxComponents")
             .retainingVariance(varianceTarget)
     }
 
-    // Called with a validated target and a fitted model. The strict boundary
-    // and ordered Double sum are exercised by PCAVarianceTargetTests.
+    // PCAVarianceTargetTests.exactBoundaryAndNextFloat exercises the tolerance-free >=
+    // boundary. accumulationRetainsTermsLostByFloat exercises the ordered Double sum.
     internal func retainingVariance(_ target: Float) throws -> PCAModel {
         var reached: Double = 0
         for (index, ratio) in explainedVarianceRatio.enumerated() {

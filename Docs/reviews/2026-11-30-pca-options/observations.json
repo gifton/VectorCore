@@ -169,6 +169,7 @@
       "Sources/VectorCoreC/include/vc_lapack.h": "664fc37e0127d7de13b9ebd8887a5c1cbb9b5510b9769e938b21a03241eee350",
       "Sources/VectorCoreC/x86_64/vc_x86.c": "2f4db8b30e73508fdb262a62b5c16a63d7271586360754fefe59e7ad6c2ea54a"
     },
+    "status": "",
     "swift": "swift-driver version: 1.168.6 Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)\nTarget: arm64-apple-macosx27.0.0",
     "xcode": "Xcode 27.2\nBuild version 27B52",
     "macOS": "ProductName:\t\tmacOS\nProductVersion:\t\t27.0.1\nBuildVersion:\t\t26A434",

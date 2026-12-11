@@ -37,6 +37,12 @@ not stable releases. The cleanup's local full Release suite still reproduces the
 known Xcode 27.2 lost-store compiler canary failure; its required numerical reference
 checks pass separately. Release and candidate qualification remain paused.
 
+**2026-12-10 PCA development update.** The draft PCA options add a capped
+variance-target fit and optional whitening with the fitted model's variances.
+The [PCA contract](Docs/PCA_Options.md) describes the supported variance range and
+error metadata. The work is published on the [PCA development branch](https://github.com/gifton/VectorCore/tree/gifton/vectorcore-pca-options).
+Stable release preparation and candidate qualification remain paused.
+
 **2026-12-10 development update.** `Operations.umapPlacementStart` places new
 points against caller-supplied reference coordinates. Its separate bipartite
 graph supports precomputed neighbors. Stable release preparation and candidate

@@ -141,7 +141,8 @@ import Testing
             let energy = try Operations.pca(rows, varianceTarget: 0.5, maxComponents: 1, config: origin)
             PCAExtensionFixtures.expectPrefix(energy.model, of: uncentered, count: 1)
             #expect(uncentered.explainedVarianceRatio[0] > 0.5)
-            #expect(energy.projected == (try uncentered.transform(rows)))
+            let expectedProjection = try uncentered.transform(rows)
+            #expect(energy.projected == expectedProjection)
 
             rows[32] = DynamicVector([16_777_215, 1])
             let neighbor = try PCAModel.fit(rows, components: 1)

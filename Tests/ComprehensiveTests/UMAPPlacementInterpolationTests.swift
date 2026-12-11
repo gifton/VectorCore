@@ -1,0 +1,58 @@
+import Foundation
+import Testing
+@testable import VectorCore
+
+@Suite
+struct UMAPPlacementInterpolationTests {
+    // A query outside the reference set always takes the interpolation route.
+    private func supplied(_ distances: [Double], coordinates: [Float]) throws -> Double {
+        let indices = coordinates.indices.map(Int32.init)
+        let graph = try BipartiteKNNGraph(queryCount: 1, referenceCount: indices.count,
+            rowOffsets: [0, indices.count], neighborIndices: indices, distances: distances)
+        let result = try Operations.umapPlacementStart([DynamicVector([-1])],
+            referenceVectors: coordinates.indices.map { DynamicVector([Float($0)]) },
+            referenceCoordinates: coordinates, dimensions: 1, graph: graph)
+        return Double(result.coordinates[0])
+    }
+
+    @Test func parallelCosineQueriesAgreeAcrossRoundedZero() throws {
+        let axes: [[Float]] = [[1, 2, 3], [1, 1, 7]]
+        let positions = try axes.map { axis in
+            let start = try Operations.umapPlacementStart([DynamicVector(axis.map { 2 * $0 })],
+                referenceVectors: UMAPPlacementFixtures.rows([axis, [3, 1, 0]]),
+                referenceCoordinates: [0, 10], dimensions: 1, config: .init(neighbors: 2, metric: .cosine))
+            return Double(start.coordinates[0])
+        }
+        // For degree two the second weight is log₂(3) − 1.
+        let expected = 10 * (1 - 1 / log2(3.0))
+        #expect(abs(positions[0] - positions[1]) < 1e-4)
+        for position in positions { #expect(abs(position - expected) < 1e-4) }
+    }
+
+    @Test func zeroDistanceParticipatesInRowMinimum() throws {
+        // With rho = 0 the positive weights are x and x⁸. Newton's method
+        // solves x + x⁸ = 1 independently of the library's bandwidth bracket.
+        var x = 0.8
+        for _ in 0..<8 { x -= (x + pow(x, 8) - 1) / (1 + 8 * pow(x, 7)) }
+        let expected = (10 * x + 20 * pow(x, 8)) / 2
+        let position = try supplied([0, 0.5, 4], coordinates: [0, 10, 20])
+        #expect(abs(position - expected) < 1e-4)
+    }
+
+    @Test func calibratedWeightsReachTheCoordinate() throws {
+        let target = log2(3.0)
+        let expected = 10 * (target - 1) / target
+        let position = try supplied([0.5, 4], coordinates: [0, 10])
+        #expect(abs(position - expected) < 1e-4)
+    }
+
+    @Test func rowMeanFloorChangesTheCoordinate() throws {
+        // Three zero deltas already exceed log₂(5), leaving only the mean floor.
+        let last = 1.0005
+        let floor = 1e-3 * ((3 + last) / 4)
+        let weight = exp(-(last - 1) / floor)
+        let expected = 10 * weight / (3 + weight)
+        let position = try supplied([1, 1, 1, last], coordinates: [0, 0, 0, 10])
+        #expect(abs(position - expected) < 1e-5)
+    }
+}

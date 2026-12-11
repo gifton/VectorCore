@@ -2,7 +2,8 @@
 
 `Operations.umapPlacementStart` places new vectors relative to a caller-owned
 reference map. It implements **rowLocalMembershipV1**, a stateless, membership
-weighted starting-position approximation. Reference coordinates are read-only.
+weighted starting-position approximation. Reference coordinates are a by-value
+`[Float]` input. The result carries its own coordinate array.
 There is no layout optimization, seed, fitted-model object or saved state.
 Returning `UMAPResult` does not imply that refinement has run.
 
@@ -145,15 +146,16 @@ finite Float pairs.
 For a row of `m >= 1` distances, calibration is:
 
 ```text
-rho = minimum strictly positive distance, or zero if all are zero
+rho = minimum distance in the row, including zero
 delta[j] = max(0, d[j] - rho)
 z = number of zero deltas
 target = log2(Double(m) + 1)
 tolerance = 1e-5 * max(1, target)
 ```
 
-All row entries participate; there is no assumed self-neighbor to discard. If
-`z >= target`, the pre-floor bandwidth is zero. Otherwise solve
+The row minimum includes an exact zero distance even when the original vectors differ.
+This rule changed before first use of `rowLocalMembershipV1`. Every entry participates.
+When all deltas are zero or `z >= target`, the pre-floor bandwidth is zero. Otherwise solve
 `z + sum(exp(-delta[j] / sigma), positive deltas) = target` in log bandwidth.
 With `u[j] = log(delta[j])`, `p = m-z` and
 `epsilon = min(tolerance/4, (target-z)/2)`, the bracket is:
@@ -164,9 +166,16 @@ high = max(u) + log(2)
 S(ell) = z + orderedSum(exp(-exp(u[j] - ell)))
 ```
 
-Check low, then high, accepting the first residual at most tolerance. Otherwise
-require a strict bracket and accept the first qualifying midpoint in at most 64
-bisections. Missing bracket/convergence throws with the query index. Nested
+Evaluate `S(low)`, then `S(high)`, accepting an endpoint if its absolute residual
+is at most `tolerance`. The upper endpoint cannot be accepted on a solving row.
+Each positive delta contributes at least `exp(-1/2)` there, and `z >= 1`, so
+`S(high) >= 1 + (m-1) exp(-1/2)`. At `m = 2` this exceeds `(1+1e-5) log2(m+1)`
+by more than 0.021, and the lower bound grows faster for every `m >= 2`.
+
+Require a strict bracket. Evaluate `middle = low + (high - low) / 2` and accept
+the first midpoint within tolerance. If `S(middle) > target`, set `high = middle`.
+Otherwise set `low = middle`. Allow at most 64 bisections after the two endpoint
+evaluations. Missing bracket or convergence throws with the query index. Nested
 exponential overflow to infinity contributes weight zero; underflow to zero
 contributes weight one. NaNs are failures.
 
@@ -195,13 +204,18 @@ golden-ratio row at three scales, live in
 [`UMAPPlacementCalibrationTests`](../Tests/ComprehensiveTests/UMAPPlacementCalibrationTests.swift).
 [`UMAPPlacementBatchTests`](../Tests/ComprehensiveTests/UMAPPlacementBatchTests.swift)
 compares coordinate words, neighbor indices and distance words across batch sizes
-1, 2, 255, 256, 257 and 1,025.
+1, 2, 255, 256, 257 and 1,025. The 768-component fixture crosses both 256-row
+boundaries with 257 references and 257 queries. The independent test implementation
+also compares distance and coordinate words on 96-component inputs under both metrics.
+See [the ordered-arithmetic tests](../Tests/ComprehensiveTests/UMAPPlacementArithmeticTests.swift).
 
 ## Progress, cancellation and cost
 
 `UMAPPlacementProgress` is a separate `Sendable, Equatable` value. Its public
 initializer stores `stage`, `completed` and `total` unchanged, allowing synthetic
-values. The library emits the following sequence after validation:
+values. Later releases may add placement stages. Include a `default` case when
+switching over `UMAPPlacementProgress.Stage`. The library emits the following
+sequence after validation:
 
 | Stage | Units and completed counts | Routes |
 |---|---|---|
@@ -225,7 +239,8 @@ cases through 0.4.x; this addition does not change fit arithmetic or graph behav
 
 For R references, Q queries, input dimension D, output dimension L, E supplied
 edges and built degree K, supplied placement has expected work
-`O((R+Q)D + RL + EL)`, plus at most 64 calibration passes per nonmatching row.
+`O((R+Q)D + RL + EL)`, including at most 66 membership-sum evaluations per
+nonmatching row (two bracket endpoints and up to 64 bisections).
 Every call validates and indexes references. Fingerprint collisions can increase
 lookup work. Building neighbors additionally costs `O(QR(D+K))` with the initial
 sorted bounded top-k implementation. Storage is linear in packed inputs, graph

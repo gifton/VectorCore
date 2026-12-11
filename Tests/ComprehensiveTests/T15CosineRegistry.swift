@@ -168,6 +168,8 @@ enum T15CosineRegistry {
          .external("Tests/ComprehensiveTests/KNNMetricTests.swift::KNNMetricTests.cosineRejectsNonfiniteIntermediates")),
         ("Sources/VectorCore/ManifoldLearning/KNNCosine.swift::cosineGraph",
          .external("Tests/ComprehensiveTests/KNNMetricTests.swift::KNNMetricTests.cosineRejectsInvalidRows")),
+        ("Sources/VectorCore/ManifoldLearning/BipartiteKNNBuilder.swift::cosineDistance",
+         .external("Tests/ComprehensiveTests/BipartiteKNNBuilderTests.swift::BipartiteKNNBuilderTests.cosineRejectsNonfiniteDotBeforeClamping")),
         // END T15 COSINE SITES
     ]
 }

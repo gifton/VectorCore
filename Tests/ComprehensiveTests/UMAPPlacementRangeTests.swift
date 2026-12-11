@@ -41,7 +41,7 @@ struct UMAPPlacementRangeTests {
     }
 
     @Test func shapeErrorsPrecedeFiniteErrorsAndFiniteErrorsPrecedeCosineZeros() {
-        UMAPPlacementFixtures.errorContains("dimension") {
+        UMAPPlacementFixtures.errorContains("reference row 1 has inconsistent vector dimension") {
             _ = try BipartiteKNNGraph.bruteForce(UMAPPlacementFixtures.rows([[1, 2]]),
                                                 referenceVectors: UMAPPlacementFixtures.rows([[.nan, 0], [1]]), neighbors: 1)
         }
@@ -49,6 +49,27 @@ struct UMAPPlacementRangeTests {
             _ = try BipartiteKNNGraph.bruteForce(UMAPPlacementFixtures.rows([[1, 2]]),
                                                 referenceVectors: UMAPPlacementFixtures.rows([[0, 0], [.nan, 0]]),
                                                 neighbors: 1, metric: .cosine)
+        }
+    }
+
+    @Test func suppliedGraphReportsInvalidQueryLocation() throws {
+        let graph = try BipartiteKNNGraph(queryCount: 2, referenceCount: 1, rowOffsets: [0, 1, 2],
+                                          neighborIndices: [0, 0], distances: [1, 1])
+        let cases: [([Float], String)] = [
+            ([0, 0], "Cosine query row 1 is a zero vector"),
+            ([1, .infinity], "Nonfinite query row 1, component 1"),
+            ([1], "Placement query row 1 has inconsistent vector dimension")
+        ]
+        for (badQuery, message) in cases {
+            do {
+                _ = try Operations.umapPlacementStart(UMAPPlacementFixtures.rows([[1, 2], badQuery]),
+                    referenceVectors: UMAPPlacementFixtures.rows([[1, 2]]), referenceCoordinates: [3, 4],
+                    graph: graph, config: .init(metric: .cosine))
+                Issue.record("Accepted invalid query: \(message)")
+            } catch let error as VectorError {
+                #expect(error.kind == .invalidData)
+                #expect(error.context.additionalInfo["message"] == message)
+            }
         }
     }
 

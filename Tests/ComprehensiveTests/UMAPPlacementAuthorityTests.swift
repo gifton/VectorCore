@@ -29,14 +29,10 @@ struct UMAPPlacementAuthorityTests {
     @Test func duplicateReferenceVectorsKeepTheirDistinctCoordinates() throws {
         let references = UMAPPlacementFixtures.rows([[1], [1], [5]])
         let coordinates: [Float] = [0, 10, 100]
-        let vectorWords = references.map { $0.toArray().map(\.bitPattern) }
-        let coordinateWords = coordinates.map(\.bitPattern)
         let result = try Operations.umapPlacementStart(UMAPPlacementFixtures.rows([[2]]), referenceVectors: references,
                                                        referenceCoordinates: coordinates, dimensions: 1,
                                                        config: UMAPPlacementConfig(neighbors: 2))
         #expect(result.coordinates.map(\.bitPattern) == [Float(5)].map(\.bitPattern))
-        #expect(coordinates.map(\.bitPattern) == coordinateWords)
-        #expect(references.map { $0.toArray().map(\.bitPattern) } == vectorWords)
     }
 
     @Test func equalCardinalitiesStayInPlacementMode() throws {
@@ -47,7 +43,6 @@ struct UMAPPlacementAuthorityTests {
                                                        config: UMAPPlacementConfig(neighbors: 1))
         #expect(result.coordinates.map(\.bitPattern) == [Float(10), 30, 30].map(\.bitPattern))
         #expect(result.pointCount == 3 && result.dimension == 1)
-        #expect(coordinates.map(\.bitPattern) == [Float(10), 20, 30].map(\.bitPattern))
     }
 
     @Test func wholeInputValidationPrecedesExactMatchesOnSuppliedRoute() throws {

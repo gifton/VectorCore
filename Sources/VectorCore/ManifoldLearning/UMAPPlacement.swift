@@ -24,25 +24,26 @@ extension Operations {
     /// Nonmatching supplied rows are authoritative, including their distances and degree
     /// (`UMAPPlacementAuthorityTests`). They are never symmetrized or pruned.
     ///
-    /// For other rows, rho is the nearest positive distance (zero if none), memberships
+    /// For other rows, rho is the minimum stored distance, including zero. Memberships
     /// are exp(-max(0, distance-rho)/sigma), and sigma targets log₂(degree+1), with
     /// a row-only mean floor. The weighted coordinate mean uses compensated Double
     /// sums before one finite Float conversion; see `UMAPPlacementCalibrationTests`.
-    /// The contract is fixed per-query arithmetic within one binary/platform; no
-    /// cross-toolchain or cross-platform bit identity is promised.
+    /// Per-query arithmetic is fixed within one binary, platform and floating-point environment.
+    /// `correspondingRowsHaveIdenticalWords` and `wideRowsCrossReferenceAndQueryBlocks` compare batch positions.
     ///
     /// The supplied route still validates original references and constructs a per-call
-    /// exact-match index. Expected work is O((R+Q)D + RL + EL), plus at most 64 calibration
-    /// passes over each nonmatching row; hash collisions can increase lookup work.
+    /// exact-match index. Expected work is O((R+Q)D + RL + EL), with up to 66 membership-sum
+    /// evaluations per nonmatching row (two endpoints and 64 bisections). Hash collisions can increase lookup work.
     /// Building neighbors additionally costs O(QR(D+K)). Storage stays linear in packed
     /// inputs, edges and result coordinates; no dense Q×R distance matrix is allocated.
     ///
-    /// - Throws: `VectorError` for invalid counts, shapes, nonfinite values or cosine
-    ///   zero vectors. A numerical range/convergence failure throws rather than inventing
-    ///   a fallback point. Cooperative cancellation throws `CancellationError`, checked
-    ///   on entry before validation, between row blocks, and around synchronous callbacks.
-    ///   Callbacks are not retained. Empty queries validate and return no events; a
-    ///   completion callback can still cancel the return. No wall-clock latency is promised.
+    /// - Throws: Invalid counts, shapes or elements throw `VectorError` (see
+    ///   `suppliedGraphReportsInvalidQueryLocation` and `graphAndCoordinateShapeValidationPrecedesFiniteElements`).
+    ///   Numerical range or convergence failure throws `.operationFailed` (see `cosineRejectsNonfiniteDotBeforeClamping`).
+    ///   `entryCancellationPrecedesValidationAndAccess`, `nilHandlerStopsPackingAtTheNextRowBlock`
+    ///   and `everyCallbackIncludingFinalCanCancel` exercise `CancellationError` at entry, packing and callback checkpoints.
+    ///   `exactEventSequencesAndHandlerIndependence` covers empty calls and synchronous delivery.
+    ///   `callbacksAreReleasedWhenEachCallReturns` covers callback lifetime.
     public static func umapPlacementStart<Q: VectorProtocol, R: VectorProtocol>(
         _ queries: [Q], referenceVectors: [R], referenceCoordinates: [Float], dimensions: Int = 2,
         graph: BipartiteKNNGraph? = nil, config: UMAPPlacementConfig = UMAPPlacementConfig(),

@@ -43,6 +43,7 @@ allocation-free, or fastest-type guarantee. See
 | Linear projection | `PCAModel.fit`, `transform`; `Operations.pca` | Reusable model or one-shot fit-and-transform |
 | Nonlinear layout | `Operations.umap` | Coordinates from vectors or a `KNNGraph`; not a fitted out-of-sample transform |
 | UMAP curve calibration | `Operations.umapCurveParameters(spread:minDist:)` | Throwing Float `(a, b)` coefficients from the same fitter used by both layout entries |
+| UMAP starting positions | `Operations.umapPlacementStart`, `BipartiteKNNGraph`, `UMAPPlacementConfig`, `UMAPPlacementProgress` | [Stateless placement contract](UMAP_Placement.md), supplied ANN rows and global exact-match copies |
 | Graph interchange | `KNNGraph` | Validated CSR neighbor graph, including a reference brute-force builder |
 | Quantized representation | [Quantization primitives](../Sources/VectorCore/Quantization/QuantizationSchemes.swift) | Representation/conversion support, not a compressed ANN index |
 | Serialization | [Vector serialization](../Sources/VectorCore/Vectors/VectorSerialization.swift) and [binary protocols](../Sources/VectorCore/Serialization/BinaryProtocols.swift) | Vector encoding, not a database durability or migration contract |

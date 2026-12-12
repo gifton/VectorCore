@@ -230,7 +230,8 @@ def code_lines(text):
 
 def main():
     build, output, mode = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
-    assert mode in ('baseline', 'final')
+    if mode not in ('baseline', 'final'):
+        raise SystemExit(f'Expected baseline or final mode, got {mode!r}')
     fixtures = sorted(p for p in FIXTURES.glob('*.swift') if p.is_file())
     names = {p.name for p in fixtures}
     tables = [FIXTURES / 'gated-public-base.tsv', FIXTURES / 'protocol-members-base.tsv']
@@ -250,10 +251,11 @@ def main():
               'artifacts': {str(dst.relative_to(output)): sha(dst) for _, dst in snap['records']}, 'runs': [],
               'problems': []}
     # The toolchain's swiftc (A2-M8: not whatever `swiftc` is first on PATH) and the macOS SDK it needs.
-    swiftc = subprocess.run(['xcrun', '--find', 'swiftc'], capture_output=True, text=True, timeout=60).stdout.strip()
+    swiftc = subprocess.run(['xcrun', '--find', 'swiftc'], capture_output=True, text=True, timeout=60, check=True).stdout.strip()
     sdk = subprocess.run(['xcrun', '--sdk', 'macosx', '--show-sdk-path'], capture_output=True, text=True,
-                         timeout=60).stdout.strip()
-    assert swiftc and sdk, 'xcrun could not resolve swiftc or the macOS SDK'
+                         timeout=60, check=True).stdout.strip()
+    if not swiftc or not sdk:
+        raise RuntimeError('xcrun could not resolve swiftc or the macOS SDK')
     record['swiftc'], record['sdk'] = swiftc, sdk
     includes = ['-sdk', sdk, '-I', str(snap['modules']), '-Xcc', '-fmodule-map-file=' + str(snap['modulemap']),
                 '-Xcc', '-I' + str(root / 'Sources/VectorCoreC/include')]
@@ -343,7 +345,8 @@ def main():
             demangle = subprocess.run(['xcrun', 'swift-demangle', '--compact'], input='\n'.join(refs),
                                       capture_output=True, text=True, timeout=120)
             demangled = demangle.stdout.splitlines()
-            assert demangle.returncode == 0 and len(demangled) == len(refs), 'swift-demangle failed'
+            if demangle.returncode != 0 or len(demangled) != len(refs):
+                raise RuntimeError('swift-demangle failed to return one name per function reference')
             (output / 'Reachability.function_refs.txt').write_text(
                 ''.join(f'{r}\t{d}\n' for r, d in zip(refs, demangled)))
             unbound, fallbacks = binding_failures(demangled, witness)

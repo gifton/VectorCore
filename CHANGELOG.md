@@ -19,6 +19,14 @@ published tag. A dependency resolved to `0.3.3` does not receive them.
 
 ### Added
 
+- **UMAP starting positions (item 3.5).** `Operations.umapPlacementStart` adds the
+  stateless rowLocalMembershipV1 approximation, with a separate Double-distance
+  `BipartiteKNNGraph` and placement progress type. Global original-vector matches
+  copy the lowest reference's coordinate words, including when a supplied graph
+  omits it; other supplied rows remain authoritative. See the
+  [contract](Docs/UMAP_Placement.md) and [observations](Docs/UMAP_Placement_Observations.md).
+  Existing fit arithmetic and the four fit-progress stages are unchanged.
+
 - Public initializers for `Tuning` and `CalibrationProbes` (VC-F008).
   `Tuning` requires `breakEvenN >= 0` and `minChunk > 0`; raw calibration
   observations retain the existing fallback policy. The ordinary-import

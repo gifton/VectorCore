@@ -8,8 +8,8 @@ trailing parenthetical and Rows are the rows of this document whose Source names
 every entry whose title starts with "Breaking" with its rows; an entry with no row is listed as `none`, never hidden.
 Source keys follow index order when their indexed entries carry over by title. The recorded editorial deferrals
 retain their literal keys. A new attribution conflict stops regeneration while the previous index is still available.
-The header's row-count table is recomputed from the sections. `--check` exits 1 when the committed guide differs from
-the regenerated text (Scripts/ci/tests/test_downstream_appendices.py runs it); `--write` regenerates the guide.
+The header's row-count table is recomputed from the sections. `--check` verifies that the guide is current and that
+Added, Changed and API entries name existing body rows, with one named exception. `--write` can seed an unmapped entry.
 """
 import argparse
 from collections import defaultdict
@@ -21,16 +21,22 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / 'Docs/superpowers/execution/2026-09-18-vectorcore-stabilization/DOWNSTREAM_UPGRADES.md'
 CHANGELOG = ROOT / 'CHANGELOG.md'
-TASK = r'(?:[A-Z]\d{2}|#\d+)'
+TASK = r'(?:[A-Z]\d{2}|#\d+|item \d+(?:\.\d+)+)'
+SOURCE_TASK = re.compile(r'(?:\b|(?=#))' + TASK + r'(?!\w|\.\d)')
 TRAILING_TASKS = re.compile(r'\((' + TASK + r'(?:,\s*' + TASK + r')*)\)\.?\s*$')
+H3 = re.compile(r'^ {0,3}###(?=[ \t]|$)(.*?)(?:[ \t]+#+)?[ \t]*$')
 TABLE_HEADER = re.compile(r'^(?P<heading> {0,3}\|?[ \t]*ID[ \t]*\|[^\n]*)\n(?P<rule>[ \t:|-]+)$', re.M)
 CELL = r'(?:\\[^\n]|[^\\|\n])*'
 # Source precedes Tag in both layouts, including the CB-19 row that omits its Symbols cell.
 ROW = re.compile(r'^ {0,3}\|?[ \t]*(?P<id>(?!CL-)[A-Z]+-\d+)[ \t]*\|'
                  rf'(?:{CELL}\|){{2,3}}?(?P<source>{CELL})\|{CELL}\|?[ \t]*$', re.M)
 CL_KEY = re.compile(r'\bCL-\d+\b')
-APPENDIX_ROW = re.compile(r'^\| (CL-\d+) \| (\w+) \| (.+?) \| (.*?) \| (.*?) \|$', re.M)
+# Read Task and Rows from the right so a title written with an unescaped pipe by an older generator can carry over.
+APPENDIX_ROW = re.compile(r'^\| (CL-\d+) \| (.*?) \| (.+) \| (.*?) \| (.*?) \|$', re.M)
 SECTION_TABLE = re.compile(r'^\| Section \| Rows \|\n\|---\|---\|\n(?:\|.*\|\n)+', re.M)
+
+# O03 removed redundant internal allocations and preserved the public call contract.
+ROW_EXEMPTIONS = {('Changed', 'Redundant storage detaches and unused result-array initializations are removed (O03).')}
 
 # Literal citations retained for the attribution decisions recorded on PR 78.
 # Remove a row here when its Source and Appendix A mapping have been reconciled.
@@ -44,6 +50,10 @@ DEFERRED_SOURCE_KEYS = {
 
 class AttributionNeedsReview(ValueError):
     """The proposed index cannot establish the attribution of a Source cell."""
+
+
+class MissingDownstreamRows(ValueError):
+    """A consumer-facing changelog entry refers to a missing body row."""
 
 
 @dataclass
@@ -61,7 +71,7 @@ def unreleased_bullets(changelog):
     start = changelog.index('## [Unreleased]')
     end = changelog.find('\n## [', start + 1)
     text = changelog[start:end if end != -1 else len(changelog)]
-    bullets, section, current = [], None, None
+    bullets, section, current = [], '', None
 
     def close():
         nonlocal current
@@ -70,9 +80,9 @@ def unreleased_bullets(changelog):
             current = None
 
     for line in text.splitlines():
-        if line.startswith('### '):
+        if heading := H3.fullmatch(line):
             close()
-            section = line[4:].strip()
+            section = heading[1].strip()
         elif line.startswith('- '):
             close()
             current = [section, line[2:]]
@@ -96,6 +106,11 @@ def task_ids(title):
 
 def normalize(title):
     return re.sub(r'[`*]', '', title).strip().rstrip('.').lower()
+
+
+def _table_cell(text):
+    # A GFM table consumes one backslash before each literal pipe, including inside a code span.
+    return text.replace('|', r'\|')
 
 
 def _source_rows(guide):
@@ -160,7 +175,8 @@ def _rewrite_source_keys(guide, source_rows, entries, previous, carried_keys):
 
 
 def rows_for_tasks(tasks, sources):
-    found = {key for key, source in sources.items() if any(re.search(r'\b' + re.escape(task) + r'\b', source) for task in tasks)}
+    wanted = set(tasks)
+    found = {key for key, source in sources.items() if wanted.intersection(SOURCE_TASK.findall(source))}
     return sorted(found, key=lambda key: (key.split('-')[0], int(key.split('-')[1])))
 
 
@@ -168,6 +184,7 @@ def _carry_over(guide):
     previous = {}
     appendix = guide[guide.index('## Appendix A.'):guide.index('## Appendix B.')]
     for key, section, title, task, rows in APPENDIX_ROW.findall(appendix):
+        title = title.replace(r'\|', '|')
         if not rows.startswith('none'):
             rows = ', '.join(dict.fromkeys(row.strip() for row in rows.split(',')))
         previous[normalize(title)] = (key, task, rows)
@@ -201,7 +218,21 @@ def _section_label(heading):
     return 'Appendix E. Limitations'
 
 
-def regenerate(guide, changelog):
+def _check_downstream_rows(entries, sources):
+    problems = []
+    for key, bullet, _, rows in entries:
+        if bullet.section not in {'Added', 'Changed', 'API'}:
+            continue
+        if rows == 'none' and (bullet.section, bullet.title) in ROW_EXEMPTIONS:
+            continue
+        missing = [row for row in map(str.strip, rows.split(',')) if row not in sources]
+        if missing:
+            problems.append(f"{key} ({bullet.section}): {bullet.title} (missing rows: {', '.join(missing) or 'none'})")
+    if problems:
+        raise MissingDownstreamRows('Appendix A needs a downstream row for each entry:\n  ' + '\n  '.join(problems))
+
+
+def regenerate(guide, changelog, *, check_rows=False):
     bullets = unreleased_bullets(changelog)
     previous = _carry_over(guide)
     source_rows = list(_source_rows(guide))
@@ -219,6 +250,9 @@ def regenerate(guide, changelog):
             mapped = rows_for_tasks(tasks, sources) if tasks else []
             rows = ', '.join(mapped) if mapped else 'none'
         entries.append((f'CL-{index:02d}', bullet, task, rows))
+    guide = _rewrite_source_keys(guide, source_rows, entries, previous, carried_keys)
+    if check_rows:
+        _check_downstream_rows(entries, sources)
     appendix_a = ['## Appendix A. CHANGELOG `[Unreleased]` entry index (CL keys)', '',
                   'CL keys number the top-level bullets of `CHANGELOG.md` `[Unreleased]` at the current commit, in order; the entry '
                   'title is the stable anchor (a key moves when an entry is inserted before it). Task and Rows carry over from the '
@@ -230,7 +264,7 @@ def regenerate(guide, changelog):
                   'stale.', '',
                   '| Key | Section | Entry (title as written) | Task (commit) | Rows |', '|---|---|---|---|---|']
     for key, bullet, task, rows in entries:
-        appendix_a.append(f'| {key} | {bullet.section} | {bullet.title} | {task} | {rows} |')
+        appendix_a.append(f'| {key} | {_table_cell(bullet.section)} | {_table_cell(bullet.title)} | {task} | {rows} |')
     breaking = [(key, bullet, rows) for key, bullet, task, rows in entries if bullet.breaking]
     unmapped = sum(1 for _, _, rows in breaking if rows == 'none')
     appendix_b = ['## Appendix B. CHANGELOG Breaking lines mapped to rows', '',
@@ -239,8 +273,7 @@ def regenerate(guide, changelog):
                      if unmapped else 'every one has at least one row.'), '',
                   '| CHANGELOG entry | Title | Rows |', '|---|---|---|']
     for key, bullet, rows in breaking:
-        appendix_b.append(f'| {key} | {bullet.title} | {rows} |')
-    guide = _rewrite_source_keys(guide, source_rows, entries, previous, carried_keys)
+        appendix_b.append(f'| {key} | {_table_cell(bullet.title)} | {rows} |')
     head = guide[:guide.index('## Appendix A.')]
     tail = guide[guide.index('## Appendix C.'):]
     text = head + '\n'.join(appendix_a) + '\n\n' + '\n'.join(appendix_b) + '\n\n' + tail
@@ -257,8 +290,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     current = GUIDE.read_text()
     try:
-        regenerated = regenerate(current, CHANGELOG.read_text())
-    except AttributionNeedsReview as error:
+        regenerated = regenerate(current, CHANGELOG.read_text(), check_rows=args.check)
+    except (AttributionNeedsReview, MissingDownstreamRows) as error:
         print(error, file=sys.stderr)
         return 1
     if args.write:

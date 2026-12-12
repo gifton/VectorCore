@@ -185,6 +185,151 @@ class CommittedGuideTests(unittest.TestCase):
         self.command('--write')
         self.assertEqual(self.guide.read_bytes(), current)
 
+    def test_check_rejects_unmapped_added_changed_and_api_entries(self):
+        for section in ('Added', 'Changed', 'API'):
+            with self.subTest(section=section):
+                # O03's historical exemption applies only to its named internal storage change.
+                title = 'Independent consumer entry (O03).'
+                self.guide.write_text(GUIDE)
+                self.changelog.write_text(CHANGELOG.replace('## [0.3.3]',
+                    f'### {section}\n\n- **{title}** Body.\n\n## [0.3.3]'))
+                self.command('--write')
+                output = self.command('--check', expected=1)
+                self.assertIn(title, output)
+                self.assertIn(section, output)
+
+    def test_unmapped_title_with_a_pipe_is_reported_after_write(self):
+        guide = self.guide.read_text()
+        changelog = self.changelog.read_text()
+        for expression in ('read | write', r'read \| write'):
+            with self.subTest(expression=expression):
+                title = f'An option using the expression `{expression}`.'
+                self.guide.write_text(guide)
+                self.changelog.write_text(changelog.replace('## [0.3.3]',
+                    f'### Added\n\n- **{title}** Example.\n\n## [0.3.3]', 1))
+                self.command('--write')
+                self.assertIn(title, self.command('--check', expected=1))
+
+    def test_required_headings_accept_optional_atx_closing_hashes(self):
+        guide = self.guide.read_text()
+        changelog = self.changelog.read_text()
+        title = 'A new consumer option.'
+        for section, heading in [('Added', '### Added ###'), ('Changed', '  ### Changed  ##'),
+                                 ('API', '###\tAPI\t# \t')]:
+            with self.subTest(heading=heading):
+                self.guide.write_text(guide)
+                self.changelog.write_text(changelog.replace('## [0.3.3]',
+                    f'{heading}\n\n- **{title}** Example.\n\n## [0.3.3]', 1))
+                self.command('--write')
+                self.assertIn(f'({section}): {title}', self.command('--check', expected=1))
+
+    def test_mapped_pipe_title_round_trips_in_both_appendices(self):
+        for expression, escaped in [('read | write', r'read \| write'), (r'read \| write', r'read \\| write')]:
+            with self.subTest(expression=expression):
+                title = f'Breaking changes for `{expression}`.'
+                cell = f'Breaking changes for `{escaped}`.'
+                self.guide.write_text(GUIDE)
+                self.changelog.write_text(CHANGELOG.replace('## [0.3.3]',
+                    f'### API\n\n- **{title}** Example.\n\n## [0.3.3]'))
+                self.command('--write')
+                guide = self.guide.read_text()
+                seed = f'| CL-05 | API | {cell} | none | none |'
+                self.assertIn(seed, guide)
+                row = '| BH-03 | New option. | Choose a mode. | Mode selection | stated |'
+                mapped = f'| CL-05 | API | {cell} | Mode selection | BH-03 |'
+                last = row_line(guide, 'BH-02')
+                self.guide.write_text(guide.replace(last, last + '\n' + row).replace(seed, mapped))
+                self.command('--write')
+                guide = self.guide.read_text()
+                self.assertIn(mapped, guide)
+                self.assertIn(f'| CL-05 | {cell} | BH-03 |', guide)
+                self.check_idempotence()
+
+    def test_write_preserves_a_mapping_from_a_legacy_unescaped_title(self):
+        title = 'Breaking changes for `read | write`.'
+        self.guide.write_text(GUIDE.replace('Breaking: no task here', title))
+        self.changelog.write_text(CHANGELOG.replace('Breaking: no task here.', title))
+        self.command('--write')
+        cell = r'Breaking changes for `read \| write`.'
+        self.assertIn(f'| CL-03 | Changed | {cell} | T07 (fedcba9) | BH-02, CB-01 |', self.guide.read_text())
+        self.check_idempotence()
+
+    def test_removed_placement_body_row_is_reported_after_write(self):
+        guide = self.guide.read_text()
+        self.guide.write_text(guide.replace(row_line(guide, 'NA-18') + '\n', '', 1))
+        self.command('--write')
+        output = self.command('--check', expected=1)
+        self.assertIn('UMAP starting positions (item 3.5).', output)
+        self.assertIn('NA-18', output)
+
+    def test_required_entries_report_a_missing_id_alongside_a_real_row(self):
+        guide = self.guide.read_text()
+        changelog = self.changelog.read_text()
+        entry = next(line for line in guide.splitlines() if ' | UMAP starting positions (item 3.5). | ' in line)
+        for section in ('Added', 'Changed', 'API'):
+            with self.subTest(section=section):
+                self.guide.write_text(guide.replace(entry, entry.replace(' | NA-18 |', ' | NA-18, NA-999 |')))
+                self.changelog.write_text(changelog.replace('### Added', f'### {section}', 1))
+                self.command('--write')
+                output = self.command('--check', expected=1)
+                self.assertIn(f'({section}): UMAP starting positions (item 3.5).', output)
+                self.assertIn('NA-999', output)
+
+    def test_placement_row_and_named_o03_exception_pass(self):
+        guide = self.guide.read_text()
+        self.assertIn('`Operations.umapPlacementStart`', row_line(guide, 'NA-18'))
+        self.assertRegex(guide, r'\| Added \| UMAP starting positions \(item 3\.5\)\. \| [^|\n]+ \| NA-18 \|')
+        self.assertIn('| Changed | Redundant storage detaches and unused result-array initializations are removed '
+                      '(O03). | O03 | none |', guide)
+        self.check_idempotence()
+
+    def test_new_item_number_maps_to_its_source_row(self):
+        self.guide.write_text(GUIDE.replace('E02 (0123456)', 'E02 (0123456), item 3.5'))
+        self.changelog.write_text(CHANGELOG)
+        self.command('--write')
+        self.changelog.write_text(CHANGELOG.replace('### Added\n',
+            '### Added\n\n- **UMAP starting positions (item 3.5).** Body.\n'))
+        self.command('--write')
+        self.assertIn('| CL-01 | Added | UMAP starting positions (item 3.5). | item 3.5 | BH-02 |', self.guide.read_text())
+        self.check_idempotence()
+
+    def test_auto_mapping_requires_the_complete_dotted_item(self):
+        for source, entry, expected in [('3.6.1', '3.6', False), ('3.6', '3.6.1', False),
+                                        ('3.6.1', '3.6.2', False), ('3.6.1', '3.6.1', True)]:
+            with self.subTest(source=source, entry=entry):
+                row = f'| BH-03 | New method. | Call it. | item {source}. | stated |'
+                last = row_line(GUIDE, 'BH-02')
+                self.guide.write_text(GUIDE.replace(last, last + '\n' + row))
+                title = f'An additional method (item {entry}).'
+                self.changelog.write_text(CHANGELOG.replace('## [0.3.3]', f'### Added\n\n- **{title}**\n\n## [0.3.3]'))
+                self.command('--write')
+                if expected:
+                    self.assertIn(f'| {title} | item {entry} | BH-03 |', self.guide.read_text())
+                    self.check_idempotence()
+                else:
+                    self.assertIn(title, self.command('--check', expected=1))
+                    self.assertIn(f'| {title} | item {entry} | none |', self.guide.read_text())
+
+    def test_documentation_only_provider_hooks_needs_a_row_under_api(self):
+        text = self.changelog.read_text()
+        start = text.index('- **Provider hooks.**')
+        end = text.index('\n\n', start)
+        self.changelog.write_text(text[:start] + '### API\n\n' + text[start:end] + '\n\n### Documentation' + text[end:])
+        self.command('--write')
+        self.assertIn('(API): Provider hooks.', self.command('--check', expected=1))
+
+    def test_issue_and_letter_task_ids_still_map_as_complete_ids(self):
+        title = 'Consumer options (X99, #73).'
+        extra = ['| BH-03 | Third. | Do. | X99. | stated |',
+                 '| BH-04 | Fourth. | Do. | issue #73. | stated |',
+                 '| BH-06 | Another change. | Do. | X990, #730. | stated |']
+        last = row_line(GUIDE, 'BH-02')
+        self.guide.write_text(GUIDE.replace(last, '\n'.join([last, *extra])))
+        self.changelog.write_text(CHANGELOG.replace('## [0.3.3]', f'### Added\n\n- **{title}**\n\n## [0.3.3]'))
+        self.command('--write')
+        self.assertIn(f'| {title} | X99, #73 | BH-03, BH-04 |', self.guide.read_text())
+        self.check_idempotence()
+
     def test_check_rejects_and_write_repairs_a_wrong_source_key(self):
         self.guide.write_text(GUIDE.replace('Behaviour.', 'Behaviour described in detail. ' * 8))
         self.changelog.write_text(CHANGELOG)
@@ -322,8 +467,7 @@ class CommittedGuideTests(unittest.TestCase):
         self.changelog.write_text(CHANGELOG)
         self.command('--write')
         current = self.guide.read_text()
-        widget = '- **`Widget` (S01).** Body.'
-        inserted = CHANGELOG.replace(widget, '- **Independent entry.**\n\n' + widget)
+        inserted = CHANGELOG.replace('### Added\n', '### Documentation\n\n- **Independent entry.**\n\n### Added\n', 1)
         self.changelog.write_text(inserted)
         self.command('--check', expected=1)
         self.command('--write')

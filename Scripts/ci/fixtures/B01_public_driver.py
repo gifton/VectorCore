@@ -63,7 +63,8 @@ def main():
     fixture = Path(__file__).resolve().parent
     root = fixture.parents[2]
     objects = products.link_objects(bin_path, ['VectorCore', 'VectorCoreC'])
-    assert any('vc_lapack' in x.name for x in products.source_objects(bin_path, 'VectorCoreC'))
+    if not any('vc_lapack' in x.name for x in products.source_objects(bin_path, 'VectorCoreC')):
+        raise RuntimeError('Missing vc_lapack object in VectorCoreC')
     modules = products.module_search_path(bin_path)
     modulemap = products.module_map(bin_path, 'VectorCoreC')
     common = ['/usr/bin/swiftc', '-swift-version', '6', '-strict-concurrency=complete',
@@ -73,11 +74,13 @@ def main():
     run(common + ['-parse-as-library', str(fixture / 'B01PublicConsumer.swift'),
                   *map(str, objects), '-framework', 'Accelerate', '-o', str(executable)], a.output, 'positive-compile')
     result = run([str(executable)], a.output, 'positive-run')
-    assert 'B01_PUBLIC_COMPLETE' in result
+    if 'B01_PUBLIC_COMPLETE' not in result:
+        raise RuntimeError('Missing B01_PUBLIC_COMPLETE marker')
     for flag in ['B01_FIXED', 'B01_DYNAMIC', 'B01_OPTIMIZED', 'B01_INT8']:
         result = run(common + ['-typecheck', '-D', flag, str(fixture / 'B01BareConformanceNegative.swift')],
                      a.output, 'negative-' + flag, expect_success=False)
-        assert 'requires that' in result and ('BinaryEncodable' in result or 'BinaryDecodable' in result)
+        if 'requires that' not in result or not ('BinaryEncodable' in result or 'BinaryDecodable' in result):
+            raise RuntimeError(f'{flag} missed the binary conformance diagnostic')
     files = objects + [modulemap]
     for entry in sorted(modules.glob('VectorCore.*swiftmodule*')):
         files += sorted(x for x in entry.rglob('*') if x.is_file()) if entry.is_dir() else [entry]

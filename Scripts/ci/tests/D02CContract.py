@@ -67,7 +67,8 @@ for _line, _flag in (('%5 = add nsw i32 %3, %4', True), ('%5 = add nuw nsw i32 %
                      ('%5 = sub nsw <4 x i32> %a, %b', True), ('%5 = add i32 %3, %4', False),
                      ('%5 = add nuw i32 %3, %4', False), ('%5 = mul nsw i32 %3, %4', False),
                      ('%5 = add nsw i64 %3, %4', False)):
-    assert bool(IR_SIGNED_ADD.search(_line)) == _flag, _line
+    if bool(IR_SIGNED_ADD.search(_line)) != _flag:
+        raise ValueError(f'Unexpected signed arithmetic classification: {_line}')
 
 active = None
 
@@ -228,7 +229,8 @@ def link(runner, name, config, variant, sources, objects, include_dirs, cxx=Fals
 def macros(runner, config):
     status, text = runner.run(f'macros-{config}', ['xcrun', 'clang', *CONFIGS[config], '-dM', '-E', '-x', 'c',
                                                    '/dev/null'], COMPILE_DEADLINE)
-    assert status == 0, f'macros-{config}'
+    if status != 0:
+        raise RuntimeError(f'macros-{config} failed with exit status {status}')
     defined = set(re.findall(r'#define (\w+)', text))
     return {name: name in defined for name in ('__ARM_NEON', '__ARM_FEATURE_DOTPROD', '__AVX2__', '__aarch64__')}
 

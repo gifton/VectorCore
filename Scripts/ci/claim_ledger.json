@@ -33420,6 +33420,29 @@
     "originalFingerprint": null,
     "origin": "Consumer cosine graph metric, 2026-11-23"
    }
+  },
+  {
+   "id": "UMAP-PLACEMENT-API-01",
+   "path": "Docs/API_Overview_Map.md",
+   "symbol": "section VectorCore API overview::section Operations by purpose",
+   "fingerprint": "40e749882c01cee5",
+   "statement": "| umap starting positions | `operations.umapplacementstart`, `bipartiteknngraph`, `umapplacementconfig`, `umapplacementprogress` | [stateless placement contract](umap_placement.md), supplied ann rows and global exact-match copies |",
+   "kind": "markdown",
+   "lineHint": 46,
+   "category": "robustness",
+   "disposition": "retained",
+   "evidence": {
+    "kind": "adjacent-invariant",
+    "reference": "UMAPPlacement.swift constructs a global UMAPExactMatchIndex and copies coordinate elements before the alternative supplied-row calibration branch; BipartiteKNNGraph stores separate query/reference counts and Double distances",
+    "domain": "stateless starting positions, validated supplied rows and exact original-vector matches",
+    "limitations": "Covered by UMAPPlacementExactMatchTests.lowestGlobalMatchOverridesOmittedOrConflictingNeighbors and UMAPPlacementAuthorityTests.nonmatchingSuppliedRowsIgnoreRecomputedDistancesAndConfiguredDegree; the API map links their full contract."
+   },
+   "acceptedContract": null,
+   "history": {
+    "originalStatement": null,
+    "originalFingerprint": null,
+    "origin": "Item 3.5 placement, 2026-11-30"
+   }
   }
  ],
  "bodyPinDescribers": [

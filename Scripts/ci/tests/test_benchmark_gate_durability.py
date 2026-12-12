@@ -2,6 +2,7 @@
 import ast
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -147,6 +148,46 @@ def probe_reporting(case, root):
 
 
 class BenchmarkGateDurability(unittest.TestCase):
+    def test_selection_driver_rejects_an_empty_selected_case_set_in_every_mode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binary = root / 'benchmark'
+            binary.write_text(f'#!{sys.executable}\n'
+                              'import json, sys\nfrom pathlib import Path\n'
+                              'output = Path(sys.argv[sys.argv.index("--out") + 1])\n'
+                              'output.write_text(json.dumps({"results": [], "metadata": {}, "failures": []}))\n')
+            binary.chmod(0o755)
+            for mode in ([], ['-O'], ['-OO']):
+                with self.subTest(mode=mode):
+                    output = root / ('normal' if not mode else mode[0])
+                    result = subprocess.run([sys.executable, '-B', *mode, str(HERE / 'test_benchmark_selection.py'),
+                                             str(binary), '--output', str(output)], capture_output=True, text=True, timeout=15)
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn('dot-optimized-512', result.stderr)
+                    self.assertFalse((output / 'dot-exclude-512').exists())
+                    self.assertNotIn('V02_SELECTION_COMPLETE', result.stdout)
+
+    def test_d02_macro_command_rejects_partial_output_under_optimization(self):
+        program = ('import runpy, sys\nfrom pathlib import Path\n'
+                   'd02 = runpy.run_path(sys.argv[1])\n'
+                   'print(d02["macros"](d02["Runner"](Path(sys.argv[2])), "neon"))\n')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            xcrun = root / 'xcrun'
+            xcrun.write_text('#!/bin/sh\necho "#define __ARM_NEON 1"\nexit 23\n')
+            xcrun.chmod(0o755)
+            env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ['PATH'])
+            for mode in ([], ['-O'], ['-OO']):
+                with self.subTest(mode=mode):
+                    output = root / ('normal' if not mode else mode[0])
+                    (output / 'logs').mkdir(parents=True)
+                    result = subprocess.run([sys.executable, '-B', *mode, '-c', program,
+                                             str(HERE / 'D02CContract.py'), str(output)],
+                                            env=env, capture_output=True, text=True, timeout=15)
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn('macros-neon', result.stderr)
+                    self.assertIn('#define __ARM_NEON 1', (output / 'logs/macros-neon.log').read_text())
+
     def run_probe(self, driver, case, optimization):
         return subprocess.run([sys.executable, '-B', *optimization, str(Path(__file__).resolve()),
                                '--probe', driver, case], capture_output=True, text=True, timeout=15)
@@ -173,10 +214,21 @@ class BenchmarkGateDurability(unittest.TestCase):
             result = self.run_probe('contracts', 'repaired-valid', optimization)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_runtime_asserts_cannot_return_in_the_benchmark_drivers(self):
-        for path in (*DRIVERS, REPORTING):
+    def test_python_scripts_reject_optimizable_assert_statements(self):
+        scripts = HERE.parents[1]
+        for path in sorted(scripts.rglob('*.py')):
+            tree = ast.parse(path.read_text())
+            if 'tests' in path.relative_to(scripts).parts:
+                # Directly invoked benchmark CLIs also have test_ names, but declare no unittest cases.
+                suite = any(isinstance(node, ast.ClassDef) and any(
+                    ast.unparse(base) in {'unittest.TestCase', 'TestCase'} for base in node.bases) for node in tree.body)
+                fixture = path.name.endswith('_fixture.py') and all(
+                    isinstance(node, (ast.Import, ast.ImportFrom, ast.ClassDef, ast.FunctionDef)) or
+                    isinstance(node, (ast.Assign, ast.Expr)) and isinstance(node.value, ast.Constant) for node in tree.body)
+                if (path.name.startswith('test_') and suite) or fixture:
+                    continue
             with self.subTest(driver=path.name):
-                assertions = [node.lineno for node in ast.walk(ast.parse(path.read_text())) if isinstance(node, ast.Assert)]
+                assertions = [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assert)]
                 self.assertEqual(assertions, [], f'{path}: optimization removes assert gates at {assertions}')
 
 

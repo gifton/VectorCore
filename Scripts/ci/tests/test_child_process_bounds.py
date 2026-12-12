@@ -98,7 +98,7 @@ def unbounded_subprocess_calls(source, filename="<source>"):
 class ChildProcessBoundsTests(unittest.TestCase):
     def test_python_subprocess_calls_require_explicit_timeouts(self):
         violations = []
-        for path in sorted((ROOT / "Scripts" / "ci").rglob("*.py")):
+        for path in sorted((ROOT / "Scripts").rglob("*.py")):
             for line, name in unbounded_subprocess_calls(path.read_text(), str(path)):
                 violations.append(f"{path.relative_to(ROOT)}:{line}: subprocess.{name}")
         self.assertEqual(violations, [], "\n".join(violations))
@@ -118,7 +118,7 @@ class ChildProcessBoundsTests(unittest.TestCase):
 
     def test_swift_drivers_do_not_use_unbounded_waits_or_pipe_reads(self):
         violations, scanned = [], []
-        for directory in (ROOT / "Tests", ROOT / "Scripts" / "ci"):
+        for directory in (ROOT / "Tests", ROOT / "Scripts"):
             for path in sorted(directory.rglob("*.swift")):
                 source = path.read_text()
                 # T10 moved every test-binary launch into ChildProbeLauncher.swift (posix_spawn), so
@@ -137,9 +137,9 @@ class ChildProcessBoundsTests(unittest.TestCase):
         self.assertIn("ChildProbeLauncher.swift", names)
         self.assertGreaterEqual(len(scanned), 20)
 
-    def test_python_ci_waits_require_explicit_deadlines(self):
+    def test_python_waits_require_explicit_deadlines(self):
         violations = []
-        for path in sorted((ROOT / "Scripts" / "ci").rglob("*.py")):
+        for path in sorted((ROOT / "Scripts").rglob("*.py")):
             tree = ast.parse(path.read_text(), filename=str(path))
             for call in ast.walk(tree):
                 if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
@@ -274,7 +274,7 @@ class TimeoutAssertionPatternTests(unittest.TestCase):
 
     def test_swift_repository_has_no_forbidden_timeout_assertion_pattern(self):
         violations, checks = [], 0
-        for directory in (ROOT / "Tests", ROOT / "Scripts" / "ci"):
+        for directory in (ROOT / "Tests", ROOT / "Scripts"):
             for path in sorted(directory.rglob("*.swift")):
                 source = path.read_text()
                 checks += timeout_checks(source)

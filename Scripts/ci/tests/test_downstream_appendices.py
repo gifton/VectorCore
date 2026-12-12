@@ -5,17 +5,20 @@ then added about thirty entries, so the keys pointed at the wrong bullets and 19
 generator (Scripts/ci/downstream_appendices.py) derives Appendix A (one row per top-level bullet, title as the stable
 anchor, Task and Rows carried over by title or mapped by the task ids in the title) and Appendix B (every Breaking
 entry with its rows, unmapped ones listed as `none`) from the CHANGELOG at the current commit, and recomputes the
-header's row-count table. `--check` fails when the committed guide differs from the regenerated text, so the index
-cannot drift again; `--write` regenerates it. The parser and the mapping are pinned on fixtures here.
+header's row-count table. Attributable citations follow their indexed entries. Recorded deferrals keep their keys.
+The command-line fixtures exercise changed entry positions, Markdown layout, duplicate rows and attribution review.
 
 LIMITS: Task and Rows for an entry whose title changed are carried over only when the first 48 normalized characters
-still match; otherwise they come from the task ids in the title, or are `none`. A row's Source must name the task id
-as a word (`S01`), as every existing row does. Bodies are not parsed for ids.
+still match; otherwise they come from the task ids in the title, or are `none`. Mapping a new entry by task id
+requires a whole-word match in Source. Narrative citations are reviewed against the changelog separately.
 """
 from pathlib import Path
 import importlib.util
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -60,15 +63,15 @@ GUIDE = """# Guide
 
 ## 1. Compile-breaking: removed or renamed public API
 
-| ID | Change | Consumer action | Source | Tag |
-|---|---|---|---|---|
-| CB-01 | Removed thing. | Do. | S01 (abc1234); CL-01 | stated |
+| ID | Change | Consumer action | Symbols | Source | Tag |
+|---|---|---|---|---|---|
+| CB-01 | Removed thing (CL-01). | Do. | `Widget` | S01 (abc1234); CL-01 / CL-03 | stated |
 
 ## 3. Behaviour changes with no compile error (the dangerous list)
 
 | ID | Change | Consumer action | Source | Tag |
 |---|---|---|---|---|
-| BH-01 | Behaviour. | Do. | R05 (def5678) | stated |
+| BH-01 | Behaviour. | Do. | R05 (def5678); CL-02 | stated |
 | BH-02 | Other. | Do. | E02 (0123456) | observed |
 
 ## Appendix A. CHANGELOG `[Unreleased]` entry index (CL keys)
@@ -77,7 +80,8 @@ old intro
 
 | Key | Section | Entry (title as written) | Task (commit) | Rows |
 |---|---|---|---|---|
-| CL-01 | Changed | Breaking: no task here | T07 (fedcba9) | BH-02, CB-01 |
+| CL-01 | Added | `Widget` (S01). | S01 | CB-01 |
+| CL-03 | Changed | Breaking: no task here | T07 (fedcba9) | BH-02, CB-01 |
 
 ## Appendix B. CHANGELOG Breaking lines mapped to rows
 
@@ -104,12 +108,31 @@ class ParserTests(unittest.TestCase):
 
 
 class RenderTests(unittest.TestCase):
+    def test_inserted_bullet_renumbers_multiple_source_keys_and_limitations(self):
+        m = load()
+        guide = GUIDE + """
+## Appendix E. Limitations
+
+| ID | Limitation | Meaning | Source | Tag |
+|---|---|---|---|---|
+| LM-01 | Earlier limit. | See the record. | **2026-12-08 amendment.** L04; see CL-05 for the measurements. | stated |
+"""
+        changelog = CHANGELOG.replace('## [0.3.3]', '- **Measurements (L04).** Body.\n\n## [0.3.3]')
+        current = m.regenerate(guide, changelog)
+        inserted = changelog.replace('### Added', '### Added\n\n- **New entry.** Body.')
+        text = m.regenerate(current, inserted)
+        self.assertIn('| CB-01 | Removed thing (CL-01). | Do. | `Widget` | S01 (abc1234); CL-02 / CL-04 | stated |', text)
+        self.assertIn('| CL-06 | Changed | Measurements (L04). | L04 | LM-01 |', text)
+        self.assertIn('| **2026-12-08 amendment.** L04; see CL-06 for the measurements. | stated |', text)
+        self.assertIn('| BH-02 | Other. | Do. | E02 (0123456) | observed |', text)
+        self.assertEqual(m.regenerate(text, inserted), text)
+
     def test_carry_over_mapping_and_unmapped_breaking(self):
         m = load()
         text = m.regenerate(GUIDE, CHANGELOG)
         a = text[text.index('## Appendix A.'):text.index('## Appendix B.')]
         b = text[text.index('## Appendix B.'):text.index('## Appendix C.')]
-        self.assertIn('| CL-01 | Added | `Widget` (S01). | S01 | CB-01 |', a)                       # mapped by task id
+        self.assertIn('| CL-01 | Added | `Widget` (S01). | S01 | CB-01 |', a)
         self.assertIn('| CL-02 | Changed | Breaking: the long title spans two lines (R01, R05). | R01, R05 | BH-01 |', a)
         self.assertIn('| CL-03 | Changed | Breaking: no task here. | T07 (fedcba9) | BH-02, CB-01 |', a)  # carried over
         self.assertIn('| CL-04 | Changed | Plain bullet without a bold title (E02). | E02 | BH-02 |', a)
@@ -123,14 +146,205 @@ class RenderTests(unittest.TestCase):
 
     def test_unmapped_breaking_entry_is_listed_as_none(self):
         m = load()
-        guide = GUIDE.replace('| CL-01 | Changed | Breaking: no task here | T07 (fedcba9) | BH-02, CB-01 |\n', '')
+        guide = GUIDE.replace('| CL-03 | Changed | Breaking: no task here | T07 (fedcba9) | BH-02, CB-01 |\n', '')
+        guide = guide.replace(' / CL-03', '')
         text = m.regenerate(guide, CHANGELOG)
         b = text[text.index('## Appendix B.'):text.index('## Appendix C.')]
         self.assertIn('| CL-03 | Breaking: no task here. | none |', b)
         self.assertIn('1 entry has no row', b)
 
 
+def row_line(guide, row_id):
+    return next(line for line in guide.splitlines() if line.startswith(f'| {row_id} |'))
+
+
 class CommittedGuideTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        self.script = root / SCRIPT.relative_to(ROOT)
+        self.script.parent.mkdir(parents=True)
+        shutil.copyfile(SCRIPT, self.script)
+        guide = load().GUIDE
+        self.guide = root / guide.relative_to(ROOT)
+        self.guide.parent.mkdir(parents=True)
+        shutil.copyfile(guide, self.guide)
+        self.changelog = root / 'CHANGELOG.md'
+        shutil.copyfile(ROOT / 'CHANGELOG.md', self.changelog)
+
+    def command(self, option, expected=0):
+        result = subprocess.run([sys.executable, str(self.script), option], capture_output=True, text=True, timeout=120)
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, expected, output)
+        return output
+
+    def check_idempotence(self):
+        current = self.guide.read_bytes()
+        self.command('--check')
+        self.command('--write')
+        self.assertEqual(self.guide.read_bytes(), current)
+
+    def test_check_rejects_and_write_repairs_a_wrong_source_key(self):
+        self.guide.write_text(GUIDE.replace('Behaviour.', 'Behaviour described in detail. ' * 8))
+        self.changelog.write_text(CHANGELOG)
+        self.command('--write')
+        self.command('--check')
+        current = self.guide.read_text()
+        self.assertIn('R05 (def5678); CL-02', current)
+        wrong = current.replace('R05 (def5678); CL-02', 'R05 (def5678); CL-01')
+        self.guide.write_text(wrong)
+        difference = self.command('--check', expected=1)
+        self.assertIn('R05 (def5678); CL-01', difference)
+        self.assertIn('R05 (def5678); CL-02', difference)
+        self.assertEqual(self.guide.read_text(), wrong)
+        self.command('--write')
+        self.assertEqual(self.guide.read_text(), current)
+        self.check_idempotence()
+
+    def test_source_tables_survive_header_padding_and_optional_delimiter_pipes(self):
+        guide = self.guide.read_text()
+        for row_id in ('CB-05', 'BH-17', 'LM-09'):
+            row = row_line(guide, row_id)
+            header = guide[:guide.index(row)].rsplit('\n| ID |', 1)[1].splitlines()[0]
+            header = '| ID |' + header
+            delimiter = guide.split(header + '\n', 1)[1].splitlines()[0]
+            for layout in ('padding', 'delimiter'):
+                with self.subTest(row_id=row_id, layout=layout):
+                    heading = header + '\n' + delimiter
+                    new_heading = (header.replace('Source |', 'Source  |') + '\n' + delimiter
+                                   if layout == 'padding' else header + '\n' + delimiter.strip('|'))
+                    prefix, source, tag = row.rsplit(' | ', 2)
+                    citing_row = ' | '.join((prefix + r' (CL-999 \| note)', source + r' \| record', tag))
+                    current = guide.replace(heading, new_heading).replace(row, citing_row)
+                    current += '\n| ID | Change | Consumer action | Evidence | Tag |\n|---|---|---|---|---|\n'
+                    current += '| ZZ-01 | Related CL-999. | Do. | CL-999 | stated |\n'
+                    self.guide.write_text(current)
+                    self.command('--check')
+                    wrong = citing_row.replace(source, re.sub(r'\bCL-\d+\b', 'CL-999', source, count=1))
+                    self.guide.write_text(current.replace(citing_row, wrong))
+                    self.assertIn(row_id, self.command('--check', expected=1))
+                    self.command('--write')
+                    self.assertEqual(self.guide.read_text(), current)
+                    self.check_idempotence()
+
+    def test_duplicate_row_within_one_index_entry_counts_once(self):
+        current = self.guide.read_text()
+        appendix = current.split('## Appendix A.', 1)[1].split('## Appendix B.', 1)[0]
+        for row_id in ('BC-01', 'SG-02'):
+            with self.subTest(row_id=row_id):
+                entry = next(line for line in appendix.splitlines() if line.startswith('| CL-')
+                             and row_id in line.rsplit(' | ', 1)[-1])
+                prefix, mappings = entry.rsplit(' | ', 1)
+                duplicate = prefix + ' | ' + mappings.replace(row_id, f'{row_id}, {row_id}')
+                self.guide.write_text(current.replace(entry, duplicate))
+                self.command('--check', expected=1)
+                self.command('--write')
+                self.assertEqual(self.guide.read_text(), current)
+                self.check_idempotence()
+
+    def test_tagged_insertion_requires_review_before_replacing_the_old_index(self):
+        guide = self.guide.read_text()
+        changelog = self.changelog.read_text()
+        self.changelog.write_text(changelog.replace('### Added\n', '### Added\n\n- **Benchmark report filters (V04).**\n', 1))
+        for option in ('--check', '--write', '--check'):
+            output = self.command(option, expected=1)
+            self.assertIn('BC-04', output)
+            calibration = next(line for line in output.splitlines() if 'BC-04' in line)
+            old_key = re.search(r'CL-(\d+)', row_line(guide, 'BC-04').rsplit(' | ', 2)[1])
+            self.assertIn(old_key.group(), calibration)
+            self.assertIn(f'CL-{int(old_key[1]) + 1:02d}', calibration)
+            self.assertNotIn('BC-01', output)
+            self.assertNotIn('LM-06', output)
+            self.assertRegex(output, r'(?i)review')
+            self.assertEqual(self.guide.read_text(), guide)
+
+    def test_deferred_source_survives_an_insertion_that_equalizes_only_its_counts(self):
+        guide = self.guide.read_text()
+        row = row_line(guide, 'BC-01')
+        prefix, source, tag = row.rsplit(' | ', 2)
+        deferred = ' | '.join((prefix, source + '; V99', tag))
+        self.guide.write_text(guide.replace(row, deferred))
+        self.command('--check')
+        changelog = self.changelog.read_text()
+        self.changelog.write_text(changelog.replace('### Added\n', '### Added\n\n- **A separate report task (V99).**\n', 1))
+        self.command('--check', expected=1)
+        self.command('--write')
+        current = self.guide.read_text()
+        self.assertIn('| CL-01 | Added | A separate report task (V99). | V99 | BC-01 |', current)
+        self.assertEqual(row_line(current, 'BC-01'), deferred)
+        self.check_idempotence()
+
+    def test_added_wrong_key_requires_review_even_after_write(self):
+        guide = self.guide.read_text()
+        for row_id in ('SG-02', 'BC-01'):
+            with self.subTest(row_id=row_id):
+                row = row_line(guide, row_id)
+                prefix, source, tag = row.rsplit(' | ', 2)
+                wrong = guide.replace(row, ' | '.join((prefix, source + '; CL-01', tag)))
+                self.guide.write_text(wrong)
+                for option in ('--check', '--write', '--check'):
+                    output = self.command(option, expected=1)
+                    self.assertIn(row_id, output)
+                    self.assertIn('CL-01', output)
+                    self.assertEqual(self.guide.read_text(), wrong)
+
+    def test_unequal_source_and_index_counts_preserve_attribution(self):
+        guide = GUIDE.replace('E02 (0123456)', 'E02 (0123456); CL-77')
+        guide = guide.replace('R05 (def5678); CL-02', 'R05 (def5678); CL-77 and CL-78')
+        guide += """
+## Appendix E. Limitations
+
+| ID | Limitation | Meaning | Source | Tag |
+|---|---|---|---|---|
+| LM-01 | Limit. | See the record. | Closure only; CL-77 | stated |
+"""
+        self.guide.write_text(guide)
+        self.changelog.write_text(CHANGELOG)
+        for option in ('--check', '--write'):
+            output = self.command(option, expected=1)
+            for row_id in ('BH-01', 'BH-02', 'LM-01'):
+                self.assertIn(row_id, output)
+            self.assertEqual(self.guide.read_text(), guide)
+
+    def test_replacing_a_cited_entry_with_another_for_the_same_task_requires_review(self):
+        self.guide.write_text(GUIDE)
+        self.changelog.write_text(CHANGELOG)
+        self.command('--write')
+        current = self.guide.read_text()
+        self.changelog.write_text(CHANGELOG.replace('`Widget` (S01).', 'Another change (S01).'))
+        for option in ('--write', '--check'):
+            self.assertIn('CB-01', self.command(option, expected=1))
+            self.assertEqual(self.guide.read_text(), current)
+
+    def test_insertion_and_effective_reorder_follow_entries(self):
+        self.guide.write_text(GUIDE)
+        self.changelog.write_text(CHANGELOG)
+        self.command('--write')
+        current = self.guide.read_text()
+        widget = '- **`Widget` (S01).** Body.'
+        inserted = CHANGELOG.replace(widget, '- **Independent entry.**\n\n' + widget)
+        self.changelog.write_text(inserted)
+        self.command('--check', expected=1)
+        self.command('--write')
+        after = self.guide.read_text()
+        self.assertIn('CL-02 / CL-04', row_line(after, 'CB-01'))
+        self.assertIn('R05 (def5678); CL-03', row_line(after, 'BH-01'))
+        self.assertEqual(row_line(after, 'BH-02'), row_line(current, 'BH-02'))
+        self.check_idempotence()
+        first = inserted.index('- **Breaking: the long')
+        second = inserted.index('- **Breaking: no task')
+        end = inserted.index('- Plain bullet')
+        reordered = inserted[:first] + inserted[second:end] + inserted[first:second] + inserted[end:]
+        self.changelog.write_text(reordered)
+        self.command('--check', expected=1)
+        self.command('--write')
+        reordered_guide = self.guide.read_text()
+        self.assertIn('CL-02 / CL-03', row_line(reordered_guide, 'CB-01'))
+        self.assertIn('R05 (def5678); CL-04', row_line(reordered_guide, 'BH-01'))
+        self.assertEqual(row_line(reordered_guide, 'BH-02'), row_line(after, 'BH-02'))
+        self.check_idempotence()
+
     def test_committed_guide_matches_the_changelog(self):
         result = subprocess.run([sys.executable, str(SCRIPT), '--check'], capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-2000:])

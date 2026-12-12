@@ -24,6 +24,7 @@ REFERENCES = (
     "Docs/SoA_Layout_Contract.md",
     "Docs/Linear_Algebra_and_Projection.md",
     "Docs/UMAP_Placement.md",
+    "Docs/PCA_Options.md",
 )
 
 
@@ -81,6 +82,7 @@ print("second")
             'print("quick")\n',
             'print("first")\n',
             'print("second")\n',
+            'print("reference")\n',
             'print("reference")\n',
             'print("reference")\n',
             'print("reference")\n',
@@ -160,6 +162,7 @@ class CompileContractTests(unittest.TestCase):
                              ("umap-progress", "UMAP_PROGRESS_OK"),
                              ("knn-metric", "KNN_METRIC_OK"),
                              ("umap-placement", "UMAP_PLACEMENT_OK"),
+                             ("pca-options", "PCA_OPTIONS_OK"),
                              ("D02-logger-module-qualification", "D02_LOGGER_MODULE_QUALIFICATION_COMPLETE")):
             with self.subTest(name=name):
                 self.assertEqual(rows[name]["expect"], "run")

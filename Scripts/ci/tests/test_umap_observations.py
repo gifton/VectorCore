@@ -4,7 +4,8 @@ from pathlib import Path
 import struct
 import sys
 import unittest
-from umap_observation_fixture import control_rows
+from unittest.mock import patch
+from umap_observation_fixture import control_rows, pca_rows
 
 CI = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CI))
@@ -171,6 +172,40 @@ class ObservationTests(unittest.TestCase):
                             revisions[label][name][field] = revisions[label][name][field][:2]
                         with self.assertRaisesRegex(ValueError, name + '.*' + field):
                             self.module.compare_control_cases(**revisions)
+
+    def test_direct_pca_checks_each_field_and_each_control(self):
+        name = 'exactSmall'
+        baseline = {name: pca_rows()[name]}
+        with patch.dict(self.module.PCA_SHAPES, {name: (8, 6, 2)}, clear=True):
+            for changed in ({'accepted'}, {'candidate'}, {'candidate', 'accepted'}):
+                for field in baseline[name]:
+                    with self.subTest(changed=changed, field=field):
+                        revisions = {key: deepcopy(baseline) for key in ('alpha', 'candidate', 'accepted')}
+                        # Distinguish negative zero from positive zero at the original precision.
+                        for label in changed:
+                            revisions[label][name][field][-1] = 1 << (63 if field.endswith('.mean') else 31)
+                        report = self.module.compare_pca_cases(**revisions)
+                        self.assertFalse(report['passed'])
+                        pairs = report['cases'][name]
+                        self.assertEqual({label for label, result in pairs.items() if not result['passed']}, changed)
+                        for label in changed:
+                            row = pairs[label]['fields'][field]
+                            self.assertEqual((row['different'], row['firstDifference']), (1, row['words'] - 1))
+            for field in baseline[name]:
+                for defect in ('missing', 'short', 'nonfinite', 'wrongType', 'tooWide'):
+                    case = deepcopy(baseline)
+                    if defect == 'missing':
+                        del case[name][field]
+                    elif defect == 'short':
+                        case[name][field].pop()
+                    else:
+                        value = (0x7ff0000000000000 if field.endswith('.mean') else 0x7f800000)
+                        case[name][field][0] = {'nonfinite': value, 'wrongType': True, 'tooWide': 1 << 64}[defect]
+                    with self.subTest(field=field, defect=defect), self.assertRaises(ValueError):
+                        self.module.compare_pca_cases(case, case, case)
+            for bad in ({}, dict(baseline, extra={})):
+                with self.assertRaisesRegex(ValueError, 'inventory'):
+                    self.module.compare_pca_cases(bad, bad, bad)
 
     def test_deviation_table_reports_measured_same_runner_ulp(self):
         control = deepcopy(self.capture)

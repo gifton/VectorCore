@@ -80,7 +80,8 @@ for fixture in UMAPControlFixture.allCases {
                                      "distances": neighbors.distances.map(\.bitPattern),
                                      "rowOffsets": neighbors.rowOffsets, "neighborIndices": neighbors.neighborIndices]
 }
-let capture: [String: Any] = ["schema": 1, "cases": cases, "controlOnly": controlOnly,
+let directPCA = try Dictionary(uniqueKeysWithValues: PCAControlFixture.allCases.map { ($0.rawValue, try $0.capture()) })
+let capture: [String: Any] = ["schema": 1, "cases": cases, "controlOnly": controlOnly, "pca": directPCA,
                              "rowOffsets": graph.rowOffsets, "neighborIndices": graph.neighborIndices,
                              "provider": String(reflecting: type(of: Operations.linearAlgebraProvider))]
 let json = try JSONSerialization.data(withJSONObject: capture, options: [.sortedKeys])

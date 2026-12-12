@@ -21,6 +21,8 @@ unreleased commits.
 | [SIMDStorage migration](SIMDStorage_Migration.md) | The 0.4.0 by-value mutable-borrow requirement and conformer/caller changes |
 | [SoA layout contract](SoA_Layout_Contract.md) | Frozen FP32 lane layout and logical versus allocated bytes |
 | [Linear algebra and projection](Linear_Algebra_and_Projection.md) | Factorization shapes, PCA, KNNGraph, UMAP, and scale limits |
+| [PCA options](PCA_Options.md) | Capped variance targets, optional whitening and numerical limits |
+| [PCA observations](PCA_Options_Observations.md) | Release fit and projection costs on one host |
 | [Roadmap](ROADMAP.md) | Current documentation priority and explicitly proposed future directions |
 | [Contributing](../CONTRIBUTING.md) | Development, verification, performance evidence, and support policy |
 | [Maintaining and forks](Maintaining.md) | Review, release, and repository-policy maintenance |

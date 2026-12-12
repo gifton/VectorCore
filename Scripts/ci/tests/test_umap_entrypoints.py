@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
-from umap_observation_fixture import control_rows
+from umap_observation_fixture import control_rows, pca_rows
 
 CI = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CI))
@@ -140,7 +140,7 @@ class EntrypointTests(unittest.TestCase):
                  self.source['revision']: 'candidate'}[revision]
         attempt = log.stem.rsplit('-', 1)[1]
         capture = dict(cases={'knn-legacy': [1, 2, 3]}, provider='provider', rowOffsets=[0, 1, 2],
-                       neighborIndices=[1, 0], controlOnly=control_rows(), builtRevision=revision)
+                       neighborIndices=[1, 0], controlOnly=control_rows(), pca=pca_rows(), builtRevision=revision)
         lines = self.capture_lines(label, int(attempt), capture)
         log.write_text(''.join('UMAP_CAPTURE_JSON ' + json.dumps(record) + '\n' for record in lines))
         return 0
@@ -168,7 +168,7 @@ class EntrypointTests(unittest.TestCase):
         self.run_observer()
         self.assertEqual(self.stdout.getvalue().splitlines()[-1],
                          '1 frozen case passed the historical budgets and exact controls. '
-                         '2 control-only cases matched the alpha for both revisions. Each capture ran twice.')
+                         '10 control-only cases matched the alpha for both revisions. Each capture ran twice.')
         self.assertTrue(self.summary()['passed'])
         self.assertEqual(self.process.call_count, 9)
         for label, revision in [('candidate', self.source['revision']), ('accepted', self.profile['acceptedRevision']),
@@ -223,6 +223,36 @@ class EntrypointTests(unittest.TestCase):
         self.assertCountEqual([(row[0].strip(), row[1].strip(), row[-1].strip()) for row in rows],
                               [(case, label, 'FAIL' if (case, label) == ('pca-sketch', revision) else 'pass')
                                for case in ('pca-sketch', 'pruned-multiblock') for label in ('accepted', 'candidate')])
+
+    def test_only_direct_pca_drift_fails_the_observer(self):
+        for changed in ({'accepted'}, {'candidate'}, {'candidate', 'accepted'}):
+            with self.subTest(changed=changed):
+                self.out = self.root / ('drift-' + '-'.join(sorted(changed)))
+                def drift(label, attempt, capture):
+                    if label in changed:
+                        capture['pca']['noPower']['fit.mean'][0] = 1 << 63
+                    return [capture]
+                self.capture_lines = drift
+                self.expect_observer_failure('comparison failed')
+                summary = self.summary()
+                self.assertTrue(summary['comparison']['passed'] and summary['controlOnly']['passed'])
+                failed = {(case, label) for case, pair in summary['pca']['cases'].items()
+                          for label, row in pair.items() if not row['passed']}
+                self.assertEqual(failed, {('noPower', label) for label in changed})
+                table = (self.out / 'deviations.md').read_text()
+                for label in ('candidate', 'accepted'):
+                    row = summary['pca']['cases']['noPower'][label]['fields']['fit.mean']
+                    self.assertEqual(row['different'], int(label in changed))
+                    self.assertIn(f"| noPower | {label} | {int(label in changed)} |", table)
+
+    def test_accepted_second_capture_rejects_boolean_in_integer_words(self):
+        def wrong_type(label, attempt, capture):
+            if label == 'accepted' and attempt == 1:
+                capture['pca']['exactSmall']['batch'][0] = False
+            return [capture]
+        self.capture_lines = wrong_type
+        self.expect_observer_failure('accepted is not repeatable')
+        self.assertFalse((self.out / 'accepted.json').exists())
 
     def test_observer_rejects_one_ulp_in_only_a_frozen_case(self):
         def drift(label, attempt, capture):

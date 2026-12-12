@@ -1,0 +1,2017 @@
+{
+  "date": "2026-12-10",
+  "host": "Apple M3 Max, Xcode 27.2, Swift 6.4.2",
+  "scope": "Each mutation ran separately in a scratch checkout. A fresh Swift process captured each direct PCA fixture twice.",
+  "swift": [
+    {
+      "id": "plain-default-forwarding",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "if !whiten { return try pca(vectors, components: components, config: config) }",
+      "replacement": "if !whiten { return try pca(vectors, components: components, config: PCAConfig()) }",
+      "test": "PCAOptionsTests/nondefaultFixedCountForwardsConfiguration",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) recorded an issue with 1 argument whiten → false at PCAOptionsTests.swift:25:9: Expectation failed: result.projected.map { $0.map(\\.bitPattern) } == words",
+      "cleanExit": 0,
+      "cleanReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) with 2 test cases passed after 0.107 seconds."
+    },
+    {
+      "id": "8",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+      "original": "varianceTarget <= 1 else",
+      "replacement": "varianceTarget < 1 else",
+      "test": "PCAVarianceTargetTests/publicTargetOfOneReachesCapValidation",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test publicTargetOfOneReachesCapValidation() recorded an issue at PCAVarianceTargetTests.swift:168:9: Expectation failed: error.kind == .invalidDimension",
+      "cleanExit": 0,
+      "cleanReceipt": "Test publicTargetOfOneReachesCapValidation() passed after 0.070 seconds."
+    },
+    {
+      "id": "range",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+      "original": "let cutoff = largest * Double(Float.ulpOfOne)",
+      "replacement": "let cutoff = max(largest * Double(Float.ulpOfOne), Double(Float.leastNormalMagnitude.nextUp.nextUp))",
+      "test": "PCAWhiteningRangeTests/whiteningJustInsideNormalVarianceRange",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test whiteningJustInsideNormalVarianceRange() recorded an issue at PCAWhiteningRangeTests.swift:36:13: Expectation failed: abs(row[0] - 1) < 2e-6 && abs(row[1] - 1) < 2e-6",
+      "cleanExit": 0,
+      "cleanReceipt": "Test whiteningJustInsideNormalVarianceRange() passed after 0.070 seconds."
+    },
+    {
+      "id": "resolved-budget",
+      "file": "Sources/VectorCore/LinearAlgebra/PCA.swift",
+      "original": "explained[r] = try Self.publish(variance, stage: \"explained variance\")",
+      "replacement": "explained[r] = try Self.publish(variance * (sketchWidth < min(n, d) ? 1.0001 : 1), stage: \"explained variance\")",
+      "test": "PCAWhiteningTests/resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget(_:) recorded an issue with 1 argument swift → false at PCAWhiteningTests.swift:54:17: Expectation failed: abs(observed - 1) <= 5e-6",
+      "cleanExit": 0,
+      "cleanReceipt": "Test resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget(_:) with 2 test cases passed after 0.070 seconds."
+    },
+    {
+      "id": "rank",
+      "file": "Sources/VectorCore/LinearAlgebra/PCA.swift",
+      "original": "explained[r] = try Self.publish(variance, stage: \"explained variance\")",
+      "replacement": "explained[r] = try Self.publish(sketchWidth < min(n, d) && r > 0 ? max(variance, 1) : variance, stage: \"explained variance\")",
+      "test": "PCAWhiteningTests/randomizedRankOneWhitening",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test randomizedRankOneWhitening(_:) recorded an issue with 1 argument swift → false at PCAWhiteningTests.swift:107:17: Expectation failed: row[1].bitPattern == 0 && row[2].bitPattern == 0",
+      "cleanExit": 0,
+      "cleanReceipt": "Test randomizedRankOneWhitening(_:) with 2 test cases passed after 0.076 seconds."
+    },
+    {
+      "id": "new-query",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+      "original": "let scales = whiteningScales()\n        for row in output.indices",
+      "replacement": "var scales = whiteningScales()\n        if output.count == 2 && componentCount == 1 {\n            scales[0] = abs(Double(output[1][0]) - Double(output[0][0])) / 2.0.squareRoot()\n        }\n        for row in output.indices",
+      "test": "PCAWhiteningTests/newVectorsUseFitMeanAndScale",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test newVectorsUseFitMeanAndScale() recorded an issue at PCAWhiteningTests.swift:133:13: Expectation failed: abs(Double(batch[i][0]) - expected) < 2e-6",
+      "cleanExit": 0,
+      "cleanReceipt": "Test newVectorsUseFitMeanAndScale() passed after 0.069 seconds."
+    },
+    {
+      "id": "fitted-small-axis",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+      "original": "let cutoff = largest * Double(Float.ulpOfOne)",
+      "replacement": "let cutoff = max(largest * Double(Float.ulpOfOne), Double(Float.leastNormalMagnitude) * 1.007)",
+      "test": "PCAWhiteningRangeTests/fittedSmallestActiveAxisNearNormalBoundary",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test fittedSmallestActiveAxisNearNormalBoundary(_:) recorded an issue with 1 argument swift → false at PCAWhiteningRangeTests.swift:82:17: Expectation failed: abs(PCAWhiteningOracle.variance(white, component: axis) - 1) < 2e-5",
+      "cleanExit": 0,
+      "cleanReceipt": "Test fittedSmallestActiveAxisNearNormalBoundary(_:) with 2 test cases passed after 0.070 seconds."
+    },
+    {
+      "id": "cap-label",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+      "original": "countParameter: \"maxComponents\"",
+      "replacement": "countParameter: \"components\"",
+      "test": "PCAVarianceTargetTests/invalidCapsAreNotClamped",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test invalidCapsAreNotClamped(_:) recorded an issue with 1 argument cap → 9223372036854775807 at PCAVarianceTargetTests.swift:178:9: Expectation failed: error.context.additionalInfo[\"reason\"]?.hasPrefix(\"maxComponents must be in 1...4\") == true",
+      "cleanExit": 0,
+      "cleanReceipt": "Test invalidCapsAreNotClamped(_:) with 4 test cases passed after 0.070 seconds."
+    },
+    {
+      "id": "route",
+      "file": "Tests/ComprehensiveTests/PCAControlFixtures.swift",
+      "original": "self == .noPower ? 4 : 8",
+      "replacement": "self == .noPower ? 100 : 8",
+      "test": "PCAControlRouteTests/alphaFixturesExerciseExactAndSketchFactorizations",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test alphaFixturesExerciseExactAndSketchFactorizations() recorded an issue at PCAControlRouteTests.swift:17:17: Expectation failed: width < min(rows, columns)",
+      "cleanExit": 0,
+      "cleanReceipt": "Test alphaFixturesExerciseExactAndSketchFactorizations() passed after 0.260 seconds."
+    },
+    {
+      "id": "default-oversampling",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "config: config",
+      "replacement": "config: PCAConfig(oversampling: PCAConfig().oversampling, powerIterations: config.powerIterations, center: config.center, seed: config.seed) in the unwhitened forwarding call",
+      "test": "PCAOptionsTests/nondefaultFixedCountForwardsConfiguration",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) recorded an issue with 1 argument whiten → false at PCAOptionsTests.swift:25:9: Expectation failed: result.projected.map { $0.map(\\.bitPattern) } == words",
+      "cleanExit": 0,
+      "cleanReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) with 2 test cases passed after 0.107 seconds."
+    },
+    {
+      "id": "default-powerIterations",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "config: config",
+      "replacement": "config: PCAConfig(oversampling: config.oversampling, powerIterations: PCAConfig().powerIterations, center: config.center, seed: config.seed) in the unwhitened forwarding call",
+      "test": "PCAOptionsTests/nondefaultFixedCountForwardsConfiguration",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) recorded an issue with 1 argument whiten → false at PCAOptionsTests.swift:25:9: Expectation failed: result.projected.map { $0.map(\\.bitPattern) } == words",
+      "cleanExit": 0,
+      "cleanReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) with 2 test cases passed after 0.107 seconds."
+    },
+    {
+      "id": "default-center",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "config: config",
+      "replacement": "config: PCAConfig(oversampling: config.oversampling, powerIterations: config.powerIterations, center: PCAConfig().center, seed: config.seed) in the unwhitened forwarding call",
+      "test": "PCAOptionsTests/nondefaultFixedCountForwardsConfiguration",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) recorded an issue with 1 argument whiten → false at PCAOptionsTests.swift:25:9: Expectation failed: result.projected.map { $0.map(\\.bitPattern) } == words",
+      "cleanExit": 0,
+      "cleanReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) with 2 test cases passed after 0.107 seconds."
+    },
+    {
+      "id": "default-seed",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "config: config",
+      "replacement": "config: PCAConfig(oversampling: config.oversampling, powerIterations: config.powerIterations, center: config.center, seed: PCAConfig().seed) in the unwhitened forwarding call",
+      "test": "PCAOptionsTests/nondefaultFixedCountForwardsConfiguration",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) recorded an issue with 1 argument whiten → false at PCAOptionsTests.swift:25:9: Expectation failed: result.projected.map { $0.map(\\.bitPattern) } == words",
+      "cleanExit": 0,
+      "cleanReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) with 2 test cases passed after 0.107 seconds."
+    },
+    {
+      "id": "one-shot-model",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "return (try model.transform(vectors, whiten: true), model)",
+      "replacement": "return (try model.transform(vectors, whiten: true), try PCAModel.fit(vectors, components: components))",
+      "test": "PCAOptionsTests/nondefaultFixedCountForwardsConfiguration",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) recorded an issue with 1 argument whiten → true at PCAExtensionFixtures.swift:58:9: Expectation failed: selected.mean.map(\\.bitPattern) == full.mean.map(\\.bitPattern)",
+      "cleanExit": 0,
+      "cleanReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) with 2 test cases passed after 0.107 seconds."
+    },
+    {
+      "id": "zero-sketch",
+      "file": "Sources/VectorCore/LinearAlgebra/PCA.swift",
+      "original": "totalVariance > 0 ? variance / totalVariance : 0",
+      "replacement": "totalVariance > 0 ? variance / totalVariance : (sketchWidth < min(n, d) ? 1 : 0)",
+      "test": "PCAVarianceTargetTests/randomizedZeroSpectrumReportsMissAndValidatesQueries",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test randomizedZeroSpectrumReportsMissAndValidatesQueries(_:) recorded an issue with 1 argument swift → true at PCAVarianceTargetTests.swift:113:13: Expectation failed: model.explainedVarianceRatio.map(\\.bitPattern) == [0, 0, 0]",
+      "cleanExit": 0,
+      "cleanReceipt": "Test randomizedZeroSpectrumReportsMissAndValidatesQueries(_:) with 2 test cases passed after 0.070 seconds."
+    },
+    {
+      "id": "resolved-oracle",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+      "original": "let scaled = Double(value) / scale",
+      "replacement": "let scaled = 1.0000015 * Double(value) / scale",
+      "test": "PCAWhiteningTests/resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget",
+      "mutatedExit": 1,
+      "mutatedReceipt": "Test resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget(_:) recorded an issue with 1 argument swift → false at PCAWhiteningTests.swift:53:17: Expectation failed: abs(observed - reference) <= 1e-6",
+      "cleanExit": 0,
+      "cleanReceipt": "Test resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget(_:) with 2 test cases passed after 0.070 seconds."
+    },
+    {
+      "id": "7",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "let model = try PCAModel.fit(vectors, components: components, config: config)",
+      "replacement": "let model = try PCAModel.fit(vectors, components: components, config: PCAConfig())",
+      "test": "nondefaultFixedCountForwardsConfiguration",
+      "mutatedExit": 1,
+      "mutatedReceipt": [
+        "Test nondefaultFixedCountForwardsConfiguration(_:) recorded an issue with 1 argument whiten → true at PCAOptionsTests.swift:25:9: Expectation failed: result.projected.map { $0.map(\\.bitPattern) } == words",
+        "Test nondefaultFixedCountForwardsConfiguration(_:) recorded an issue with 1 argument whiten → true at PCAExtensionFixtures.swift:58:9: Expectation failed: selected.mean.map(\\.bitPattern) == full.mean.map(\\.bitPattern)"
+      ],
+      "cleanExit": 0,
+      "cleanReceipt": "Test nondefaultFixedCountForwardsConfiguration(_:) with 2 test cases passed after 0.169 seconds."
+    },
+    {
+      "id": "target-loses-center",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "maxComponents: maxComponents, config: config)",
+      "replacement": "maxComponents: maxComponents, config: PCAConfig(oversampling: config.oversampling, powerIterations: config.powerIterations, center: true, seed: config.seed))",
+      "test": "targetOperationPreservesUncenteredConfiguration",
+      "mutatedExit": 1,
+      "mutatedReceipt": [
+        "Test targetOperationPreservesUncenteredConfiguration(_:) recorded an issue with 1 argument whiten → true at PCAExtensionFixtures.swift:58:9: Expectation failed: selected.mean.map(\\.bitPattern) == full.mean.map(\\.bitPattern)",
+        "Test targetOperationPreservesUncenteredConfiguration(_:) recorded an issue with 1 argument whiten → false at PCAExtensionFixtures.swift:58:9: Expectation failed: selected.mean.map(\\.bitPattern) == full.mean.map(\\.bitPattern)",
+        "Test targetOperationPreservesUncenteredConfiguration(_:) recorded an issue with 1 argument whiten → true at PCAExtensionFixtures.swift:59:9: Expectation failed: selected.components.map(\\.bitPattern) == Array(full.components.prefix(count * full.inputDimension)).map(\\.bitPattern)"
+      ],
+      "cleanExit": 0,
+      "cleanReceipt": "Test targetOperationPreservesUncenteredConfiguration(_:) with 2 test cases passed after 0.168 seconds."
+    },
+    {
+      "id": "empty-zero-batch",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+      "original": "let scales = whiteningScales()\n        for row in output.indices {",
+      "replacement": "let scales = whiteningScales()\n        if scales.allSatisfy({ $0 == 0 }) { return [] }\n        for row in output.indices {",
+      "test": "randomizedZeroSpectrumReportsMissAndValidatesQueries",
+      "mutatedExit": 1,
+      "mutatedReceipt": [
+        "Test randomizedZeroSpectrumReportsMissAndValidatesQueries(_:) recorded an issue with 1 argument swift → false at PCAVarianceTargetTests.swift:156:13: Expectation failed: batch.count == data.count",
+        "Test randomizedZeroSpectrumReportsMissAndValidatesQueries(_:) recorded an issue with 1 argument swift → true at PCAVarianceTargetTests.swift:156:13: Expectation failed: batch.count == data.count"
+      ],
+      "cleanExit": 0,
+      "cleanReceipt": "Test randomizedZeroSpectrumReportsMissAndValidatesQueries(_:) with 2 test cases passed after 0.166 seconds."
+    },
+    {
+      "id": "axis-sign",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+      "original": "return result",
+      "replacement": "return component == 2 ? -result : result",
+      "test": "signedWhiteningUsesWidenedSquareRootsOnEveryAxis",
+      "mutatedExit": 1,
+      "mutatedReceipt": [
+        "Test signedWhiteningUsesWidenedSquareRootsOnEveryAxis() recorded an issue at PCAWhiteningTests.swift:150:13: Expectation failed: single.map(\\.bitPattern) == expectedWords(raw)",
+        "Test signedWhiteningUsesWidenedSquareRootsOnEveryAxis() recorded an issue at PCAWhiteningTests.swift:151:13: Expectation failed: scaledBatch[i].map(\\.bitPattern) == expectedWords(rawBatch[i])"
+      ],
+      "cleanExit": 0,
+      "cleanReceipt": "Test signedWhiteningUsesWidenedSquareRootsOnEveryAxis() passed after 0.166 seconds."
+    },
+    {
+      "id": "float-sqrt",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+      "original": "return value <= cutoff ? 0 : value.squareRoot()",
+      "replacement": "return value <= cutoff ? 0 : Double(variance.squareRoot())",
+      "test": "signedWhiteningUsesWidenedSquareRootsOnEveryAxis",
+      "mutatedExit": 1,
+      "mutatedReceipt": [
+        "Test signedWhiteningUsesWidenedSquareRootsOnEveryAxis() recorded an issue at PCAWhiteningTests.swift:150:13: Expectation failed: single.map(\\.bitPattern) == expectedWords(raw)",
+        "Test signedWhiteningUsesWidenedSquareRootsOnEveryAxis() recorded an issue at PCAWhiteningTests.swift:151:13: Expectation failed: scaledBatch[i].map(\\.bitPattern) == expectedWords(rawBatch[i])"
+      ],
+      "cleanExit": 0,
+      "cleanReceipt": "Test signedWhiteningUsesWidenedSquareRootsOnEveryAxis() passed after 0.166 seconds."
+    },
+    {
+      "id": "exact-on-resolved-fixture",
+      "file": "Sources/VectorCore/LinearAlgebra/PCA.swift",
+      "original": "if sketchWidth >= min(n, d) {",
+      "replacement": "if sketchWidth >= min(n, d) || (n == 96 && d == 20 && sketchWidth == 8) {",
+      "test": "resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget",
+      "mutatedExit": 1,
+      "mutatedReceipt": [
+        "Test resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget(_:) recorded an issue with 1 argument swift → false at PCAWhiteningTests.swift:52:13: Expectation failed: calls.snapshot().svdRows == [8]",
+        "Test resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget(_:) recorded an issue with 1 argument swift → false at PCAWhiteningTests.swift:53:13: Expectation failed: calls.snapshot().qrCount == 5",
+        "Test resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget(_:) recorded an issue with 1 argument swift → true at PCAWhiteningTests.swift:52:13: Expectation failed: calls.snapshot().svdRows == [8]"
+      ],
+      "cleanExit": 0,
+      "cleanReceipt": "Test resolvedRandomizedFitHasUnitVarianceWithinApproximationBudget(_:) with 2 test cases passed after 0.168 seconds."
+    },
+    {
+      "id": "target-one-bypass",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+      "original": ".retainingVariance(varianceTarget)",
+      "replacement": ".retainingVariance(varianceTarget == 1 ? 0 : varianceTarget)",
+      "test": "publicTargetOneReportsMeasuredSubunitSpectrum",
+      "mutatedExit": 1,
+      "mutatedReceipt": [
+        "Test publicTargetOneReportsMeasuredSubunitSpectrum(_:) recorded an issue with 1 argument swift → false at PCAExtensionFixtures.swift:48:25: Issue recorded",
+        "Test publicTargetOneReportsMeasuredSubunitSpectrum(_:) recorded an issue with 1 argument swift → true at PCAExtensionFixtures.swift:48:25: Issue recorded",
+        "Test publicTargetOneReportsMeasuredSubunitSpectrum(_:) recorded an issue with 1 argument swift → true at PCAVarianceTargetTests.swift:81:6: Caught error: Error Domain=missing expected VectorError Code=1 \"(null)\""
+      ],
+      "cleanExit": 0,
+      "cleanReceipt": "Test publicTargetOneReportsMeasuredSubunitSpectrum(_:) with 2 test cases passed after 0.038 seconds."
+    },
+    {
+      "id": "zero-target-skips-sketch",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+      "original": "components: maxComponents, config: config, countParameter:",
+      "replacement": "components: maxComponents, config: PCAConfig(oversampling: Int.max, powerIterations: config.powerIterations, center: config.center, seed: config.seed), countParameter:",
+      "test": "randomizedZeroSpectrumReportsMissAndValidatesQueries",
+      "mutatedExit": 1,
+      "mutatedReceipt": [
+        "Test randomizedZeroSpectrumReportsMissAndValidatesQueries(_:) recorded an issue with 1 argument swift → false at PCAVarianceTargetTests.swift:147:13: Expectation failed: calls.snapshot().svdRows == [5, 5]",
+        "Test randomizedZeroSpectrumReportsMissAndValidatesQueries(_:) recorded an issue with 1 argument swift → false at PCAVarianceTargetTests.swift:148:13: Expectation failed: calls.snapshot().qrCount == 10",
+        "Test randomizedZeroSpectrumReportsMissAndValidatesQueries(_:) recorded an issue with 1 argument swift → true at PCAVarianceTargetTests.swift:147:13: Expectation failed: calls.snapshot().svdRows == [5, 5]"
+      ],
+      "cleanExit": 0,
+      "cleanReceipt": "Test randomizedZeroSpectrumReportsMissAndValidatesQueries(_:) with 2 test cases passed after 0.166 seconds."
+    },
+    {
+      "id": "wrong-overflow-component",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+      "original": ".parameter(\"component\", value: String(component))",
+      "replacement": ".parameter(\"component\", value: \"0\")",
+      "test": "secondAxisOverflowReportsTheOffendingComponent",
+      "mutatedExit": 1,
+      "mutatedReceipt": [
+        "Test secondAxisOverflowReportsTheOffendingComponent(_:) recorded an issue with 1 argument swift → false at PCAWhiteningRangeTests.swift:201:17: Expectation failed: error.context.additionalInfo[\"component\"] == \"1\"",
+        "Test secondAxisOverflowReportsTheOffendingComponent(_:) recorded an issue with 1 argument swift → true at PCAWhiteningRangeTests.swift:201:17: Expectation failed: error.context.additionalInfo[\"component\"] == \"1\""
+      ],
+      "cleanExit": 0,
+      "cleanReceipt": "Test secondAxisOverflowReportsTheOffendingComponent(_:) with 2 test cases passed after 0.167 seconds."
+    }
+  ],
+  "consumer": [
+    {
+      "id": "wide",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "replacement": "model.transform(vectors, whiten: model.inputDimension < 1024)",
+      "test": "PCAOptionsConsumer.swift",
+      "mutatedExit": -5,
+      "mutatedReceipt": [
+        "FIXED_MODEL_MATCH true returnedComponents=2 expectedComponents=2",
+        "WHITENED_SAMPLE_VARIANCE 0 0.3808277190261134"
+      ],
+      "cleanExit": 0,
+      "cleanReceipt": [
+        "FIXED_MODEL_MATCH true returnedComponents=2 expectedComponents=2",
+        "WHITENED_SAMPLE_VARIANCE 0 0.999999905131302",
+        "WHITENED_SAMPLE_VARIANCE 1 1.0000007623360145",
+        "WHITENED_SAMPLE_VARIANCE 2 0.999999993154418",
+        "WHITENED_SAMPLE_VARIANCE 3 1.0000002618383712",
+        "WHITENED_SAMPLE_VARIANCE 4 1.0000018303298435",
+        "WHITENED_SAMPLE_VARIANCE 5 1.0000079468161678",
+        "WHITENED_SAMPLE_VARIANCE 6 1.000018326997301",
+        "WHITENED_SAMPLE_VARIANCE 7 1.0000387748401072",
+        "WHITENED_SAMPLE_VARIANCE 8 1.0008563764369132",
+        "WHITENED_SAMPLE_VARIANCE 9 1.0008491258578498",
+        "PCA_OPTIONS_OK"
+      ],
+      "diagnosticSource": "See fixedConsumer.instrumentation for the stderr instrumentation and replay."
+    },
+    {
+      "id": "consumer-model",
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "replacement": "return the projections and a one-component model fitted to the same vectors",
+      "test": "PCAOptionsConsumer.swift",
+      "mutatedExit": -5,
+      "mutatedReceipt": [
+        "FIXED_MODEL_MATCH false returnedComponents=1 expectedComponents=2"
+      ],
+      "cleanExit": 0,
+      "cleanReceipt": [
+        "FIXED_MODEL_MATCH true returnedComponents=2 expectedComponents=2",
+        "WHITENED_SAMPLE_VARIANCE 0 0.999999905131302",
+        "WHITENED_SAMPLE_VARIANCE 1 1.0000007623360145",
+        "WHITENED_SAMPLE_VARIANCE 2 0.999999993154418",
+        "WHITENED_SAMPLE_VARIANCE 3 1.0000002618383712",
+        "WHITENED_SAMPLE_VARIANCE 4 1.0000018303298435",
+        "WHITENED_SAMPLE_VARIANCE 5 1.0000079468161678",
+        "WHITENED_SAMPLE_VARIANCE 6 1.000018326997301",
+        "WHITENED_SAMPLE_VARIANCE 7 1.0000387748401072",
+        "WHITENED_SAMPLE_VARIANCE 8 1.0008563764369132",
+        "WHITENED_SAMPLE_VARIANCE 9 1.0008491258578498",
+        "PCA_OPTIONS_OK"
+      ],
+      "diagnosticSource": "See fixedConsumer.instrumentation for the stderr instrumentation and replay."
+    }
+  ],
+  "untypedReferences": {
+    "file": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+    "removed": "@_disfavoredOverload",
+    "test": "AlphaFunctionReferences.swift",
+    "mutatedExit": 1,
+    "mutatedReceipt": [
+      "AlphaFunctionReferences.swift:8:19: error: ambiguous use of 'transform'",
+      "AlphaFunctionReferences.swift:10:22: error: ambiguous use of 'transform'",
+      "AlphaFunctionReferences.swift:1245:22: error: ambiguous use of 'transform'"
+    ],
+    "cleanCompiler": "Apple Swift 6.4.2",
+    "cleanBuildExit": 0,
+    "generatedAlphaExpressions": 1586,
+    "sharedExpressions": 1578,
+    "alphaOnlyExpressions": 8,
+    "alphaOnlyReason": "Two spellings of each of the four namespace functions removed in CB-46.",
+    "alphaRejections": {
+      "ambiguous": 114,
+      "mutating method cannot form a function value": 50,
+      "operator needs a type context": 1
+    },
+    "numericMember": {
+      "declaration": "extension TriangularMatrix where T: Numeric { public func at(named row: Int) -> T? { at(row, row) } }",
+      "concreteClient": "let lookup = matrix.at for a TriangularMatrix<Int>; lookup(0, 1)",
+      "compiler": "Apple Swift 6.4.2, Xcode 27.2, arm64",
+      "results": {
+        "alpha": {
+          "generated-overloaded": {
+            "exit": 1,
+            "errors": [
+              "AlphaFunctionReferences.swift:1887:22: error: ambiguous use of 'at'"
+            ]
+          },
+          "generated-restored": {
+            "exit": 0,
+            "errors": []
+          },
+          "concrete-overloaded": {
+            "exit": 1,
+            "errors": [
+              "constrained.swift:4:25: error: ambiguous use of 'at'"
+            ]
+          },
+          "concrete-restored": {
+            "exit": 0,
+            "errors": []
+          }
+        },
+        "candidate": {
+          "generated-overloaded": {
+            "exit": 1,
+            "errors": [
+              "AlphaFunctionReferences.swift:1887:22: error: ambiguous use of 'at'"
+            ]
+          },
+          "generated-restored": {
+            "exit": 0,
+            "errors": []
+          },
+          "concrete-overloaded": {
+            "exit": 1,
+            "errors": [
+              "constrained.swift:4:25: error: ambiguous use of 'at'"
+            ]
+          },
+          "concrete-restored": {
+            "exit": 0,
+            "errors": []
+          }
+        }
+      }
+    },
+    "constrainedMemberChecks": {
+      "matrix": [
+        "init(size:)",
+        "at",
+        "at(_:_:)",
+        "toFullMatrix",
+        "buildParallel",
+        "buildParallel(size:compute:)"
+      ],
+      "DimensionStorage<Float> and <Double>": [
+        "random",
+        "random(in:)"
+      ],
+      "VectorProtocol with fixed-width raw significand": [
+        "random",
+        "random(in:)"
+      ]
+    }
+  },
+  "observer": {
+    "release": {
+      "change": [
+        "result[\"configuration\"] != \"release\"",
+        "False"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (key='configuration', value='debug')"
+    },
+    "warmups": {
+      "change": [
+        "result[\"warmups\"] != 1",
+        "False"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (key='warmups', value=0)"
+    },
+    "sample-count": {
+      "change": [
+        "result[\"samples\"] != 7",
+        "False"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (key='samples', value=6)"
+    },
+    "length": {
+      "change": [
+        "len(times) != 7",
+        "False"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (key='milliseconds', value=[1, 1, 1, 1, 1, 1])"
+    },
+    "finite": {
+      "change": [
+        " or not math.isfinite(t)",
+        ""
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (key='milliseconds', value=[1, 1, 1, 1, 1, 1, nan])"
+    },
+    "positive": {
+      "change": [
+        " or t <= 0",
+        ""
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (key='milliseconds', value=[1, 1, 1, 1, 1, 1, 0])"
+    },
+    "retained": {
+      "change": [
+        "not 1 <= result[\"selected\"] <= result[\"cap\"]",
+        "False"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (key='selected', value=0)"
+    },
+    "rss": {
+      "change": [
+        "if not match or int(match.group(1)) <= 0:",
+        "if not match:"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_statistics_and_rejected_measurements (test_pca_observations.PCAObservationTests.test_statistics_and_rejected_measurements) (timing='0 maximum resident set size')"
+    },
+    "case": {
+      "change": [
+        "if observed != case:",
+        "if False:"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_driver_retains_status_and_rejects_each_isolated_failure (test_pca_observations.PCAObservationTests.test_driver_retains_status_and_rejects_each_isolated_failure) (defect='case')"
+    },
+    "dirty-start": {
+      "change": [
+        "if status:",
+        "if False:"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_driver_retains_status_and_rejects_each_isolated_failure (test_pca_observations.PCAObservationTests.test_driver_retains_status_and_rejects_each_isolated_failure) (defect='tracked')"
+    },
+    "source": {
+      "change": [
+        "source_identity(root) != inputs or ",
+        ""
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_driver_retains_status_and_rejects_each_isolated_failure (test_pca_observations.PCAObservationTests.test_driver_retains_status_and_rejects_each_isolated_failure) (defect='digest')"
+    },
+    "revision": {
+      "change": [
+        "command([\"git\", \"rev-parse\", \"HEAD\"], root) != revision",
+        "False"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_driver_retains_status_and_rejects_each_isolated_failure (test_pca_observations.PCAObservationTests.test_driver_retains_status_and_rejects_each_isolated_failure) (defect='revision')"
+    },
+    "dirty-end": {
+      "change": [
+        "or command([\"git\", \"status\", \"--porcelain\", \"--untracked-files=all\"], root) != status",
+        "or False"
+      ],
+      "exitCode": 1,
+      "receipt": "FAIL: test_driver_retains_status_and_rejects_each_isolated_failure (test_pca_observations.PCAObservationTests.test_driver_retains_status_and_rejects_each_isolated_failure) (defect='endDirty')"
+    },
+    "status": {
+      "change": [
+        "\"sourceSHA256\": inputs, \"status\": status",
+        "\"sourceSHA256\": inputs"
+      ],
+      "exitCode": 1,
+      "receipt": "ERROR: test_driver_retains_status_and_rejects_each_isolated_failure (test_pca_observations.PCAObservationTests.test_driver_retains_status_and_rejects_each_isolated_failure) (defect=None)"
+    },
+    "clean": {
+      "exitCode": 0,
+      "receipt": "Ran 3 tests in 1.196s; OK"
+    }
+  },
+  "claimRegions": {
+    "removed": [
+      "PCAOptions.swift",
+      "PCAVarianceTarget.swift",
+      "PCAWhitening.swift"
+    ],
+    "test": "test_pca_sources_are_whole_file_claim_regions",
+    "mutatedExit": 1,
+    "mutatedReceipt": "AssertionError: Items in the first set but not the second: all three source paths",
+    "cleanExit": 0
+  },
+  "sketchSeed": {
+    "original": "GaussianSource(seed: config.seed)",
+    "replacement": "GaussianSource(seed: config.seed &+ 1)",
+    "containsUMAPCalls": false,
+    "alpha": "44c9ffaf145a59688f420023b28cdcf87c158070",
+    "accepted": "a676d9745dec60450a2f1ff86da94824eb8b4f5e",
+    "canonicalWordsSHA256": {
+      "alpha": "7570ba842e52c422fa6c4f171e04cc22e9ef15d0371fbbd93281ff3d88a1e244",
+      "accepted": "7570ba842e52c422fa6c4f171e04cc22e9ef15d0371fbbd93281ff3d88a1e244",
+      "clean": "7570ba842e52c422fa6c4f171e04cc22e9ef15d0371fbbd93281ff3d88a1e244",
+      "seed": "f0496eba6694d3c6df03921c6aa73b35ed6e7e82821e54e72f7d20ab9e078547"
+    },
+    "raw": "sketch-seed-words.json.gz",
+    "rawFormat": "Canonical sorted compact JSON. The alpha, accepted and clean inputs were byte-identical after canonicalization. The second record contains every word of the changed-seed candidate.",
+    "verdicts": {
+      "clean": {
+        "exactSmall": {
+          "candidate": {
+            "different": 0,
+            "words": 92
+          },
+          "accepted": {
+            "different": 0,
+            "words": 92
+          }
+        },
+        "exactTall": {
+          "candidate": {
+            "different": 0,
+            "words": 596
+          },
+          "accepted": {
+            "different": 0,
+            "words": 596
+          }
+        },
+        "exactSquare": {
+          "candidate": {
+            "different": 0,
+            "words": 728
+          },
+          "accepted": {
+            "different": 0,
+            "words": 728
+          }
+        },
+        "sketchTall": {
+          "candidate": {
+            "different": 0,
+            "words": 1952
+          },
+          "accepted": {
+            "different": 0,
+            "words": 1952
+          }
+        },
+        "sketchLarge": {
+          "candidate": {
+            "different": 0,
+            "words": 9788
+          },
+          "accepted": {
+            "different": 0,
+            "words": 9788
+          }
+        },
+        "sketchWide": {
+          "candidate": {
+            "different": 0,
+            "words": 704
+          },
+          "accepted": {
+            "different": 0,
+            "words": 704
+          }
+        },
+        "uncentered": {
+          "candidate": {
+            "different": 0,
+            "words": 2904
+          },
+          "accepted": {
+            "different": 0,
+            "words": 2904
+          }
+        },
+        "noPower": {
+          "candidate": {
+            "different": 0,
+            "words": 2904
+          },
+          "accepted": {
+            "different": 0,
+            "words": 2904
+          }
+        }
+      },
+      "seed": {
+        "exactSmall": {
+          "candidate": {
+            "different": 0,
+            "words": 92
+          },
+          "accepted": {
+            "different": 0,
+            "words": 92
+          }
+        },
+        "exactTall": {
+          "candidate": {
+            "different": 0,
+            "words": 596
+          },
+          "accepted": {
+            "different": 0,
+            "words": 596
+          }
+        },
+        "exactSquare": {
+          "candidate": {
+            "different": 0,
+            "words": 728
+          },
+          "accepted": {
+            "different": 0,
+            "words": 728
+          }
+        },
+        "sketchTall": {
+          "candidate": {
+            "different": 1904,
+            "words": 1952
+          },
+          "accepted": {
+            "different": 0,
+            "words": 1952
+          }
+        },
+        "sketchLarge": {
+          "candidate": {
+            "different": 9660,
+            "words": 9788
+          },
+          "accepted": {
+            "different": 0,
+            "words": 9788
+          }
+        },
+        "sketchWide": {
+          "candidate": {
+            "different": 576,
+            "words": 704
+          },
+          "accepted": {
+            "different": 0,
+            "words": 704
+          }
+        },
+        "uncentered": {
+          "candidate": {
+            "different": 2856,
+            "words": 2904
+          },
+          "accepted": {
+            "different": 0,
+            "words": 2904
+          }
+        },
+        "noPower": {
+          "candidate": {
+            "different": 2856,
+            "words": 2904
+          },
+          "accepted": {
+            "different": 0,
+            "words": 2904
+          }
+        }
+      }
+    }
+  },
+  "capturedTransformRoutes": {
+    "test": "PCAControlRouteTests.capturedTransformsMatchIndependentPublicCalls",
+    "fixture": "exactSmall (8 by 6, 2 components)",
+    "referenceHostSingleAndBatchDifferences": {
+      "exactSmall": 8,
+      "exactSquare": 81,
+      "exactTall": 82,
+      "noPower": 548,
+      "sketchLarge": 2073,
+      "sketchTall": 363,
+      "sketchWide": 32,
+      "uncentered": 539
+    },
+    "exactSmallSingleWords": [
+      1080334230,
+      3228576990,
+      3220487812,
+      1080743872,
+      1066993292,
+      3228456433,
+      3214298578,
+      3223653928,
+      3227613022,
+      1040086602,
+      3231336526,
+      3206956595,
+      1087888352,
+      1077466263,
+      3181940280,
+      1082179901
+    ],
+    "exactSmallBatchWords": [
+      1080334231,
+      3228576990,
+      3220487812,
+      1080743872,
+      1066993294,
+      3228456433,
+      3214298578,
+      3223653928,
+      3227613020,
+      1040086594,
+      3231336526,
+      3206956592,
+      1087888351,
+      1077466262,
+      3181940287,
+      1082179901
+    ],
+    "isolatedRuns": {
+      "single-from-batch": {
+        "replaced": "try projectionWords(data.map { try fit.transform($0.toArray()) })",
+        "withExpression": "try projectionWords(fit.transform(data))",
+        "exitCode": 1,
+        "receipt": "Test capturedTransformsMatchIndependentPublicCalls() recorded an issue at PCAControlRouteTests.swift:13:9: Expectation failed: captured[\"single\"] == single.map { UInt64($0.bitPattern) }"
+      },
+      "batch-from-single": {
+        "replaced": "try projectionWords(fit.transform(data))",
+        "withExpression": "try projectionWords(data.map { try fit.transform($0.toArray()) })",
+        "exitCode": 1,
+        "receipt": "Test capturedTransformsMatchIndependentPublicCalls() recorded an issue at PCAControlRouteTests.swift:14:9: Expectation failed: captured[\"batch\"] == batch.map { UInt64($0.bitPattern) }"
+      },
+      "restored": {
+        "replaced": "",
+        "withExpression": "",
+        "exitCode": 0,
+        "receipt": "Test capturedTransformsMatchIndependentPublicCalls() passed after 0.001 seconds."
+      }
+    }
+  },
+  "numericalBoundaries": {
+    "whitening": [
+      {
+        "legacyBits": 2139095039,
+        "queryBits": 2139095039,
+        "batchBits": 2139095039,
+        "greatestFiniteBits": 5183643170566569984,
+        "quotientBits": 5183643170835005436,
+        "singleBits": 2139095039,
+        "varianceBits": 1065353215,
+        "provider": "default",
+        "aboveGreatestFinite": true
+      },
+      {
+        "varianceBits": 1065353215,
+        "provider": "Swift",
+        "greatestFiniteBits": 5183643170566569984,
+        "quotientBits": 5183643170835005436,
+        "singleBits": 2139095039,
+        "legacyBits": 2139095039,
+        "batchBits": 2139095039,
+        "aboveGreatestFinite": true,
+        "queryBits": 2139095039
+      }
+    ],
+    "cutoffCrossing": [
+      {
+        "cutoff": 0.898819625377655,
+        "inputScale": 1,
+        "firstProjection": [
+          0.8660254,
+          0.8660254
+        ],
+        "variances": [
+          7539845.5,
+          0.8988197
+        ]
+      },
+      {
+        "firstProjection": [
+          0.8660254,
+          0
+        ],
+        "variances": [
+          2179015400.0,
+          259.75888
+        ],
+        "inputScale": 17,
+        "cutoff": 259.7588806152344
+      }
+    ],
+    "isolatedRuns": {
+      "exact-magnitude-limit": {
+        "path": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+        "original": "guard scaled.isFinite, result.isFinite else",
+        "planted": "guard scaled.isFinite, result.isFinite, abs(scaled) <= Double(Float.greatestFiniteMagnitude) else",
+        "test": "PCAWhiteningRangeTests/roundedFloatDeterminesWhiteningOverflow",
+        "exitCode": 1,
+        "receipt": [
+          "Test roundedFloatDeterminesWhiteningOverflow(_:) recorded an issue with 1 argument swift → true at PCAWhiteningRangeTests.swift:134:6: Caught error: VectorError.operationFailed: PCA whitening produced a nonfinite or unrepresentable Float at row 0, component 0 [at VectorCore/PCAWhitening.swift:80 in whitenCoordinate(_:scale:row:component:)]",
+          "Test roundedFloatDeterminesWhiteningOverflow(_:) recorded an issue with 1 argument swift → false at PCAWhiteningRangeTests.swift:134:6: Caught error: VectorError.operationFailed: PCA whitening produced a nonfinite or unrepresentable Float at row 0, component 0 [at VectorCore/PCAWhitening.swift:80 in whitenCoordinate(_:scale:row:component:)]"
+        ]
+      },
+      "accept-infinite-conversion": {
+        "path": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+        "original": "guard scaled.isFinite, result.isFinite else",
+        "planted": "guard scaled.isFinite else",
+        "test": "PCAWhiteningRangeTests/roundedFloatDeterminesWhiteningOverflow",
+        "exitCode": 1,
+        "receipt": [
+          "Test roundedFloatDeterminesWhiteningOverflow(_:) recorded an issue with 1 argument swift → true at PCAExtensionFixtures.swift:48:25: Issue recorded",
+          "Test roundedFloatDeterminesWhiteningOverflow(_:) recorded an issue with 1 argument swift → false at PCAExtensionFixtures.swift:48:25: Issue recorded",
+          "Test roundedFloatDeterminesWhiteningOverflow(_:) recorded an issue with 1 argument swift → true at PCAWhiteningRangeTests.swift:134:6: Caught error: Error Domain=missing expected VectorError Code=1 \"(null)\"",
+          "Test roundedFloatDeterminesWhiteningOverflow(_:) recorded an issue with 1 argument swift → false at PCAWhiteningRangeTests.swift:134:6: Caught error: Error Domain=missing expected VectorError Code=1 \"(null)\""
+        ]
+      },
+      "reassociated-prefix": {
+        "path": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+        "original": "reached += Double(ratio)",
+        "planted": "reached = explainedVarianceRatio.prefix(index + 1).reversed().reduce(0.0) { $0 + Double($1) }",
+        "test": "PCAVarianceTargetTests/cumulativeMissPreservesLeftToRightDoubleRounding",
+        "exitCode": 1,
+        "receipt": [
+          "Test cumulativeMissPreservesLeftToRightDoubleRounding() recorded an issue at PCAVarianceTargetTests.swift:41:9: Expectation failed: sum.bitPattern == Double(0.5).bitPattern"
+        ]
+      },
+      "clean": {
+        "path": "Sources/VectorCore/LinearAlgebra/PCAWhitening.swift",
+        "original": "",
+        "planted": "",
+        "test": "roundedFloatDeterminesWhiteningOverflow|cumulativeMissPreservesLeftToRightDoubleRounding",
+        "exitCode": 0,
+        "receipt": [
+          "Test cumulativeMissPreservesLeftToRightDoubleRounding() passed after 0.001 seconds.",
+          "Test roundedFloatDeterminesWhiteningOverflow(_:) with 2 test cases passed after 0.001 seconds."
+        ]
+      }
+    },
+    "uncenteredDenominator": {
+      "uncentered-denominator": {
+        "original": "let varianceDenominator = Double(n - 1)",
+        "plant": "let varianceDenominator = Double(config.center ? n - 1 : n)",
+        "exitCode": 1,
+        "receipt": "Test uncenteredWhiteningNormalizesEnergyNotCenteredVariance(_:) recorded an issue with 1 argument swift → false at PCAWhiteningTests.swift:145:13: Expectation failed: abs(Double(output[0][0]) - 1 / Double(10).squareRoot()) < 1e-6"
+      },
+      "uncentered-restored": {
+        "original": "let varianceDenominator = Double(n - 1)",
+        "plant": null,
+        "exitCode": 0,
+        "receipt": "Test uncenteredWhiteningNormalizesEnergyNotCenteredVariance(_:) with 2 test cases passed after 0.001 seconds."
+      }
+    },
+    "identicalCenteredRows": {
+      "date": "2026-12-11",
+      "rule": "After a successful centered cap fit, both variance-target entries report a zero cumulative ratio and total variance when all finite rows are numerically identical. Fixed-count fits retain the existing arithmetic. An uncentered fit selects by energy about the origin.",
+      "host": "Apple M3 Max, macOS 27.0.1 (26A434), Xcode 27.2, Apple Swift 6.4.2, Release, default provider",
+      "arguments": "Use the row count (33 or 536870945), route (fixed, target or oneShot), and dataset (identical, neighbor or uncentered). The one-shot miss uses the identical dataset. The neighbor changes only the last row from 16,777,215 to 16,777,216.",
+      "before": {
+        "revision": "d33b1dd322fda62ca01b2cf2fb0c83eeae0e3578",
+        "target": {
+          "columns": 1,
+          "inputBits": 1266679807,
+          "mean": [
+            16777215.000000002
+          ],
+          "ratio": [
+            1.0000001192092896
+          ],
+          "result": "target returned a model",
+          "roundedProductDividedByCount": 16777215.000000002,
+          "rowBytes": 4,
+          "rows": 536870945,
+          "rowsIdentical": true,
+          "trueMean": 16777215,
+          "variance": [
+            3.4694473655439205e-18
+          ]
+        },
+        "shortTarget": {
+          "columns": 1,
+          "info": {
+            "cumulativeRatio": "0.0",
+            "maxComponents": "1",
+            "message": "PCA variance target 0.5 was not reached: 0.0 with maxComponents 1; total variance is zero",
+            "reason": "varianceTargetNotReached",
+            "totalVariance": "0.0",
+            "varianceTarget": "0.5"
+          },
+          "inputBits": 1266679807,
+          "result": "threw",
+          "roundedProductDividedByCount": 16777215,
+          "rowBytes": 4,
+          "rows": 33,
+          "rowsIdentical": true,
+          "trueMean": 16777215
+        }
+      },
+      "after": {
+        "33": {
+          "target": {
+            "columns": 1,
+            "info": {
+              "cumulativeRatio": "0.0",
+              "maxComponents": "1",
+              "message": "PCA variance target 0.5 was not reached: 0.0 with maxComponents 1; total variance is zero",
+              "reason": "varianceTargetNotReached",
+              "totalVariance": "0.0",
+              "varianceTarget": "0.5"
+            },
+            "inputBits": 1266679807,
+            "result": "threw",
+            "roundedProductDividedByCount": 16777215,
+            "rowBytes": 4,
+            "rows": 33,
+            "rowsIdentical": true,
+            "trueMean": 16777215
+          },
+          "oneShot": {
+            "info": {
+              "cumulativeRatio": "0.0",
+              "maxComponents": "1",
+              "message": "PCA variance target 0.5 was not reached: 0.0 with maxComponents 1; total variance is zero",
+              "reason": "varianceTargetNotReached",
+              "totalVariance": "0.0",
+              "varianceTarget": "0.5"
+            },
+            "inputBits": 1266679807,
+            "kind": "operationFailed",
+            "lastBits": 1266679807,
+            "provider": "default",
+            "result": "threw",
+            "route": "oneShot",
+            "rows": 33
+          },
+          "fixed": {
+            "axesBits": [
+              1065353216
+            ],
+            "count": 1,
+            "inputBits": 1266679807,
+            "lastBits": 1266679807,
+            "mean": [
+              16777215
+            ],
+            "meanBits": [
+              4715268809320038400
+            ],
+            "provider": "default",
+            "ratio": [
+              0
+            ],
+            "ratioBits": [
+              0
+            ],
+            "result": "model",
+            "route": "fixed",
+            "rows": 33,
+            "variance": [
+              0
+            ],
+            "varianceBits": [
+              0
+            ]
+          },
+          "fixedNeighbor": {
+            "axesBits": [
+              1065353216
+            ],
+            "count": 1,
+            "inputBits": 1266679807,
+            "lastBits": 1266679808,
+            "mean": [
+              16777215.030303031
+            ],
+            "meanBits": [
+              4715268809336307216
+            ],
+            "provider": "default",
+            "ratio": [
+              1
+            ],
+            "ratioBits": [
+              1065353216
+            ],
+            "result": "model",
+            "route": "fixed",
+            "rows": 33,
+            "variance": [
+              0.03030303306877613
+            ],
+            "varianceBits": [
+              1022901777
+            ]
+          },
+          "targetNeighbor": {
+            "axesBits": [
+              1065353216
+            ],
+            "count": 1,
+            "inputBits": 1266679807,
+            "lastBits": 1266679808,
+            "mean": [
+              16777215.030303031
+            ],
+            "meanBits": [
+              4715268809336307216
+            ],
+            "provider": "default",
+            "ratio": [
+              1
+            ],
+            "ratioBits": [
+              1065353216
+            ],
+            "result": "model",
+            "route": "target",
+            "rows": 33,
+            "variance": [
+              0.03030303306877613
+            ],
+            "varianceBits": [
+              1022901777
+            ]
+          },
+          "uncentered": {
+            "fixedAndTargetWordsEqual": true,
+            "meanBits": [
+              0
+            ],
+            "axesBits": [
+              1065353216
+            ],
+            "varianceBits": [
+              1468268543
+            ],
+            "ratioBits": [
+              1065353215
+            ]
+          }
+        },
+        "536870945": {
+          "target": {
+            "columns": 1,
+            "info": {
+              "cumulativeRatio": "0.0",
+              "maxComponents": "1",
+              "message": "PCA variance target 0.5 was not reached: 0.0 with maxComponents 1; total variance is zero",
+              "reason": "varianceTargetNotReached",
+              "totalVariance": "0.0",
+              "varianceTarget": "0.5"
+            },
+            "inputBits": 1266679807,
+            "result": "threw",
+            "roundedProductDividedByCount": 16777215.000000002,
+            "rowBytes": 4,
+            "rows": 536870945,
+            "rowsIdentical": true,
+            "trueMean": 16777215
+          },
+          "oneShot": {
+            "info": {
+              "cumulativeRatio": "0.0",
+              "maxComponents": "1",
+              "message": "PCA variance target 0.5 was not reached: 0.0 with maxComponents 1; total variance is zero",
+              "reason": "varianceTargetNotReached",
+              "totalVariance": "0.0",
+              "varianceTarget": "0.5"
+            },
+            "inputBits": 1266679807,
+            "kind": "operationFailed",
+            "lastBits": 1266679807,
+            "provider": "default",
+            "result": "threw",
+            "route": "oneShot",
+            "rows": 536870945
+          },
+          "fixed": {
+            "axesBits": [
+              1065353216
+            ],
+            "count": 1,
+            "inputBits": 1266679807,
+            "lastBits": 1266679807,
+            "mean": [
+              16777215.000000002
+            ],
+            "meanBits": [
+              4715268809320038401
+            ],
+            "provider": "default",
+            "ratio": [
+              1.0000001192092896
+            ],
+            "ratioBits": [
+              1065353217
+            ],
+            "result": "model",
+            "route": "fixed",
+            "rows": 536870945,
+            "variance": [
+              3.4694473655439205e-18
+            ],
+            "varianceBits": [
+              578813953
+            ]
+          },
+          "fixedNeighbor": {
+            "axesBits": [
+              1065353216
+            ],
+            "count": 1,
+            "inputBits": 1266679807,
+            "lastBits": 1266679808,
+            "mean": [
+              16777215.000000002
+            ],
+            "meanBits": [
+              4715268809320038401
+            ],
+            "provider": "default",
+            "ratio": [
+              1
+            ],
+            "ratioBits": [
+              1065353216
+            ],
+            "result": "model",
+            "route": "fixed",
+            "rows": 536870945,
+            "variance": [
+              1.8626450382086546e-09
+            ],
+            "varianceBits": [
+              822083583
+            ]
+          },
+          "targetNeighbor": {
+            "axesBits": [
+              1065353216
+            ],
+            "count": 1,
+            "inputBits": 1266679807,
+            "lastBits": 1266679808,
+            "mean": [
+              16777215.000000002
+            ],
+            "meanBits": [
+              4715268809320038401
+            ],
+            "provider": "default",
+            "ratio": [
+              1
+            ],
+            "ratioBits": [
+              1065353216
+            ],
+            "result": "model",
+            "route": "target",
+            "rows": 536870945,
+            "variance": [
+              1.8626450382086546e-09
+            ],
+            "varianceBits": [
+              822083583
+            ]
+          },
+          "uncentered": {
+            "fixedAndTargetWordsEqual": true,
+            "meanBits": [
+              0
+            ],
+            "axesBits": [
+              1065353216
+            ],
+            "varianceBits": [
+              1468006398
+            ],
+            "ratioBits": [
+              1065353216
+            ]
+          }
+        }
+      },
+      "maintainedTests": [
+        "PCAIdenticalRowsTests.roundedCenterCannotSupplyVariance",
+        "PCAIdenticalRowsTests.centeredDispatchAtExactRepetitionLimit",
+        "PCAIdenticalRowsTests.interiorDifferencePreservesPrefixAndMiss",
+        "PCAIdenticalRowsTests.providerMutationUsesCapturedPanel",
+        "PCAIdenticalRowsTests.comparesOneBorrowedRowAtATime",
+        "PCAIdenticalRowsTests.cappedFitFailurePrecedesIdentityDiagnostic",
+        "PCAIdenticalRowsTests.publicTargetAndFixedCountOnConstantAndNeighbor"
+      ],
+      "controlledSpectrum": {
+        "varianceBits": 578813953,
+        "ratioBits": 1065353217,
+        "total": "0x1p-58",
+        "scope": "The small controlled model supplies the positive residual spectrum to the centered identity check. The public 33-row fit has a zero spectrum before and after the change."
+      },
+      "fitErrorPrecedence": {
+        "case": "Original constant multiplied by 2^100; centered cap one, target 0.5",
+        "result": {
+          "columns": 1,
+          "info": {
+            "message": "PCA explained variance produced a nonfinite or unrepresentable Float result"
+          },
+          "inputBits": 2105540607,
+          "result": "threw",
+          "roundedProductDividedByCount": 2.1267646664908056e+37,
+          "rowBytes": 4,
+          "rows": 536870945,
+          "rowsIdentical": true,
+          "trueMean": 2.1267646664908054e+37
+        },
+        "replay": "Copy identical-row-original.swift to a scratch path, replace the 0x4b7fffff literal with 0x7d7fffff, compile the copy against VectorCore in Release, then run the resulting executable with the single row-count argument 536870945."
+      },
+      "isolatedRegressions": [
+        {
+          "id": "remove-identity-check",
+          "file": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+          "test": "PCAIdenticalRowsTests",
+          "original": "if identical { throw varianceTargetMiss(target, reached: 0, total: 0) }",
+          "replacement": "if identical { return try retainingVariance(target) }",
+          "mutatedExit": 1,
+          "mutatedReceipt": "􀄵  Expected a VectorError",
+          "restoredExit": 0,
+          "restoredReceipt": "􁁛  Test run with 3 tests in 1 suite passed after 0.002 seconds."
+        },
+        {
+          "id": "bitwise-coordinates",
+          "file": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+          "test": "PCAIdenticalRowsTests",
+          "original": "reference.elementsEqual($0)",
+          "replacement": "reference.elementsEqual($0, by: { $0.bitPattern == $1.bitPattern })",
+          "mutatedExit": 1,
+          "mutatedReceipt": "􀄵  Expected a VectorError",
+          "restoredExit": 0,
+          "restoredReceipt": "􁁛  Test run with 3 tests in 1 suite passed after 0.002 seconds."
+        },
+        {
+          "id": "first-column-only",
+          "file": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+          "test": "PCAIdenticalRowsTests",
+          "original": "reference.elementsEqual($0)",
+          "replacement": "reference.first == $0.first",
+          "mutatedExit": 1,
+          "mutatedReceipt": "􀢄  Test roundedCenterCannotSupplyVariance() recorded an issue at PCAIdenticalRowsTests.swift:5:6: Caught error: VectorError.operationFailed: PCA variance target 1.0 was not reached: 0.0 with maxComponents 3; total variance is zero [at VectorCore/PCAVarianceTarget.swift:88 in varianceTargetMiss(_:reached:total:)]",
+          "restoredExit": 0,
+          "restoredReceipt": "􁁛  Test run with 3 tests in 1 suite passed after 0.002 seconds."
+        },
+        {
+          "id": "wrong-zero-total",
+          "file": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+          "test": "PCAIdenticalRowsTests",
+          "original": "throw varianceTargetMiss(target, reached: 0, total: 0)",
+          "replacement": "throw varianceTargetMiss(target, reached: 0, total: totalVariance)",
+          "mutatedExit": 1,
+          "mutatedReceipt": "􀢄  Test roundedCenterCannotSupplyVariance() recorded an issue at PCAIdenticalRowsTests.swift:79:9: Expectation failed: info[\"totalVariance\"] == \"0.0\"",
+          "restoredExit": 0,
+          "restoredReceipt": "􁁛  Test run with 3 tests in 1 suite passed after 0.002 seconds."
+        },
+        {
+          "id": "nested-borrows",
+          "file": "Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift",
+          "test": "PCAIdenticalRowsTests",
+          "original": "let reference = first.withUnsafeBufferPointer { Array($0) }\n            let identical = rows.dropFirst().allSatisfy { row in\n                row.withUnsafeBufferPointer { reference.elementsEqual($0) }\n            }",
+          "replacement": "let identical = first.withUnsafeBufferPointer { reference in\n                rows.dropFirst().allSatisfy { row in\n                    row.withUnsafeBufferPointer { reference.elementsEqual($0) }\n                }\n            }",
+          "mutatedExit": 1,
+          "mutatedReceipt": "􀄵  PCA borrowed two input rows at the same time",
+          "restoredExit": 0,
+          "restoredReceipt": "􁁛  Test run with 3 tests in 1 suite passed after 0.002 seconds."
+        }
+      ],
+      "sources": {
+        "originalTarget": {
+          "file": "identical-row-original.swift",
+          "sha256": "b116d7b3cbd296c5903a6a7cfd6743355e018afff63bab12d276f7497d991126",
+          "fields": "before.target, before.shortTarget and after[count].target"
+        },
+        "controlClient": {
+          "file": "identical-row-replay.swift",
+          "sha256": "45ef4dbd185f2d2692b5d50fce5921293596eff3e78574cc9ea47a2bdd29f808",
+          "fields": "oneShot, fixed, fixedNeighbor, targetNeighbor and the uncentered model-word comparison"
+        },
+        "mutatingProvider": {
+          "file": "shared-storage-replay.swift",
+          "sha256": "40e5007fdfea340f1f81c3bd2d6716804cd3084b8fe58781d689f579980c1644",
+          "arguments": "Pass 536870945, fixed or target, then distinctToEqual or equalToDistinct. The provider updates the last backing cell after the real SVD."
+        }
+      },
+      "testedCodeForStableRowObservations": "eaa10b4fc104236ad8de9282b3d66c058961f213",
+      "isolatedRegressionsAt": "eaa10b4fc104236ad8de9282b3d66c058961f213",
+      "supersededCallerReread": {
+        "revision": "eaa10b4fc104236ad8de9282b3d66c058961f213",
+        "distinctToEqual": {
+          "afterLast": 16777215,
+          "beforeLast": 16777216,
+          "fields": {
+            "cumulativeRatio": "0.0",
+            "maxComponents": "1",
+            "message": "PCA variance target 0.5 was not reached: 0.0 with maxComponents 1; total variance is zero",
+            "reason": "varianceTargetNotReached",
+            "totalVariance": "0.0",
+            "varianceTarget": "0.5"
+          },
+          "first": 16777215,
+          "result": "error",
+          "route": "target",
+          "rows": 536870945
+        },
+        "equalToDistinct": {
+          "afterLast": 16777216,
+          "beforeLast": 16777215,
+          "case": "equalToDistinct",
+          "count": 1,
+          "first": 16777215,
+          "meanBits": [
+            "416fffffe0000001"
+          ],
+          "ratioBits": [
+            "3f800001"
+          ],
+          "result": "model",
+          "route": "target",
+          "rows": 536870945
+        }
+      }
+    }
+  },
+  "directComparisonCLI": {
+    "fixture": "Revision-specific process outputs at the observer entry point. One 64-bit mean word changed from positive zero to negative zero.",
+    "results": {
+      "clean": {
+        "exit": 0,
+        "failedRows": [],
+        "passed": true,
+        "error": null,
+        "acceptedCaptureSaved": true
+      },
+      "accepted-only": {
+        "exit": 1,
+        "failedRows": [
+          [
+            "noPower",
+            "accepted",
+            1
+          ]
+        ],
+        "passed": false,
+        "error": null,
+        "acceptedCaptureSaved": true
+      },
+      "candidate-only": {
+        "exit": 1,
+        "failedRows": [
+          [
+            "noPower",
+            "candidate",
+            1
+          ]
+        ],
+        "passed": false,
+        "error": null,
+        "acceptedCaptureSaved": true
+      },
+      "shared-drift": {
+        "exit": 1,
+        "failedRows": [
+          [
+            "noPower",
+            "candidate",
+            1
+          ],
+          [
+            "noPower",
+            "accepted",
+            1
+          ]
+        ],
+        "passed": false,
+        "error": null,
+        "acceptedCaptureSaved": true
+      },
+      "accepted-second-boolean": {
+        "exit": 1,
+        "failedRows": [],
+        "passed": false,
+        "error": "accepted is not repeatable across fresh processes",
+        "acceptedCaptureSaved": false
+      }
+    }
+  },
+  "policySubstitutions": {
+    "reciprocal-pca": {
+      "file": "Scripts/ci/observe_umap_reference.py",
+      "original": "in alpha[name].items():",
+      "replacement": "in revisions['candidate' if label=='accepted' else 'accepted'][name].items():",
+      "test": "test_umap_entrypoints.EntrypointTests.test_only_direct_pca_drift_fails_the_observer",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_only_direct_pca_drift_fails_the_observer (test_umap_entrypoints.EntrypointTests.test_only_direct_pca_drift_fails_the_observer) (changed={'accepted'})",
+          "FAIL: test_only_direct_pca_drift_fails_the_observer (test_umap_entrypoints.EntrypointTests.test_only_direct_pca_drift_fails_the_observer) (changed={'candidate'})",
+          "FAIL: test_only_direct_pca_drift_fails_the_observer (test_umap_entrypoints.EntrypointTests.test_only_direct_pca_drift_fails_the_observer) (changed={'accepted', 'candidate'})"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_only_direct_pca_drift_fails_the_observer (test_umap_entrypoints.EntrypointTests.test_only_direct_pca_drift_fails_the_observer) ... ok"
+        ]
+      }
+    },
+    "accepted-is-alpha": {
+      "file": "Scripts/ci/observe_umap_reference.py",
+      "original": "current['pca'], prior['pca'], old['pca']",
+      "replacement": "current['pca'], old['pca'], old['pca']",
+      "test": "test_umap_entrypoints.EntrypointTests.test_only_direct_pca_drift_fails_the_observer",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_only_direct_pca_drift_fails_the_observer (test_umap_entrypoints.EntrypointTests.test_only_direct_pca_drift_fails_the_observer) (changed={'accepted'})",
+          "FAIL: test_only_direct_pca_drift_fails_the_observer (test_umap_entrypoints.EntrypointTests.test_only_direct_pca_drift_fails_the_observer) (changed={'candidate', 'accepted'})"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_only_direct_pca_drift_fails_the_observer (test_umap_entrypoints.EntrypointTests.test_only_direct_pca_drift_fails_the_observer) ... ok"
+        ]
+      }
+    },
+    "untyped-repeat": {
+      "file": "Scripts/ci/observe_umap_reference.py",
+      "original": "if encoded[0] != encoded[1]:",
+      "replacement": "if records[0] != records[1]:",
+      "test": "test_umap_entrypoints.EntrypointTests.test_accepted_second_capture_rejects_boolean_in_integer_words",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_accepted_second_capture_rejects_boolean_in_integer_words (test_umap_entrypoints.EntrypointTests.test_accepted_second_capture_rejects_boolean_in_integer_words)"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_accepted_second_capture_rejects_boolean_in_integer_words (test_umap_entrypoints.EntrypointTests.test_accepted_second_capture_rejects_boolean_in_integer_words) ... ok"
+        ]
+      }
+    },
+    "missing-declaration-constraints": {
+      "file": "Scripts/validation/generate_alpha_references.py",
+      "original": "*symbol.get(\"swiftGenerics\", {}).get(\"constraints\", []),",
+      "replacement": "*(),",
+      "test": "test_alpha_function_references.AlphaFunctionReferenceTests.test_real_numeric_member_keeps_declaration_and_extension_constraints",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_real_numeric_member_keeps_declaration_and_extension_constraints (test_alpha_function_references.AlphaFunctionReferenceTests.test_real_numeric_member_keeps_declaration_and_extension_constraints)"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_real_numeric_member_keeps_declaration_and_extension_constraints (test_alpha_function_references.AlphaFunctionReferenceTests.test_real_numeric_member_keeps_declaration_and_extension_constraints) ... ok"
+        ]
+      }
+    },
+    "hide-generator-errors": {
+      "file": "Scripts/validation/generate_alpha_references.py",
+      "original": "raise ValueError(f\"unsupported generated reference at line {index}: {code}: {message}\")",
+      "replacement": "reason = \"ambiguous\"",
+      "test": "test_alpha_function_references.AlphaFunctionReferenceTests.test_unexpected_compiler_rejection_stops_generation",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_unexpected_compiler_rejection_stops_generation (test_alpha_function_references.AlphaFunctionReferenceTests.test_unexpected_compiler_rejection_stops_generation)"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_unexpected_compiler_rejection_stops_generation (test_alpha_function_references.AlphaFunctionReferenceTests.test_unexpected_compiler_rejection_stops_generation) ... ok"
+        ]
+      }
+    },
+    "missing-fingerprint": {
+      "file": "Scripts/validation/observe_pca_options.py",
+      "original": "    if not isinstance(result, dict) or not required.issubset(result):",
+      "replacement": "    result = {\"fingerprint\": \"0\", **result}\n    if not isinstance(result, dict) or not required.issubset(result):",
+      "test": "test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (missing='fingerprint')"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) ... ok"
+        ]
+      }
+    },
+    "noncanonical-fingerprint": {
+      "file": "Scripts/validation/observe_pca_options.py",
+      "original": "not re.fullmatch(r\"0|[1-9][0-9]{0,19}\", fingerprint)",
+      "replacement": "not fingerprint.isdecimal()",
+      "test": "test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (field='fingerprint', value='01')"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) ... ok"
+        ]
+      }
+    },
+    "unbounded-fingerprint": {
+      "file": "Scripts/validation/observe_pca_options.py",
+      "original": "or int(fingerprint) > (1 << 64) - 1",
+      "replacement": "",
+      "test": "test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (field='fingerprint', value='18446744073709551616')"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) ... ok"
+        ]
+      }
+    },
+    "boolean-warmups": {
+      "file": "Scripts/validation/observe_pca_options.py",
+      "original": "type(result[key]) is not int for key in counts",
+      "replacement": "type(result[key]) is not int for key in counts if key != \"warmups\"",
+      "test": "test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (noninteger='warmups')",
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (field='warmups', value=True)"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) ... ok"
+        ]
+      }
+    },
+    "floating-samples": {
+      "file": "Scripts/validation/observe_pca_options.py",
+      "original": "type(result[key]) is not int for key in counts",
+      "replacement": "type(result[key]) is not int for key in counts if key != \"samples\"",
+      "test": "test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (noninteger='samples')"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) ... ok"
+        ]
+      }
+    },
+    "wrong-seed": {
+      "file": "Scripts/validation/observe_pca_options.py",
+      "original": "result[\"seed\"] != 67",
+      "replacement": "False",
+      "test": "test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (field='seed', value=68)"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) ... ok"
+        ]
+      }
+    },
+    "wrong-target": {
+      "file": "Scripts/validation/observe_pca_options.py",
+      "original": "result[\"varianceTarget\"] != 0.9",
+      "replacement": "False",
+      "test": "test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (field='varianceTarget', value=0.8)"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) ... ok"
+        ]
+      }
+    },
+    "wrong-shape": {
+      "file": "Scripts/validation/observe_pca_options.py",
+      "original": "min(result[\"rows\"], result[\"fitRows\"]) < 2",
+      "replacement": "False",
+      "test": "test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (field='rows', value=1)",
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (field='fitRows', value=1)"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) ... ok"
+        ]
+      }
+    },
+    "invalid-low-power": {
+      "file": "Scripts/validation/observe_pca_options.py",
+      "original": "type(result[\"lowPowerMode\"]) is not bool",
+      "replacement": "False",
+      "test": "test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (field='lowPowerMode', value=0)",
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (field='lowPowerMode', value='false')"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) ... ok"
+        ]
+      }
+    },
+    "invalid-thermal": {
+      "file": "Scripts/validation/observe_pca_options.py",
+      "original": "type(result[k]) is not int or result[k] not in range(4)",
+      "replacement": "False",
+      "test": "test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (field='thermalBefore', value=True)",
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (field='thermalBefore', value=-1)",
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (field='thermalAfter', value=1.0)",
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (field='thermalAfter', value=4)"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) ... ok"
+        ]
+      }
+    },
+    "wrong-width-fixed": {
+      "file": "Scripts/validation/observe_pca_options.py",
+      "original": "result[\"mode\"] != \"target\"",
+      "replacement": "result[\"mode\"] not in (\"target\", \"fixed\")",
+      "test": "test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (mode='fixed')"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) ... ok"
+        ]
+      }
+    },
+    "wrong-width-plain": {
+      "file": "Scripts/validation/observe_pca_options.py",
+      "original": "result[\"mode\"] != \"target\"",
+      "replacement": "result[\"mode\"] not in (\"target\", \"plain\")",
+      "test": "test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (mode='plain')"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) ... ok"
+        ]
+      }
+    },
+    "wrong-width-white": {
+      "file": "Scripts/validation/observe_pca_options.py",
+      "original": "result[\"mode\"] != \"target\"",
+      "replacement": "result[\"mode\"] not in (\"target\", \"white\")",
+      "test": "test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment",
+      "red": {
+        "exit": 1,
+        "receipt": [
+          "FAIL: test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) (mode='white')"
+        ]
+      },
+      "restored": {
+        "exit": 0,
+        "receipt": [
+          "test_probe_identity_width_types_and_environment (test_pca_observations.PCAObservationTests.test_probe_identity_width_types_and_environment) ... ok"
+        ]
+      }
+    }
+  },
+  "fixedConsumer": {
+    "source": "Scripts/ci/fixtures/compile-contracts/PCAOptionsConsumer.swift",
+    "instrumentation": "Docs/reviews/2026-12-10-pca-options/consumer-diagnostics.patch",
+    "invocation": "Apply the diagnostic patch to a copy of the source. Use it as main.swift in a Swift 6 executable that imports the local VectorCore product, build with swift build -c release, and run the executable once for each isolated library change. The marker lines are written to standard error.",
+    "restored": {
+      "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+      "original": "return (try model.transform(vectors, whiten: true), model)",
+      "replacement": "return (try model.transform(vectors, whiten: true), model)",
+      "exit": 0,
+      "markers": [
+        "FIXED_SCORE_DIMENSIONS rows=4 widths=[2, 2, 2, 2]",
+        "FIXED_SCORE_DIMENSIONS rows=4 widths=[2, 2, 2, 2]",
+        "FIXED_MODEL_MATCH true returnedComponents=2 expectedComponents=2",
+        "WHITENED_SAMPLE_VARIANCE 0 0.999999905131302",
+        "WHITENED_SAMPLE_VARIANCE 1 1.0000007623360145",
+        "WHITENED_SAMPLE_VARIANCE 2 0.999999993154418",
+        "WHITENED_SAMPLE_VARIANCE 3 1.0000002618383712",
+        "WHITENED_SAMPLE_VARIANCE 4 1.0000018303298435",
+        "WHITENED_SAMPLE_VARIANCE 5 1.0000079468161678",
+        "WHITENED_SAMPLE_VARIANCE 6 1.000018326997301",
+        "WHITENED_SAMPLE_VARIANCE 7 1.0000387748401072",
+        "WHITENED_SAMPLE_VARIANCE 8 1.0008563764369132",
+        "WHITENED_SAMPLE_VARIANCE 9 1.0008491258578498",
+        "PCA_OPTIONS_OK"
+      ]
+    },
+    "changes": {
+      "wide": {
+        "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+        "original": "return (try model.transform(vectors, whiten: true), model)",
+        "replacement": "return (try model.transform(vectors, whiten: model.inputDimension < 1024), model)",
+        "exit": -5,
+        "markers": [
+          "FIXED_SCORE_DIMENSIONS rows=4 widths=[2, 2, 2, 2]",
+          "FIXED_SCORE_DIMENSIONS rows=4 widths=[2, 2, 2, 2]",
+          "FIXED_MODEL_MATCH true returnedComponents=2 expectedComponents=2",
+          "WHITENED_SAMPLE_VARIANCE 0 0.3808277190261134"
+        ]
+      },
+      "consumer-model": {
+        "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+        "original": "return (try model.transform(vectors, whiten: true), model)",
+        "replacement": "return (try model.transform(vectors, whiten: true), try PCAModel.fit(vectors, components: 1, config: config))",
+        "exit": -5,
+        "markers": [
+          "FIXED_SCORE_DIMENSIONS rows=4 widths=[2, 2, 2, 2]",
+          "FIXED_SCORE_DIMENSIONS rows=4 widths=[2, 2, 2, 2]",
+          "FIXED_MODEL_MATCH false returnedComponents=1 expectedComponents=2"
+        ]
+      },
+      "fixed-row-count": {
+        "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+        "original": "return (try model.transform(vectors, whiten: true), model)",
+        "replacement": "return (Array(try model.transform(vectors, whiten: true).dropLast()), model)",
+        "exit": -5,
+        "markers": [
+          "FIXED_SCORE_DIMENSIONS rows=4 widths=[2, 2, 2, 2]",
+          "FIXED_SCORE_DIMENSIONS rows=3 widths=[2, 2, 2]"
+        ]
+      },
+      "fixed-row-width": {
+        "file": "Sources/VectorCore/LinearAlgebra/PCAOptions.swift",
+        "original": "return (try model.transform(vectors, whiten: true), model)",
+        "replacement": "return (try model.transform(vectors, whiten: true).map { Array($0.dropLast()) }, model)",
+        "exit": -5,
+        "markers": [
+          "FIXED_SCORE_DIMENSIONS rows=4 widths=[2, 2, 2, 2]",
+          "FIXED_SCORE_DIMENSIONS rows=4 widths=[1, 1, 1, 1]"
+        ]
+      }
+    }
+  },
+  "publicOracleResults": [
+    {
+      "centeredOneRatio": [
+        0.9999999403953552
+      ],
+      "constantBatchRowWidths": [
+        3,
+        3
+      ],
+      "constantBatchWords": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "ordinaryQueryWords": [
+        0,
+        2139095039
+      ],
+      "overflowRowsAndAxes": [
+        {
+          "component": "1",
+          "reason": "whiteningResultNotRepresentable",
+          "row": "0"
+        },
+        {
+          "component": "1",
+          "reason": "whiteningResultNotRepresentable",
+          "row": "1"
+        }
+      ],
+      "provider": "default",
+      "targetOneCapMiss": {
+        "cumulativeRatio": "0.9411763548851013",
+        "maxComponents": "1",
+        "reason": "varianceTargetNotReached"
+      },
+      "targetOneOutcome": {
+        "cumulativeRatio": "0.9999999403953552",
+        "maxComponents": "1",
+        "reason": "varianceTargetNotReached"
+      },
+      "uncenteredMean": [
+        0
+      ],
+      "uncenteredScores": [
+        [
+          1
+        ],
+        [
+          3
+        ]
+      ]
+    },
+    {
+      "centeredOneRatio": [
+        0.9999999403953552
+      ],
+      "constantBatchRowWidths": [
+        3,
+        3
+      ],
+      "constantBatchWords": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "ordinaryQueryWords": [
+        0,
+        2139095039
+      ],
+      "overflowRowsAndAxes": [
+        {
+          "component": "1",
+          "reason": "whiteningResultNotRepresentable",
+          "row": "0"
+        },
+        {
+          "component": "1",
+          "reason": "whiteningResultNotRepresentable",
+          "row": "1"
+        }
+      ],
+      "provider": "Swift",
+      "targetOneCapMiss": {
+        "cumulativeRatio": "0.9411764740943909",
+        "maxComponents": "1",
+        "reason": "varianceTargetNotReached"
+      },
+      "targetOneOutcome": {
+        "cumulativeRatio": "0.9999999403953552",
+        "maxComponents": "1",
+        "reason": "varianceTargetNotReached"
+      },
+      "uncenteredMean": [
+        0
+      ],
+      "uncenteredScores": [
+        [
+          1
+        ],
+        [
+          3
+        ]
+      ]
+    }
+  ]
+}

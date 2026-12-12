@@ -53,8 +53,8 @@ public struct PCAConfig: Sendable {
     public var powerIterations: Int
 
     /// Subtract the per-dimension mean before factorization (classical PCA).
-    /// With `false` this computes truncated SVD of the raw data and
-    /// `explainedVariance` reads as raw second moments, not variances.
+    /// With `false`, truncated SVD uses the raw rows. Each reported `explainedVariance`
+    /// is the squared singular value divided by `n − 1` (PCAWhiteningTests.uncenteredWhiteningNormalizesEnergyNotCenteredVariance).
     public var center: Bool
 
     /// Seed for the Gaussian sketch. PCATests.determinismAndProviderParity checks
@@ -111,6 +111,9 @@ public struct PCAModel: Sendable {
     /// k — dimension of the projected space.
     public let componentCount: Int
 
+    // Full-panel statistic retained for variance-target failure diagnostics.
+    internal let totalVariance: Double
+
     // MARK: Fit
 
     /// Fits a k-component PCA on `vectors` (the sample) via randomized SVD.
@@ -141,6 +144,13 @@ public struct PCAModel: Sendable {
         components k: Int,
         config: PCAConfig = PCAConfig()
     ) throws -> PCAModel where V.Scalar == Float {
+        try fit(vectors, components: k, config: config, countParameter: "components")
+    }
+
+    internal static func fit<V: VectorProtocol>(
+        _ vectors: [V], components k: Int, config: PCAConfig, countParameter: String,
+        selection: PCAVarianceSelection? = nil
+    ) throws -> PCAModel where V.Scalar == Float {
         let n = vectors.count
         guard n >= 2 else {
             throw VectorError.invalidOperation(
@@ -148,9 +158,14 @@ public struct PCAModel: Sendable {
         }
         let d = vectors[0].scalarCount
         let count = try validateVectorShapes(vectors, count: n, dimension: d)
-        _ = try PCAShape.fit(rows: n, dimension: d, components: k, config: config, flatCount: count)
+        _ = try PCAShape.fit(rows: n, dimension: d, components: k, config: config,
+                             flatCount: count, countParameter: countParameter)
         let flat = try flattenColumnMajor(vectors, count: n, dimension: d)
-        return try fit(columnMajor: flat, rows: n, dimension: d, components: k, config: config)
+        func fitPanel() throws -> PCAModel {
+            try fit(columnMajor: flat, rows: n, dimension: d, components: k, config: config)
+        }
+        if let selection { return try selection.select(from: flat, rows: n, fitting: fitPanel) }
+        return try fitPanel()
     }
 
     /// Core fit on an n×d column-major buffer. It centers a local copy
@@ -266,7 +281,8 @@ public struct PCAModel: Sendable {
             explainedVariance: explained,
             explainedVarianceRatio: ratios,
             inputDimension: d,
-            componentCount: k)
+            componentCount: k,
+            totalVariance: totalVariance)
     }
 
     // MARK: Transform
@@ -407,7 +423,7 @@ internal enum PCAShape {
     }
 
     static func fit(rows n: Int, dimension d: Int, components k: Int,
-                    config: PCAConfig, flatCount: Int) throws -> Int {
+                    config: PCAConfig, flatCount: Int, countParameter: String = "components") throws -> Int {
         guard n >= 2 else { throw VectorError.invalidDimension(n, reason: "internal PCA fit requires at least two rows") }
         try blas(n, d)
         guard config.oversampling >= 0, config.powerIterations >= 0 else {
@@ -416,7 +432,7 @@ internal enum PCAShape {
         }
         let maxRank = min(config.center ? n - 1 : n, d)
         guard k >= 1, k <= maxRank else {
-            throw VectorError.invalidDimension(k, reason: "components must be in 1...\(maxRank) (n=\(n), d=\(d), centered=\(config.center))")
+            throw VectorError.invalidDimension(k, reason: "\(countParameter) must be in 1...\(maxRank) (n=\(n), d=\(d), centered=\(config.center))")
         }
         let inputCount = try count(rows: n, columns: d)
         guard flatCount == inputCount else {

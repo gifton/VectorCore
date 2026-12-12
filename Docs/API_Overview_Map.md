@@ -40,7 +40,7 @@ allocation-free, or fastest-type guarantee. See
 | Query-by-candidate distances | `MatrixDistance` | Flat row-major squared-Euclidean or cosine distances; reusable candidate packing |
 | Aggregation and transforms | `Operations.centroid`, `normalize`, `statistics` | Requirements differ by vector protocol and scalar type |
 | Dense factorizations | `LinearAlgebraProvider` | Thin QR, thin SVD, symmetric eigendecomposition; column-major buffers |
-| Linear projection | `PCAModel.fit`, `transform`; `Operations.pca` | Reusable model or one-shot fit-and-transform |
+| Linear projection | `PCAModel.fit`, `transform`; `Operations.pca` | Reusable model or one-shot fit-and-transform; [variance targets and whitening](PCA_Options.md) |
 | Nonlinear layout | `Operations.umap` | Coordinates from vectors or a `KNNGraph`; not a fitted out-of-sample transform |
 | UMAP curve calibration | `Operations.umapCurveParameters(spread:minDist:)` | Throwing Float `(a, b)` coefficients from the same fitter used by both layout entries |
 | UMAP starting positions | `Operations.umapPlacementStart`, `BipartiteKNNGraph`, `UMAPPlacementConfig`, `UMAPPlacementProgress` | [Stateless placement contract](UMAP_Placement.md), supplied ANN rows and global exact-match copies |

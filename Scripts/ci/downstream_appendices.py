@@ -10,13 +10,18 @@ Source keys follow index order when their indexed entries carry over by title. T
 retain their literal keys. A new attribution conflict stops regeneration while the previous index is still available.
 The header's row-count table is recomputed from the sections. `--check` verifies that the guide is current and that
 Added, Changed and API entries name existing body rows, with one named exception. `--write` can seed an unmapped entry.
+The check also compares task status in the guide with the stabilization state and its dated corrections.
 """
 import argparse
+import json
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
+import posixpath
 import re
 import sys
+
+from workload_cancellation import unsupported_denials, visible_text
 
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / 'Docs/superpowers/execution/2026-09-18-vectorcore-stabilization/DOWNSTREAM_UPGRADES.md'
@@ -126,6 +131,44 @@ def _source_rows(guide):
             position = row.end() + 1
 
 
+def _row_cells(line):
+    body = line.strip().removeprefix('|').removesuffix('|') + '|'
+    return [m[1].strip() for m in re.finditer(rf'({CELL})\|', body)]
+
+
+def lm09_cancellation_problems(guide, *, required=False):
+    rows = [row for row in _source_rows(guide) if row['id'] == 'LM-09']
+    if not rows and not required:
+        return []
+    if len(rows) != 1:
+        return ['LM-09: expected one workload limitation row with cancellation evidence']
+    cells = _row_cells(rows[0].group())
+    if len(cells) != 5:
+        return ['LM-09: expected limitation, consumer action, source and tag cells']
+    _, limitation, action, source, _ = cells
+    notes = re.split(r'(?:<br\s*/?>\s*){2}', limitation, flags=re.I)
+    link = '](../../../Performance_Guide.md#measured-workload-envelope-one-host)'
+    problems = []
+    evidence_notes = [visible_text(note).lower() for note in notes[1:] if link in note]
+    if not any(re.search(r'(?:^|(?<=[.!?])\s+)standalone pca cancellation is unverified\.', note)
+               and re.search(r'\bnames the (?:euclidean and cosine|cosine and euclidean) tests for standalone '
+                             r'knngraph\.bruteforce\b', note) for note in evidence_notes):
+        problems.append('LM-09: link the cancellation evidence and identify the unverified standalone PCA contract')
+
+    # The original combined limitation was superseded by BH-68. The dated graph/PCA sentence
+    # immediately below it is qualified by the later evidence note. Keep inspecting any added prose.
+    historical = ('L04 (manifold and PCA memory/work envelope) is undecided: PCA, UMAP and the other manifold '
+                  'algorithms stay synchronous and in-memory with no selected corpus or sample budget and no cancellation contract.')
+    if any('BH-68 supersedes the UMAP cancellation limitation.' in note for note in notes[1:]):
+        notes[0] = notes[0].removeprefix(historical)
+    for index, note in enumerate(notes[:-1]):
+        if note.startswith('**2026-12-08 amendment.**'):
+            notes[index] = note.replace('PCA and standalone `KNNGraph.bruteForce` still run without cancellation checkpoints.', '', 1)
+    for part in [*notes, action, source]:
+        problems.extend(f'LM-09: unsupported cancellation claim: {s}' for s in unsupported_denials(part))
+    return problems
+
+
 def _keys_by_row(mappings):
     keys_by_row = defaultdict(list)
     for key, rows in mappings:
@@ -232,6 +275,98 @@ def _check_downstream_rows(entries, sources):
         raise MissingDownstreamRows('Appendix A needs a downstream row for each entry:\n  ' + '\n  '.join(problems))
 
 
+DATED_CORRECTION = re.compile(r'\*\*\d{4}-\d{2}-\d{2}\s+(?:note|amendment|correction|update)\b[^*]*\*\*', re.I)
+TASK_ID = r'\b(?P<task>[A-Z]\d{2})\b'
+STATUS = r'(?P<status>planned|undecided|pending|open)\b'
+STALE_STATUS = (
+    re.compile(TASK_ID + r"(?:\)|['’]s\s+status|\s*\([^()]*\))?(?:\s+(?:task|decision))?\s*[:,=]?\s+"
+               r'(?:(?:is|was|remains?|stays?|status(?:\s+is)?)\s*:?\s*)?(?:(?:still|currently)\s+)?' + STATUS, re.I),
+    re.compile(r'\b' + STATUS + r'\s+(?:task\s+)' + TASK_ID, re.I),
+    re.compile(r'\b(?:an?|the) (?:api )?decision is ' + STATUS + r' under ' + TASK_ID, re.I),
+)
+RESOLVED_STATUS = re.compile(
+    TASK_ID + r"(?:['’]s status| closure)?[\s,]+"
+    r'(?:(?:is|was|has been|status(?: is)?)\s+)?(?:closed|accepted|resolved)'
+    r'(?: as measure-and-document|, disposition [\w-]+)?', re.I)
+CLOSURE_LINK = r'\[[^\]\n]+\]\(([^()\s]+)\)'
+INTEGRATION_REVISION = r'`([0-9a-f]{7,40})`'
+RESOLUTION_CITATION = re.compile(rf'\s+(?:in {CLOSURE_LINK}|at {INTEGRATION_REVISION}|'
+                                 rf'\({CLOSURE_LINK}, integration revision {INTEGRATION_REVISION}\))$', re.I)
+# The L04 state and closure record the seven-digit abbreviation. Keep the full object available in shallow CI checkouts.
+L04_INTEGRATION_COMMIT = '08a3be769f89c1075f469126c9683c4d51174c4b'
+
+
+def matches_integration_revision(record, citation):
+    revision = record.get('integration_revision')
+    if not isinstance(revision, str):
+        return False
+    revision = revision.lower()
+    if record['id'] == 'L04' and revision == L04_INTEGRATION_COMMIT[:7]:
+        revision = L04_INTEGRATION_COMMIT
+    if re.fullmatch(r'[0-9a-f]{40}', revision):
+        return revision.startswith(citation.lower())
+    return revision == citation.lower()
+
+
+def accepted_task_problems(guide, state):
+    accepted = {task['id']: task for task in state['tasks'] if task['status'] == 'accepted'}
+    problems = []
+
+    def resolutions(text):
+        resolved = set()
+        for clause in re.split(r'(?<=[.!?;])\s+|<br\s*/?>', ' '.join(text.split()), flags=re.I):
+            clause = clause.strip().removesuffix('.').removesuffix(';')
+            citation = RESOLUTION_CITATION.search(clause)
+            decision = clause[:citation.start()] if citation else clause
+            match = RESOLVED_STATUS.fullmatch(visible_text(decision))
+            if not match:
+                continue
+            task = match['task'].upper()
+            record = accepted.get(task)
+            if record is None:
+                continue
+            links = re.findall(CLOSURE_LINK, decision)
+            if citation:
+                direct_link, direct_revision, note_link, note_revision = citation.groups()
+                if link := direct_link or note_link:
+                    links.append(link)
+                revision = direct_revision or note_revision
+                if revision and not matches_integration_revision(record, revision):
+                    continue
+            closure = record.get('closure')
+            if links and (not closure or any(posixpath.normpath(link) != posixpath.normpath(closure) for link in links)):
+                continue
+            resolved.add(task)
+        return resolved
+
+    def inspect(text, later, location):
+        text = ' '.join(visible_text(text).split())
+        for pattern in STALE_STATUS:
+            for match in pattern.finditer(text):
+                task = match['task'].upper()
+                if task in accepted and task not in later:
+                    problems.append(f"{location}: accepted task {task} described as {match['status'].lower()}")
+
+    blocks = re.split(r'\n[ \t]*\n', guide.strip())
+    for index, block in enumerate(blocks):
+        if TABLE_HEADER.search(block) or block.lstrip().startswith('|'):
+            for line in block.splitlines():
+                cells = _row_cells(line)
+                for cell in cells:
+                    parts = DATED_CORRECTION.split(cell)
+                    later = set()
+                    for part in reversed(parts[1:]):
+                        inspect(part, later, cells[0])
+                        later.update(resolutions(part))
+                    inspect(parts[0], later, cells[0])
+        else:
+            following = blocks[index + 1].strip() if index + 1 < len(blocks) else ''
+            marker = DATED_CORRECTION.match(following)
+            later = resolutions(following[marker.end():]) if marker else set()
+            inspect(block, later, f'paragraph {index + 1}')
+    return problems
+
+
 def regenerate(guide, changelog, *, check_rows=False):
     bullets = unreleased_bullets(changelog)
     previous = _carry_over(guide)
@@ -289,6 +424,12 @@ def main(argv=None):
     group.add_argument('--write', action='store_true', help='regenerate the committed guide')
     args = parser.parse_args(argv)
     current = GUIDE.read_text()
+    if args.check:
+        problems = accepted_task_problems(current, json.loads(GUIDE.with_name('state.json').read_text()))
+        problems.extend(lm09_cancellation_problems(current))
+        if problems:
+            print('\n'.join(problems), file=sys.stderr)
+            return 1
     try:
         regenerated = regenerate(current, CHANGELOG.read_text(), check_rows=args.check)
     except (AttributionNeedsReview, MissingDownstreamRows) as error:

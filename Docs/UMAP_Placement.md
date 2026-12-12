@@ -30,7 +30,7 @@ exercises this public surface.
 
 `UMAPPlacementConfig(neighbors: 15, metric: .euclidean)` has two mutable fields:
 positive `neighbors: Int` and `metric: KNNGraph.Metric`. The shared metric enum
-supports `.euclidean` and `.cosine`. No fit configuration is silently reused.
+is closed through 0.4.x with two cases, `.euclidean` and `.cosine`. No fit configuration is silently reused.
 
 `BipartiteKNNGraph` has immutable, public `queryCount`, `referenceCount`,
 `rowOffsets: [Int]`, `neighborIndices: [Int32]`, `distances: [Double]` and

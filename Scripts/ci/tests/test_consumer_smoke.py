@@ -2,11 +2,13 @@
 from pathlib import Path
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "consumer_smoke.py"
@@ -136,6 +138,27 @@ class CompileContractTests(unittest.TestCase):
     the fixture has one, compiled by the consumer job. The table is checked here without a compiler; the compiler run
     is the job itself."""
 
+    def test_compiler_selection_uses_the_effective_xcode_version(self):
+        module = load_script()
+        for installed in ('16.2', '26.3'):
+            selected = f'/Xcode{installed}/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift'
+            for requested in ('16.2', '26.3'):
+                settings = {'VECTORCORE_CONSUMER_XCODE': requested, 'TOOLCHAINS': 'XcodeDefault',
+                            'SWIFT_DRIVER_SWIFT_FRONTEND_EXEC': '/fixed/usr/bin/swift-frontend'}
+                with self.subTest(installed=installed, requested=requested), mock.patch.dict(os.environ, settings), \
+                        mock.patch.object(subprocess, 'check_output', side_effect=[f'Xcode {installed}\n', selected + '\n']) as lookup:
+                    if requested != installed:
+                        with self.assertRaisesRegex(SystemExit, f'expected Xcode {requested}, selected Xcode {installed}'):
+                            module.consumer_toolchain()
+                        self.assertEqual(lookup.call_count, 1)
+                    else:
+                        swift, env = module.consumer_toolchain()
+                        self.assertEqual(swift, selected)
+                        self.assertEqual(env['SWIFT_EXEC'], str(Path(selected).with_name('swiftc')))
+                        self.assertNotIn('SWIFT_DRIVER_SWIFT_FRONTEND_EXEC', env)
+                        self.assertEqual(env['TOOLCHAINS'], 'XcodeDefault')
+                        self.assertEqual(lookup.call_args.args[0], ['/usr/bin/xcrun', '--toolchain', 'XcodeDefault', '--find', 'swift'])
+
     def test_table_names_the_negatives_and_their_controls(self):
         module = load_script()
         rows = module.CONTRACTS
@@ -157,6 +180,11 @@ class CompileContractTests(unittest.TestCase):
 
     def test_consumer_api_contracts_run_public_consumers(self):
         rows = {row["id"]: row for row in load_script().CONTRACTS}
+        self.assertEqual(rows['alpha-function-references'], {
+            'id': 'alpha-function-references', 'path': 'Scripts/ci/fixtures/compile-contracts/AlphaFunctionReferences.swift',
+            'expect': 'compile',
+        })
+        self.assertEqual(rows['pca-options']['path'], 'Scripts/ci/fixtures/compile-contracts/PCAOptionsConsumer.swift')
         for name, marker in (("module-qualification", "MODULE_QUALIFICATION_OK"),
                              ("umap-public-curve", "UMAP_PUBLIC_CURVE_OK"),
                              ("umap-progress", "UMAP_PROGRESS_OK"),
@@ -225,16 +253,6 @@ class ContractJudgementTests(unittest.TestCase):
         both = "Fixture.swift:5:1: error: needs BinaryEncodable\nFixture.swift:5:1: error: needs BinaryDecodable\n"
         self.assertTrue(self.judge(twice, 1, both)[0])
         self.assertFalse(self.judge(twice, 1, "Fixture.swift:5:1: error: needs BinaryEncodable\n")[0], "only one error")
-
-    def test_optional_error_lines_absorb_compiler_dependent_diagnostics(self):
-        # A required diagnostic must remain present when another diagnostic is compiler-dependent.
-        row = {"expect": "fail", "errorLines": [8], "optionalErrorLines": [7]}
-        self.assertTrue(self.judge(row, 1, "Fixture.swift:8:1: error: a\n")[0])
-        self.assertTrue(self.judge(row, 1, "Fixture.swift:7:1: error: b\nFixture.swift:8:1: error: a\n")[0])
-        self.assertFalse(self.judge(row, 1, "Fixture.swift:7:1: error: b\n")[0], "the required line did not error")
-        self.assertFalse(self.judge(row, 1, "Fixture.swift:8:1: error: a\nFixture.swift:9:1: error: c\n")[0], "an unlisted line errored")
-        self.assertFalse(self.judge(row, 1, "Fixture.swift:8:1: error: a\nFixture.swift:8:9: error: d\n")[0], "two errors on a line listed once")
-        self.assertFalse(self.judge(row, 0, "")[0])
 
     def test_colour_coded_diagnostics_are_read(self):
         # swift build emits `path:line:col: ESC[1;31merror: ESC[1;39mmessage`; the judge strips the escapes first.

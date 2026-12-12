@@ -2,13 +2,14 @@
 
 The checker's subprocess boundary (`run`) is replaced by a fake that fabricates
 symbol graphs, so these tests exercise the pure comparison logic and the exit-2
-error paths without Xcode, an SDK or a package build. Nothing here spawns a
-process, so no subprocess timeout is needed.
+error paths without Xcode, an SDK or a package build. Citation checks use Git's
+tracked file inventory.
 """
 import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -27,17 +28,18 @@ TRIPLE = 'arm64-apple-macosx27.0'
 SWIFT_REFERENCE = re.compile(r"(?<![\w./-])(?:[\w.-]+/)*[\w.-]+\.swift(?![\w/-]|\.\w)")
 
 
+def fixture_git(root, *args):
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    return subprocess.check_output(["git", *args], cwd=root, env=env, timeout=15)
+
+
 def missing_swift_references(root, reason):
-    """Missing .swift citations. A basename check establishes existence only."""
-    missing = []
-    for reference in sorted(set(SWIFT_REFERENCE.findall(reason))):
-        if "/" in reference:
-            exists = (root / reference).is_file()
-        else:
-            exists = any(path.is_file() for path in root.rglob(reference))
-        if not exists:
-            missing.append(reference)
-    return missing
+    """Resolve path and basename citations against tracked Swift files present in the checkout."""
+    output = fixture_git(root, "ls-files", "-z", "--", "*.swift")
+    paths = {name for name in os.fsdecode(output).split("\0") if name and (root / name).is_file()}
+    basenames = {Path(name).name for name in paths}
+    return sorted(set(SWIFT_REFERENCE.findall(reason)) - paths - basenames)
 
 
 def graph(names, kind='swift.struct', access='public'):
@@ -317,15 +319,32 @@ class AllowlistTests(CheckerTestCase):
         directory = self.root / "Sources"
         directory.mkdir()
         (directory / "Example.swift").touch()
+        (directory / "Removed.swift").touch()
         (directory / "Decoy.swift").mkdir()
+        build = self.root / ".build"
+        build.mkdir()
+        (build / "LoggerNegative.swift").touch()
         reason = (
             "The forms are checked by Sources/Example.swift and Example.swift. "
-            "Deleted/Example.swift, LoggerNegative.swift and Decoy.swift are stale."
+            "Deleted/Example.swift, .build/LoggerNegative.swift, LoggerNegative.swift, Removed.swift and Decoy.swift are stale."
         )
-        self.assertEqual(
-            missing_swift_references(self.root, reason),
-            ["Decoy.swift", "Deleted/Example.swift", "LoggerNegative.swift"],
-        )
+        with tempfile.TemporaryDirectory() as caller_dir:
+            caller = Path(caller_dir)
+            fixture_git(caller, "init", "-q")
+            (caller / "sentinel").write_text("staged by caller")
+            fixture_git(caller, "add", "sentinel")
+            index = caller / ".git/index"
+            staged = fixture_git(caller, "ls-files", "--stage")
+            before = index.read_bytes()
+            with mock.patch.dict(os.environ, GIT_INDEX_FILE=str(index)):
+                fixture_git(self.root, "init", "-q")
+                fixture_git(self.root, "add", "Sources")
+                (directory / "Removed.swift").unlink()
+                self.assertEqual(missing_swift_references(self.root, reason),
+                                 [".build/LoggerNegative.swift", "Decoy.swift", "Deleted/Example.swift",
+                                  "LoggerNegative.swift", "Removed.swift"])
+            self.assertEqual(index.read_bytes(), before)
+            self.assertEqual(fixture_git(caller, "ls-files", "--stage"), staged)
 
     def test_shipped_allowlist_swift_references_exist(self):
         root = CHECKER.parents[2]

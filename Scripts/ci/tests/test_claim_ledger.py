@@ -48,6 +48,7 @@ MODEL = 'Sources/VectorCoreBenchmarking/MeasurementBoundary.swift'
 GUIDE = 'Docs/Performance_Guide.md'
 BOUNDARY_DOC = 'Docs/Benchmark_Measurement_Boundaries.md'
 README = 'README.md'
+UPGRADES = 'Docs/superpowers/execution/2026-09-18-vectorcore-stabilization/DOWNSTREAM_UPGRADES.md'
 PLAIN_TEST = 'Tests/ComprehensiveTests/OptimizedVector512Tests.swift'   # not a region
 PLAIN_SOURCE = 'Sources/VectorCore/Utilities/TriangularMatrix.swift'    # not a region
 DRIFT = 'Tests/BenchmarkContractTests/BenchmarkContractTests.swift::testBodyFingerprintsMatchRecordedHashes'
@@ -228,6 +229,7 @@ class TemporaryRepository(unittest.TestCase):
         # files of named-test references, which R3 opens, and dated artifacts, which R4 hashes).
         ledger = json.loads((ROOT / LEDGER).read_text(encoding='utf-8'))
         literal = {region['path'] for region in ledger['regions']}
+        literal.add(UPGRADES)
         literal |= {path for rule in ledger['forbiddenPhrases'] for path in rule['paths'] if not chk.GLOB_META.search(path)}
         for entry in ledger['entries']:
             if entry['evidence']['kind'] == 'named-test':
@@ -270,6 +272,178 @@ class TemporaryRepository(unittest.TestCase):
         found = [e for e in ledger['entries'] if e['path'] == path and needle in e['statement']]
         assert len(found) == 1, (path, needle, len(found))
         return found[0]
+
+
+class CancellationRecordTests(TemporaryRepository):
+    def test_workload_section_keeps_its_reviewed_ledger_id(self):
+        def rename(ledger):
+            entry = next(e for e in ledger['entries'] if e['id'] == 'L04-C-0004')
+            entry['id'] = 'L04-C-9000'
+        problems = self.run_with(None, ledger_transform=rename)
+        self.assertTrue(any('L04-C-0004' in p and 'missing' in p for p in problems), problems)
+
+    def test_live_denials_need_evidence_for_the_call(self):
+        for path, denial in (
+            (README, "`Operations.umap` cannot be cancelled."),
+            (README, "`Operations.umap` cannot be **cancelled**."),
+            (GUIDE, "`Operations.umap` has no cancellation contract (`standaloneCosineRunsInCancelledTask`)."),
+            ('Docs/Linear_Algebra_and_Projection.md', "These calls are synchronous and cannot be cancelled."),
+        ):
+            with self.subTest(path=path):
+                problems = self.run_with(path, lambda text: text + '\n' + denial + '\n')
+                self.assertTrue(any('cancellation claim' in p and path in p for p in problems), problems)
+
+    def test_changelog_cancellation_guard_uses_the_registered_sections(self):
+        for heading, historical in (('## [0.3.3] - 2026-09-06', True), ('## [Unreleased]', False)):
+            for assertion in ('`Operations.umap` cannot be cancelled.', '`Operations.umap` cannot be **cancelled**.'):
+                with self.subTest(heading=heading, assertion=assertion):
+                    problems = self.run_with('CHANGELOG.md', lambda t: t.replace(heading + '\n', heading + '\n\n' + assertion + '\n', 1))
+                    if historical:
+                        self.assertEqual(problems, [])
+                    else:
+                        self.assertTrue(any('CHANGELOG.md' in p and 'unsupported cancellation claim' in p for p in problems), problems)
+
+    def test_workload_cancellation_needs_each_named_test(self):
+        for method in ('standaloneGraphBuilderRetainsCancelledTaskBehavior', 'standaloneCosineRunsInCancelledTask',
+                       'entryCancellationPrecedesWorkAndValidation'):
+            def remove_reference(ledger):
+                entry = next(e for e in ledger['entries'] if e['id'] == 'L04-C-0004')
+                refs = entry['evidence']['reference']
+                refs[:] = [ref for ref in refs if not ref.endswith('.' + method)]
+            with self.subTest(method=method):
+                problems = self.run_with(None, ledger_transform=remove_reference)
+                self.assertTrue(any('L04-C-0004' in p and method in p for p in problems), problems)
+
+    def test_lm09_points_to_the_paragraph_with_cancellation_evidence(self):
+        link = '[cancellation evidence](../../../Performance_Guide.md#measured-workload-envelope-one-host)'
+        def detach(text):
+            return '\n'.join(line.replace(link, '../../../Performance_Guide.md') if line.startswith('| LM-09 |')
+                             else line for line in text.split('\n'))
+        problems = self.run_with(UPGRADES, detach)
+        self.assertTrue(any('LM-09' in p and 'cancellation' in p for p in problems), problems)
+        problems = self.run_with(UPGRADES, lambda t: t.replace('Standalone PCA cancellation is unverified.',
+                                                               'Standalone PCA timing is unverified.'))
+        self.assertTrue(any('LM-09' in p and 'cancellation' in p for p in problems), problems)
+        self.assertEqual(self.run_with(UPGRADES, lambda t: t.replace('| LM-09 |', '|  LM-09  |', 1)), [])
+
+    def test_workload_evidence_covers_both_metrics_and_pca_uncertainty(self):
+        for field, text, diagnostic in (
+            ('domain', 'Standalone Euclidean graph builds only. Cosine was not tested.', 'Euclidean and cosine'),
+            ('limitations', 'Standalone PCA timing is unverified.', 'standalone PCA cancellation'),
+        ):
+            with self.subTest(field=field):
+                def edit(ledger):
+                    entry = next(e for e in ledger['entries'] if e['id'] == 'L04-C-0004')
+                    entry['evidence'][field] = text
+                problems = self.run_with(None, ledger_transform=edit)
+                self.assertTrue(any('L04-C-0004' in p and diagnostic in p for p in problems), problems)
+        def omit_terminal_period(ledger):
+            domain = next(e for e in ledger['entries'] if e['id'] == 'L04-C-0004')['evidence']
+            domain['domain'] = domain['domain'].removesuffix('.')
+        self.assertEqual(self.run_with(None, ledger_transform=omit_terminal_period), [])
+
+    def test_workload_evidence_survives_heading_case_changes(self):
+        heading = 'Measured Workload Envelope (One Host)'
+        spelling = heading.replace('Host', 'host')
+        def rebind(ledger):
+            for entry in ledger['entries']:
+                if entry['path'] == GUIDE:
+                    entry['symbol'] = entry['symbol'].replace(heading, spelling)
+        def omit_cosine(ledger):
+            rebind(ledger)
+            entry = next(e for e in ledger['entries'] if e['id'] == 'L04-C-0004')
+            refs = entry['evidence']['reference']
+            refs[:] = [r for r in refs if not r.endswith('.standaloneCosineRunsInCancelledTask')]
+        def edit(text):
+            return text.replace('## ' + heading, '## ' + spelling)
+        self.assertEqual(self.run_with(GUIDE, edit, ledger_transform=rebind), [])
+        problems = self.run_with(GUIDE, edit, ledger_transform=omit_cosine)
+        self.assertTrue(any('L04-C-0004' in p and 'standaloneCosineRunsInCancelledTask' in p for p in problems), problems)
+
+    def test_incomplete_workload_record_keeps_the_ledger_diagnostic(self):
+        def drop(ledger):
+            next(e for e in ledger['entries'] if e['id'] == 'L04-C-0004').pop('statement')
+        problems = self.run_with(None, ledger_transform=drop)
+        self.assertTrue(any('R8 L04-C-0004: missing fields' in p and 'statement' in p for p in problems), problems)
+
+    def test_lm09_rejects_a_new_denial_after_the_historical_corrections(self):
+        def add_denial(text):
+            row, = (line for line in text.splitlines() if line.startswith('| LM-09 |'))
+            cells = row.split('|')
+            cells[2] += '<br><br>**2026-12-11 correction.** `Operations.umap` cannot be cancelled. '
+            return text.replace(row, '|'.join(cells))
+
+        problems = self.run_with(UPGRADES, add_denial)
+        self.assertTrue(any('LM-09' in p and 'cancellation claim' in p for p in problems), problems)
+
+    def check_workload_edit(self, original, replacement):
+        def rebind(ledger):
+            entry = next(e for e in ledger['entries'] if e['id'] == 'L04-C-0004')
+            paragraphs = chk.MarkdownFile(GUIDE, (self.root / GUIDE).read_text()).statements
+            claim, = (st for st in paragraphs if st.text.startswith('**Not measured.** Inputs outside this grid'))
+            entry.update(statement=claim.norm, fingerprint=claim.fp)
+        return self.run_with(GUIDE, lambda text: text.replace(original, replacement), ledger_transform=rebind)
+
+    def test_workload_citations_belong_to_the_operation_they_exercise(self):
+        graph = ('(`UMAPCancellationTests.standaloneGraphBuilderRetainsCancelledTaskBehavior` and\n'
+                 '`UMAPMetricTests.standaloneCosineRunsInCancelledTask`)')
+        entry = '(`UMAPCancellationTests.entryCancellationPrecedesWorkAndValidation`)'
+        middle = '. `Operations.umap`\nchecks task cancellation and throws `CancellationError` '
+        for graph_cites, entry_cites, missing in (
+            (entry, graph, ('KNNGraph.bruteForce', 'Operations.umap')),
+            (entry, entry, ('KNNGraph.bruteForce',)),
+            (graph, graph, ('Operations.umap',)),
+        ):
+            with self.subTest(missing=missing):
+                problems = self.check_workload_edit(graph + middle + entry, graph_cites + middle + entry_cites)
+                for call in missing:
+                    self.assertTrue(any('L04-C-0004' in p and call in p and 'cite' in p for p in problems), problems)
+
+    def test_standalone_graph_denial_passes_with_its_metric_evidence(self):
+        self.assertEqual(self.check_workload_edit(
+            'completes in an already-cancelled task for both Euclidean and cosine graphs',
+            'cannot be cancelled by starting in an already-cancelled task on the tested Euclidean and cosine graphs'),
+            [])
+        manual = 'Docs/Linear_Algebra_and_Projection.md'
+        graph = ('Standalone `KNNGraph.bruteForce` cannot be cancelled by starting in an already-cancelled task on '
+                 'the tested Euclidean and cosine graphs (`UMAPCancellationTests.standaloneGraphBuilderRetainsCancelledTaskBehavior` '
+                 'and `UMAPMetricTests.standaloneCosineRunsInCancelledTask`).')
+        self.assertEqual(self.run_with(manual, lambda text: text + '\n' + graph + '\n'), [])
+        missing = graph.replace(' and `UMAPMetricTests.standaloneCosineRunsInCancelledTask`', '')
+        nested = graph.removeprefix('Standalone ').replace('by starting in', 'when called by `Operations.umap` in')
+        second_call = graph.replace('graphs (', 'graphs, and neither can `Operations.umap` (')
+        for claim in (missing, nested, second_call):
+            with self.subTest(claim=claim):
+                problems = self.run_with(manual, lambda text: text + '\n' + claim + '\n')
+                self.assertTrue(any(manual in p and 'unsupported cancellation claim' in p for p in problems), problems)
+
+    def test_standalone_pca_denial_requires_its_own_qualification(self):
+        original = 'provide no task-cancellation checkpoints (unverified for standalone PCA calls)'
+        self.assertEqual(self.check_workload_edit(original, 'cannot be cancelled (unverified for standalone PCA calls)'), [])
+        problems = self.check_workload_edit(original, 'cannot be cancelled')
+        self.assertTrue(any('cancellation claim' in p and 'pcamodel.fit' in p for p in problems), problems)
+        joint = 'Standalone `PCAModel.fit` and `transform`\n' + original
+        fit = 'Standalone `PCAModel.fit` cannot be cancelled (unverified for standalone PCA calls). '
+        transform = 'Standalone `PCAModel.transform` cannot be cancelled'
+        self.assertEqual(self.check_workload_edit(joint, fit + transform + ' (unverified for standalone PCA calls)'), [])
+        problems = self.check_workload_edit(joint, fit + transform)
+        self.assertTrue(any('cancellation claim' in p and 'pcamodel.transform' in p for p in problems), problems)
+
+    def test_named_tests_cannot_license_denials_for_other_calls(self):
+        for claim in (
+            '`Operations.umapPlacementStart` cannot be cancelled (`UMAPMetricTests.standaloneCosineRunsInCancelledTask`).',
+            'Standalone `PCAModel.fit` cannot be cancelled (`UMAPMetricTests.standaloneCosineRunsInCancelledTask`).',
+            'These calls are synchronous and cannot be cancelled.',
+            'These calls are synchronous and cannot be cancelled (`UMAPCancellationTests.entryCancellationPrecedesWorkAndValidation`).',
+        ):
+            with self.subTest(claim=claim):
+                problems = self.check_workload_edit('These calls are synchronous.', claim)
+                self.assertTrue(any('unsupported cancellation claim' in p and claim.lower().replace('`', '') in p
+                                    for p in problems), problems)
+
+    def test_umap_has_no_cancellation_deadline(self):
+        self.assertEqual(self.check_workload_edit('These calls are synchronous.',
+                                                  '`Operations.umap` has no cancellation deadline.'), [])
 
 
 class Mutations(TemporaryRepository):

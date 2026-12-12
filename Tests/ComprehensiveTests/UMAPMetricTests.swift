@@ -136,12 +136,14 @@ struct UMAPMetricTests {
         }
     }
 
-    @Test func standaloneCosineRunsInCancelledTask() async throws {
-        let values = UMAPProgressFixtures.vectors()
+    @Test(arguments: [8, 257])
+    func standaloneCosineRunsInCancelledTask(count: Int) async throws {
+        let values = UMAPProgressFixtures.vectors(count: count)
         let expected = try KNNGraph.bruteForce(values, neighbors: 3, metric: .cosine)
         try await Task {
             withUnsafeCurrentTask { $0?.cancel() }
             let result = try KNNGraph.bruteForce(values, neighbors: 3, metric: .cosine)
+            #expect(result.rowOffsets == expected.rowOffsets)
             #expect(result.neighborIndices == expected.neighborIndices)
             #expect(result.distances.map(\.bitPattern) == expected.distances.map(\.bitPattern))
         }.value

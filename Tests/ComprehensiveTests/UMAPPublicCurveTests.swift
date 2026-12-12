@@ -14,6 +14,7 @@ struct UMAPPublicCurveTests {
     }
 
     @Test func nondefaultCurveMatchesBaselineCoefficients() throws {
+        // Both coefficients in this second pair use a 1e-6 absolute tolerance. Only the default pair is frozen.
         let curve = try Operations.umapCurveParameters(spread: nondefaultSpread, minDist: nondefaultMinDist)
         #expect(abs(curve.a - Float(bitPattern: 0x3eb7_f9d2)) < 1e-6)
         #expect(abs(curve.b - Float(bitPattern: 0x3f93_0ecd)) < 1e-6)

@@ -1,8 +1,10 @@
 """Policy regressions use repository fixtures, never source-text assertions."""
 from pathlib import Path
+import copy
 import shutil
 import json
 import re
+import subprocess
 import sys
 from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -14,10 +16,20 @@ SCRIPT = Path(__file__).resolve().parents[1] / "validate_github.rb"
 ROOT = SCRIPT.parents[2]
 PIN = "d23441a48e516b6c34aea4fa41551a30e30af803"
 WORKFLOW = (ROOT / ".github/workflows/ci.yml").read_text()
-
+CONSUMER_COMMAND = 'python3 Scripts/ci/consumer_smoke.py'
 
 
 class GithubPolicyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        parsed = subprocess.check_output(
+            ['ruby', '-ryaml', '-rjson', '-e', 'puts JSON.generate(YAML.safe_load(STDIN.read))'],
+            input=WORKFLOW, text=True, timeout=15)
+        cls.workflow = json.loads(parsed)
+        # Psych reads the unquoted YAML 1.1 'on' key as true. Preserve its Actions name in JSON fixtures.
+        if 'true' in cls.workflow:
+            cls.workflow['on'] = cls.workflow.pop('true')
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="github policy ")
         self.addCleanup(self.temp.cleanup)
@@ -90,6 +102,87 @@ class GithubPolicyTests(unittest.TestCase):
                 self.write('workflows/ci.yml', WORKFLOW.replace(before, after))
                 self.assertNotEqual(self.validate().returncode, 0)
 
+    def test_consumer_contracts_require_both_compilers_and_matrix_selection(self):
+        for target, key, value, diagnostic in (
+            ('matrix', 'xcode', ['16.2'], 'consumer toolchains'),
+            ('matrix', 'xcode', ['26.3'], 'consumer toolchains'),
+            ('matrix', 'exclude', [{'xcode': '26.3'}], 'consumer toolchains'),
+            ('selection', 'xcode-version', '16.2', 'select the consumer matrix compiler'),
+            ('env', 'VECTORCORE_CONSUMER_XCODE', '16.2', 'effective consumer matrix compiler'),
+            ('setup', 'if', False, 'select the consumer matrix compiler'),
+        ):
+            with self.subTest(key=key, value=value):
+                workflow, consumer, _ = self.consumer_fixture()
+                setup, = (s for s in consumer['steps'] if s.get('uses', '').startswith('maxim-lobanov/setup-xcode@'))
+                nodes = {'matrix': consumer['strategy']['matrix'], 'env': consumer['env'],
+                         'selection': setup['with'], 'setup': setup}
+                nodes[target][key] = value
+                self.write('workflows/ci.yml', json.dumps(workflow))
+                result = self.validate()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
+
+    def consumer_fixture(self):
+        workflow = copy.deepcopy(self.workflow)
+        consumer = workflow['jobs']['consumer']
+        smoke, = (step for step in consumer['steps'] if 'consumer_smoke.py' in step.get('run', ''))
+        smoke['run'] = CONSUMER_COMMAND
+        return workflow, consumer, smoke
+
+    def test_consumer_invocations(self):
+        guarded = f'if [[ "$VECTORCORE_CONSUMER_XCODE" == "26.3" ]]; then\n  {CONSUMER_COMMAND}\nfi'
+        for script, expected in ((CONSUMER_COMMAND, 0), ('set -e\n' + CONSUMER_COMMAND, 0),
+                                 (guarded, 1), ('echo consumers-not-run', 1)):
+            with self.subTest(script=script):
+                workflow, _, smoke = self.consumer_fixture()
+                smoke['run'] = script
+                self.write('workflows/ci.yml', json.dumps(workflow))
+                result = self.validate()
+                self.assertEqual(result.returncode, expected, result.stderr)
+                if expected:
+                    self.assertIn('run public documentation consumers unconditionally', result.stderr)
+
+    def test_consumer_shell_executes_the_step(self):
+        for scope in ('workflow', 'job', 'step'):
+            with self.subTest(scope=scope):
+                workflow, consumer, smoke = self.consumer_fixture()
+                if scope == 'step':
+                    smoke['shell'] = 'bash -n {0}'
+                else:
+                    node = workflow if scope == 'workflow' else consumer
+                    node.setdefault('defaults', {}).setdefault('run', {})['shell'] = 'bash -n {0}'
+                self.write('workflows/ci.yml', json.dumps(workflow))
+                result = self.validate()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn('execute public documentation consumers with the runner shell', result.stderr)
+
+    def test_consumer_cannot_override_the_selected_compiler(self):
+        directory = '/Applications/Xcode_16.2.app/Contents/Developer'
+        for scope in ('workflow', 'job', 'step', 'script'):
+            with self.subTest(scope=scope):
+                workflow, consumer, smoke = self.consumer_fixture()
+                if scope == 'script':
+                    smoke['run'] = f'export DEVELOPER_DIR={directory}\n{CONSUMER_COMMAND}'
+                else:
+                    node = {'workflow': workflow, 'job': consumer, 'step': smoke}[scope]
+                    node.setdefault('env', {})['DEVELOPER_DIR'] = directory
+                self.write('workflows/ci.yml', json.dumps(workflow))
+                result = self.validate()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('consumer matrix compiler', result.stderr)
+
+    def test_consumer_toolchain_alias_and_frontend(self):
+        for key, value, expected in (('TOOLCHAINS', 'XcodeDefault', 0), ('TOOLCHAINS', 'custom', 1),
+                                     ('SWIFT_DRIVER_SWIFT_FRONTEND_EXEC', '/fixed/usr/bin/swift-frontend', 1)):
+            with self.subTest(key=key, value=value):
+                workflow, _, smoke = self.consumer_fixture()
+                smoke.setdefault('env', {})[key] = value
+                self.write('workflows/ci.yml', json.dumps(workflow))
+                result = self.validate()
+                self.assertEqual(result.returncode, expected, result.stderr)
+                if expected:
+                    self.assertIn('consumer matrix compiler', result.stderr)
+
     def test_parses_every_yaml_file_and_template_frontmatter(self):
         for path, content in [("other/nested.yaml", "invalid: [\n"),
                               ("ISSUE_TEMPLATE/extra.md", "---\nlabels: 'performance', 'regression'\n---\n"),
@@ -119,8 +212,6 @@ class GithubPolicyTests(unittest.TestCase):
             ("          persist-credentials: false\n", ""),
             ("persist-credentials: false", "persist-credentials: true"),
             ("branches: [main]", "branches: [main]\n    paths: ['Sources/**']"),
-            ("if: always()", "if: success()"),
-            ("if: always()", "if: always() && false"),
             ("needs: [test, lint, repository-checks, consumer, platforms, benchmark-contracts, sanitizers]", "needs: [test, lint]"),
             ("    name: CI Required\n", ""),
         ]
@@ -132,6 +223,17 @@ class GithubPolicyTests(unittest.TestCase):
     def test_checks_all_workflows_and_job_permissions(self):
         self.write("workflows/secondary.yaml", "name: Other\non: workflow_dispatch\njobs:\n  bad:\n    steps: [{uses: 'actions/upload-artifact@v4'}]\n")
         self.assertNotEqual(self.validate().returncode, 0)
+
+    def test_required_aggregate_runs_after_failure(self):
+        for condition in ("success()", "always() && false"):
+            with self.subTest(condition=condition):
+                workflow = copy.deepcopy(self.workflow)
+                aggregate, = (job for job in workflow['jobs'].values() if job.get('name') == 'CI Required')
+                aggregate['if'] = condition
+                self.write("workflows/ci.yml", json.dumps(workflow))
+                result = self.validate()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("CI Required must run unconditionally", result.stderr)
 
     def test_allows_scoped_codeql_write_permission(self):
         self.write("workflows/codeql.yml", """name: CodeQL
@@ -158,7 +260,6 @@ jobs:
             ('swift test -c "$CONFIGURATION"', 'echo skipped-test -c "$CONFIGURATION"'),
             ('python3 Scripts/ci/check_memory_pool.py', 'echo memory-pool-not-run'),
             ('ruby Scripts/ci/validate_github.rb', 'echo policy-not-run'),
-            ('python3 Scripts/ci/consumer_smoke.py', 'echo consumers-not-run'),
             ('lint --config .swiftlint.yml', 'version --config .swiftlint.yml'),
             ('xcodebuild -scheme VectorCore', 'echo xcodebuild-not-run -scheme VectorCore'),
             ('swift build --build-tests --triple', 'echo intel-not-built --triple'),
@@ -210,15 +311,11 @@ jobs:
     def test_aggregate_and_required_job_step_bypasses_are_rejected(self):
         for job in ['required', 'test', 'lint', 'repository-checks', 'consumer', 'platforms', 'benchmark-contracts', 'sanitizers']:
             for level in ['job', 'step']:
-                marker = '  ' + job + ':\n'
-                self.assertIn(marker, WORKFLOW)
-                if level == 'job':
-                    changed = WORKFLOW.replace(marker, marker + '    continue-on-error: true\n', 1)
-                else:
-                    start = WORKFLOW.index(marker)
-                    position = WORKFLOW.index('      - uses:', start)
-                    changed = WORKFLOW[:position] + WORKFLOW[position:].replace(
-                        '      - uses:', '      - continue-on-error: true\n        uses:', 1)
-                self.write('workflows/ci.yml', changed)
                 with self.subTest(job=job, level=level):
+                    workflow = copy.deepcopy(self.workflow)
+                    node = workflow['jobs'][job]
+                    if level == 'step':
+                        node = next(step for step in node['steps'] if 'uses' in step)
+                    node['continue-on-error'] = True
+                    self.write('workflows/ci.yml', json.dumps(workflow))
                     self.assertNotEqual(self.validate().returncode, 0)

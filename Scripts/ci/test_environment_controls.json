@@ -52,7 +52,6 @@
     "N01_SKIP_GUARDS": {"kind": "gate", "activation": "Docs/Test_Environment_Controls.md", "document": "Docs/Test_Environment_Controls.md", "value": "1", "scope": "Skip normalization guard-page probes for in-process diagnosis."},
     "O04_INVALID": {"kind": "internal", "owner": "Tests/ComprehensiveTests/UnsafeMemoryContractTests.swift", "scope": "Child-test selection, payload or output; set by the named tracked owner."},
     "P01_CAPTURE_DIRECTORY": {"kind": "internal", "owner": "Scripts/ci/trap_guard_mutations.py", "scope": "Child-test selection, payload or output; set by the named tracked owner."},
-    "P01_RED": {"kind": "gate", "activation": "Docs/Test_Environment_Controls.md", "document": "Docs/Test_Environment_Controls.md", "value": "1", "scope": "Historical top-k defect reproductions; not ordinary-suite admission."},
     "P01_SCENARIO": {"kind": "internal", "owner": "Tests/ComprehensiveTests/P01RedSupport.swift", "scope": "Child-test selection, payload or output; set by the named tracked owner."},
     "Q01_CHILD": {"kind": "internal", "owner": "Tests/ComprehensiveTests/QuantizationRangeContractTests.swift", "scope": "Child-test selection, payload or output; set by the named tracked owner."},
     "Q01_CHILD_LOG_DIR": {"kind": "gate", "activation": "Docs/Test_Environment_Controls.md", "document": "Docs/Test_Environment_Controls.md", "value": "$TMPDIR", "scope": "Optional diagnostic output destination; does not enable numerical coverage."},
@@ -168,12 +167,12 @@
     "p01RunChild:<environment member:removeValue>": {
       "keys": [],
       "reason": "Removes caller-selected override prefixes before child execution.",
-      "sourceSHA256": "92ccd81d9a4be39e169716ed834a48d02b47a41c19d92e92868e3a1bab84436c"
+      "sourceSHA256": "2d4ea3f1735298560dfbab6014f877caaaf28b5d2aadc710b13113c0d53e620c"
     },
     "p01RunChild:<environment member:keys>": {
       "keys": [],
       "reason": "Enumerates keys only to remove caller-selected overrides before child execution.",
-      "sourceSHA256": "92ccd81d9a4be39e169716ed834a48d02b47a41c19d92e92868e3a1bab84436c"
+      "sourceSHA256": "2d4ea3f1735298560dfbab6014f877caaaf28b5d2aadc710b13113c0d53e620c"
     }
   },
   "Tests/ComprehensiveTests/CollectionDestructionContractTests.swift": {

@@ -2,12 +2,75 @@
 import importlib
 import importlib.util
 import json
+from collections import deque
 from pathlib import Path
+import re
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def openstep_project(text):
+    """Read the strings, dictionaries and arrays used by the Xcode project on both CI platforms."""
+    token = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/|[{}()=;,]|(?:[^\s/"{}()=;,]|/(?![*/]))+|[^\s]', re.S)
+    tokens = deque(t for t in token.findall(text) if not t.startswith(('//', '/*')))
+
+    def take(expected):
+        if not tokens or tokens.popleft() != expected:
+            raise ValueError(f'expected {expected!r} in the Xcode project')
+
+    def scalar(word):
+        if word.startswith('"') and word.endswith('"'):
+            return re.sub(r'\\(["\\])', r'\1', word[1:-1])
+        return word
+
+    def value():
+        word = tokens.popleft()
+        if word == '{':
+            fields = {}
+            while tokens[0] != '}':
+                key = scalar(tokens.popleft())
+                take('=')
+                if key in fields:
+                    raise ValueError(f'duplicate Xcode project key {key!r}')
+                fields[key] = value()
+                take(';')
+            take('}')
+            return fields
+        if word == '(':
+            items = []
+            while tokens[0] != ')':
+                items.append(value())
+                if tokens[0] != ')':
+                    take(',')
+            take(')')
+            return items
+        return scalar(word)
+
+    project = value()
+    if tokens:
+        raise ValueError('unexpected tokens after the Xcode project')
+    return project
+
+
+def target_build_settings(project):
+    objects = openstep_project(project)['objects']
+    for target in objects.values():
+        if target['isa'] == 'PBXNativeTarget':
+            for key in objects[target['buildConfigurationList']]['buildConfigurations']:
+                config = objects[key]
+                yield target['name'], config['name'], config['buildSettings']
+
+
+def deployment_floors(settings):
+    key = 'IPHONEOS_DEPLOYMENT_TARGET'
+    base = settings[key]
+    yield key, base
+    for name, value in settings.items():
+        if re.fullmatch(rf'{key}(?:\[[^\]]+\])+', name):
+            yield name, base if value in ('$(inherited)', '${inherited}') else value
 
 
 class IOSQualificationTests(unittest.TestCase):
@@ -57,6 +120,48 @@ class IOSQualificationTests(unittest.TestCase):
         for mode in ('Release', '-Ounchecked', ''):
             with self.assertRaises(ValueError):
                 self.mod.configurations('release', mode)
+
+    def test_qualification_deployment_target_matches_package(self):
+        from package_products import _section, _strip_comments
+
+        platforms = _section(_strip_comments((ROOT / 'Package.swift').read_text()), 'platforms')
+        versions = re.findall(r'\.iOS\s*\(\s*\.v(\d+)\s*\)', platforms)
+        self.assertEqual(len(versions), 1, 'expected one iOS major version in Package.swift')
+        floor = versions[0] + '.0'
+        target = self.mod.destination_config('platform=iOS,id=' + self.invocation)['target']
+        self.assertEqual(target, 'arm64-apple-ios' + floor)
+        project = ROOT / 'Scripts/ci/fixtures/compiler-qualification-ios/QualificationHost.xcodeproj/project.pbxproj'
+        configs = list(target_build_settings(project.read_text()))
+        self.assertCountEqual([(target, name) for target, name, _ in configs],
+                              [(t, n) for t in ('QualificationHost', 'BufferValueWitness') for n in ('Debug', 'Release')])
+        for target, name, settings in configs:
+            with self.subTest(target=target, configuration=name):
+                for key, value in deployment_floors(settings):
+                    self.assertEqual(value, floor, f'{target} {name} {key}')
+
+    def test_qualified_deployment_floor_inherits_the_current_configuration(self):
+        key = 'IPHONEOS_DEPLOYMENT_TARGET'
+        device = key + '[sdk=iphoneos*]'
+        for base, override, effective in (('18.0', '$(inherited)', '18.0'), ('18.0', '${inherited}', '18.0'),
+                                          ('17.0', '$(inherited)', '17.0'), ('17.0', '${inherited}', '17.0'),
+                                          ('18.0', '17.0', '17.0')):
+            with self.subTest(base=base, override=override):
+                settings = {device: override, key: base}
+                self.assertEqual(dict(deployment_floors(settings)), {key: base, device: effective})
+
+    def test_quoted_project_values_do_not_hide_sdk_settings(self):
+        path = ROOT / 'Scripts/ci/fixtures/compiler-qualification-ios/QualificationHost.xcodeproj/project.pbxproj'
+        project = path.read_text()
+        key = 'IPHONEOS_DEPLOYMENT_TARGET'
+        device = key + '[sdk=iphoneos*]'
+        quoted = r'INFO = "See https://example.org/privacy; \"/* quoted */\" ${VC_MODULE_FLAGS}";'
+        original = key + ' = 18.0;'
+        changed = project.replace(original, original + '\n' + quoted + '\n/* ignored; } */ "' + device + '" = 17.0;')
+        configs = list(target_build_settings(changed))
+        self.assertEqual(len(configs), 4)
+        for target, name, settings in configs:
+            with self.subTest(target=target, configuration=name):
+                self.assertEqual(dict(deployment_floors(settings)), {key: '18.0', device: '17.0'})
 
     def test_explicit_historical_targets_preserve_floor_and_destination_binding(self):
         for platform, suffix in (('iOS Simulator', '-simulator'), ('iOS', '')):

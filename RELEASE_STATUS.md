@@ -58,6 +58,9 @@ Dated reviews below remain historical evidence. See the
 [required development reference checks](Docs/UMAP_Reference_Checks.md) for the
 current UMAP/graph/PCA merge condition; it is separate from release qualification.
 
+**2026-12-08 consumer review decision.** The owner declined the three optional
+extensions to the module namespace guard proposed in the first consumer review (R4).
+
 ## Platform coverage decision — 2026-11-17
 
 The user adopted the [0.4.0 platform coverage matrix](Docs/reviews/2026-11-17-platform-coverage/decision.md):

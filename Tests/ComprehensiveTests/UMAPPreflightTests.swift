@@ -30,6 +30,21 @@ struct UMAPPreflightTests {
         } catch { Issue.record("Wrong error family: \(error)") }
     }
 
+    @Test func defaultEpochScheduleAtTenThousandPrecedesShapeValidation() throws {
+        let count = 10_000
+        let vectors = Array(repeating: DynamicVector([1, 1]), count: count)
+        let smallGraph = try UMAPProgressFixtures.ring(count: 2)
+        let fullGraph = try UMAPProgressFixtures.ring(count: count)
+        let config = UMAPConfig(neighbors: 2, epochs: nil, negativeSampleRate: 20_000_000_000_000, initialization: .random)
+        // 500 times the rate exceeds the schedule limit (2^53 - 1), while 200 times the rate fits.
+        expectKind(.invalidOperation) {
+            _ = try Operations.umap(vectors, dimensions: 1, graph: smallGraph, config: config)
+        }
+        expectKind(.invalidOperation) {
+            _ = try Operations.umap(graph: fullGraph, dimensions: 1, initialCoordinates: [], config: config)
+        }
+    }
+
     @Test func rejectedCurvePrecedesGraphConstructionForBothInitializers() {
         // Moving fitting behind bruteForce would borrow the vector payloads.
         for words in rejectedCurves {

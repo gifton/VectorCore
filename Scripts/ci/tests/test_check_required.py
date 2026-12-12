@@ -2,7 +2,7 @@
 import json
 import os
 from pathlib import Path
-import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -19,17 +19,14 @@ JOBS = ["test", "lint", "repository-checks", "consumer", "platforms",
 
 
 def workflow_required_contract():
-    """Return (needs, argv) of the `required` job in ci.yml (stdlib text parse)."""
-    text = WORKFLOW.read_text()
-    block = re.search(r"^  required:\n(.*?)(?=^  \S|\Z)", text, re.M | re.S)
-    if block is None:
-        raise AssertionError("ci.yml has no `required` job")
-    body = block.group(1)
-    needs = re.search(r"^    needs: \[([^\]]*)\]\s*$", body, re.M)
-    invocation = re.search(r"^\s+run: python3 Scripts/ci/check_required\.py (.+)$", body, re.M)
-    if needs is None or invocation is None:
-        raise AssertionError("required job lacks inline needs list or check_required.py run line")
-    return ([n.strip() for n in needs.group(1).split(",")], invocation.group(1).split())
+    """Return the required job's dependencies and the arguments passed to its gate."""
+    parsed = subprocess.check_output(
+        ['ruby', '-ryaml', '-rjson', '-e', 'puts JSON.generate(YAML.safe_load(STDIN.read).fetch("jobs").fetch("required"))'],
+        input=WORKFLOW.read_text(), text=True, timeout=15)
+    job = json.loads(parsed)
+    commands = (step.get('run', '').split() for step in job['steps'])
+    invocation, = (argv for argv in commands if argv[:2] == ['python3', 'Scripts/ci/check_required.py'])
+    return job['needs'], invocation[2:]
 
 
 class RequiredChecksTests(unittest.TestCase):

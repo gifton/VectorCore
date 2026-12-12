@@ -4,15 +4,18 @@ reviewed disposition in Scripts/ci/claim_ledger.json, and the evidence each entr
 
 WHAT THIS IS. An inventory and lexical guard backed by a full manual source review. It is not a
 theorem prover and not a semantic detector for arbitrary English: it cannot tell whether a claim is
-true. It enforces only that (a) every comment or string statement in a region that matches the
+true. It checks that (a) every comment or string statement in a region that matches the
 tier-A vocabulary has exactly one reviewed ledger entry, (b) that entry still binds to the current
 text at the same symbol, (c) the evidence the entry names exists, and (d) removed statements and
-forbidden obsolete phrases stay absent. A named test supports its claim only within its own fixture
+forbidden obsolete phrases stay absent. CancellationRecordTests exercises the additional checks on
+live Markdown cancellation denials, the workload guide's named tests and the unverified standalone PCA contract.
+A named test supports its claim only within its own fixture
 domain. Stdlib only. READS: the ledger; the region files; the files named as evidence (test files of
 `named-test`, `bodyPin` and `flagTests` references, dated artifacts); every Swift file matched by a
 forbidden-phrase path or a caller-inventory glob (with today's ledger that is every Swift file under
 Sources/, Tests/ and Benchmarks/, each read once); the Markdown files named as literal forbidden-phrase
-paths (today README.md, CHANGELOG.md and the 13 maintained documents under Docs/); and the recorded-site files.
+paths (today README.md, CHANGELOG.md and the 13 maintained documents under Docs/), the amended cancellation
+statements and evidence link in upgrade row LM-09, and the recorded-site files.
 
 STATEMENTS (normalization comment-text-v1). Extracted from `//`, `///` and `/* */` comments and from
 single-line, multi-line (`\"\"\"`) and raw string literals. Code tokens are never inspected (so exact
@@ -151,6 +154,8 @@ LEDGER = 'Scripts/ci/claim_ledger.json'
 _SPEC_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_SPEC_DIR))
 from swift_lexing import _header_chunk  # noqa: E402  (shared, pinned helper)
+from downstream_appendices import lm09_cancellation_problems
+from workload_cancellation import WORKLOAD_TESTS, measured_citation_problems, unsupported_denials, visible_text
 
 DISPOSITIONS = ('retained', 'corrected', 'unverified-contract', 'removed', 'not-a-claim')
 LIVE = ('retained', 'corrected', 'unverified-contract', 'not-a-claim')
@@ -833,6 +838,53 @@ def check_contracts(ledger, entries):
     return problems
 
 
+UPGRADE_LIST = 'Docs/superpowers/execution/2026-09-18-vectorcore-stabilization/DOWNSTREAM_UPGRADES.md'
+
+
+def cancellation_claims(repo, ledger, files, exclude, sections):
+    """Check present-tense cancellation denials in maintained Markdown and the evidence for L04."""
+    problems = []
+    entries = ledger.get('entries', [])
+    paths = set(files) | {p for rule in ledger.get('forbiddenPhrases', []) for p in rule.get('paths', [])}
+    for path in sorted(p for p in paths if p.endswith('.md') and repo.exists(p)):
+        for st in parse(repo, path, exclude).statements:
+            if not in_scope(sections, path, st.symbol):
+                continue
+            problems.extend(f'{path}:{st.line}: unsupported cancellation claim: {s}'
+                            for s in unsupported_denials(st.match))
+
+    guide_path = 'Docs/Performance_Guide.md'
+    if guide_path not in files:
+        return problems
+    guide = repo.read(UPGRADE_LIST) if repo.exists(UPGRADE_LIST) else ''
+    problems.extend(lm09_cancellation_problems(guide, required=True))
+    workload_section = 'section vectorcore performance guide::section measured workload envelope (one host)'
+    entry = next((e for e in entries if e.get('id') == 'L04-C-0004' and e.get('path') == guide_path
+                  and normalize(e.get('symbol', '')) == workload_section and e.get('disposition') != 'removed'), None)
+    if entry is None:
+        problems.append('L04-C-0004: missing cancellation evidence entry for the measured workload section')
+        return problems
+    statement = entry.get('statement', '')
+    problems.extend(f'L04-C-0004: {issue}' for issue in measured_citation_problems(statement))
+    statement = visible_text(statement)
+    evidence = entry.get('evidence') or {}
+    for name in WORKLOAD_TESTS:
+        suite = name.split('.')[0]
+        reference = f'Tests/ComprehensiveTests/{suite}.swift::{name}'
+        if (evidence.get('kind') != 'named-test' or reference not in (evidence.get('reference') or [])
+                or name.lower() not in statement):
+            problems.append(f'L04-C-0004: cancellation evidence must name {name} in the guide and ledger')
+    domain = evidence.get('domain', '').lower()
+    if not re.fullmatch(r'cancellation at operations\.umap entry and completion of standalone '
+                        r'(?:euclidean and cosine|cosine and euclidean) knngraph\.bruteforce builds in an '
+                        r'already-cancelled task\.?', normalize(domain)):
+        problems.append('L04-C-0004: cancellation evidence domain must cover Euclidean and cosine graph construction')
+    if ('unverified for standalone pca' not in statement or
+            'standalone pca cancellation is unverified' not in evidence.get('limitations', '').lower()):
+        problems.append('L04-C-0004: mark standalone PCA cancellation unverified in the guide and ledger')
+    return problems
+
+
 def check(repo, ledger_path=LEDGER):
     """List of problem strings (empty when the ledger and the regions agree)."""
     problems = []
@@ -940,6 +992,7 @@ def check(repo, ledger_path=LEDGER):
         if count > 1:
             problems.append(f'R8 duplicate id {value}')
     problems.extend(check_contracts(ledger, entries))
+    problems.extend(cancellation_claims(repo, ledger, files, exclude, sections))
     for label in sorted(describers - described):
         problems.append(f'R8 bodyPinDescribers {label}: not a named-test entry citing a body-pin test (stale)')
     for key, count in keys.items():

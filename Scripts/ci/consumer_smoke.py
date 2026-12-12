@@ -10,14 +10,15 @@ as its own executable target with `define` as a compilation condition when given
 A row with expect "fail" must not build: with errorLines "code", exactly one
 `error:` on every non-blank, non-comment, non-import line of the fixture and none
 elsewhere (the D02 rule); with a list, one error per listed line (a line listed
-twice expects exactly two errors there), and `optionalErrorLines` may error or not
-(compiler-dependent diagnostics); with neither, at least one error in the fixture. `diagnostics` are substrings the error
+twice expects exactly two errors there). Without `errorLines`, at least one error must occur in the fixture.
+`diagnostics` are substrings the error
 text must contain and `diagnosticsAny` substrings of which one must appear. A
 "compile" row must build; a "run" row must build, run and print `marker`. Use
 --list-contracts to check the table without running Swift.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -125,13 +126,9 @@ def judge_contract(row, status, output, source, file_name=None):
     expected = row.get("errorLines")
     if expected == "code":
         expected = code_lines(source)
-    optional = sorted(row.get("optionalErrorLines", ()))
     if expected is not None:
-        required = sorted(expected)
-        present = [line for line in lines if line not in optional]
-        if present != required or any(lines.count(line) > 1 for line in optional):
-            return False, detail + (f"; expected exactly one error on each of {required}"
-                                    + (f" and at most one on each of {optional}" if optional else ""))
+        if lines != sorted(expected):
+            return False, detail + f"; expected error lines {sorted(expected)}"
     elif not lines:
         return False, detail + "; no error in the fixture"
     text = "\n".join(message for _, message in errors)
@@ -175,7 +172,25 @@ def collect_examples(root):
     return examples
 
 
+def consumer_toolchain():
+    env = os.environ.copy()
+    expected = env.get("VECTORCORE_CONSUMER_XCODE")
+    if expected is None and env.get("GITHUB_JOB") != "consumer":
+        return "swift", env
+    version = subprocess.check_output(["/usr/bin/xcodebuild", "-version"], text=True, timeout=30).splitlines()[0]
+    if version != f"Xcode {expected}":
+        raise SystemExit(f"Consumer matrix expected Xcode {expected}, selected {version}")
+    swift = subprocess.check_output(["/usr/bin/xcrun", "--toolchain", "XcodeDefault", "--find", "swift"],
+                                    text=True, timeout=30).strip()
+    env["TOOLCHAINS"] = "XcodeDefault"
+    env.pop("SWIFT_DRIVER_SWIFT_FRONTEND_EXEC", None)
+    env["SWIFT_EXEC"] = str(Path(swift).with_name("swiftc"))
+    print(f"{version} consumer compiler: {env['SWIFT_EXEC']}", flush=True)
+    return swift, env
+
+
 def run_examples(root, examples, contracts=()):
+    swift, env = consumer_toolchain()
     with tempfile.TemporaryDirectory(prefix="vectorcore-consumer-") as directory:
         fixture = Path(directory)
         targets = []
@@ -217,18 +232,18 @@ let package = Package(
         (fixture / "Package.swift").write_text(manifest)
         # One product per build: the first builds the dependency, the rest are incremental. A negative contract must
         # not be part of a whole-package build, so every product is built on its own.
-        build = ["swift", "build", "--package-path", str(fixture), "-c", "release"]
+        build = [swift, "build", "--package-path", str(fixture), "-c", "release"]
         for index in range(len(examples)):
-            subprocess.run(build + ["--product", f"Consumer{index}"], check=True, timeout=1800)
+            subprocess.run(build + ["--product", f"Consumer{index}"], env=env, check=True, timeout=1800)
         binary_directory = Path(subprocess.check_output(
-            build + ["--show-bin-path"], text=True, timeout=600).strip())
+            build + ["--show-bin-path"], env=env, text=True, timeout=600).strip())
         for index, example in enumerate(examples):
             print(f'Running {example["document"]}, Swift block {example["block"]}', flush=True)
             subprocess.run([str(binary_directory / f"Consumer{index}")], check=True, timeout=60)
         print(f"Passed {len(examples)} documentation consumer programs.", flush=True)
         failures = []
         for row in contracts:
-            result = subprocess.run(build + ["--product", row["target"]], capture_output=True, text=True, timeout=1800)
+            result = subprocess.run(build + ["--product", row["target"]], env=env, capture_output=True, text=True, timeout=1800)
             output = result.stdout + result.stderr
             status = result.returncode
             if row["expect"] == "run" and status == 0:

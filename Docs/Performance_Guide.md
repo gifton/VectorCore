@@ -396,7 +396,9 @@ documented representability checks (LP64 BLAS dimensions and Int element and byt
 Projection](Linear_Algebra_and_Projection.md)). Passing those checks does not promise that allocation succeeds, and
 their time and memory are not promised. These calls are synchronous. Standalone `PCAModel.fit` and `transform`
 provide no task-cancellation checkpoints (unverified for standalone PCA calls). Standalone `KNNGraph.bruteForce`
-completes in an already-cancelled task (`standaloneGraphBuilderRetainsCancelledTaskBehavior`). `Operations.umap`
+completes in an already-cancelled task for both Euclidean and cosine graphs
+(`UMAPCancellationTests.standaloneGraphBuilderRetainsCancelledTaskBehavior` and
+`UMAPMetricTests.standaloneCosineRunsInCancelledTask`). `Operations.umap`
 checks task cancellation and throws `CancellationError` (`UMAPCancellationTests.entryCancellationPrecedesWorkAndValidation`).
 See [Progress and cancellation](Linear_Algebra_and_Projection.md#progress-and-cancellation) and row BH-68 in the
 [downstream upgrade list](superpowers/execution/2026-09-18-vectorcore-stabilization/DOWNSTREAM_UPGRADES.md#3-behaviour-changes-with-no-compile-error-the-dangerous-list).

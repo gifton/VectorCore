@@ -31,7 +31,8 @@
 
 import Foundation
 
-// Checked representation boundaries shared by the three UMAP/KNN files.
+// The four fit and graph files UMAP, FuzzySimplicialSet, KNNGraph and KNNCosine share these checks.
+// The placement and bipartite graph implementations also use them.
 // UMAPRangeContractTests exercises pure limits without allocating huge buffers.
 internal enum UMAPChecked {
     static let maximumScheduleCount = Int(exactly: UInt64(9_007_199_254_740_991)) ?? Int.max

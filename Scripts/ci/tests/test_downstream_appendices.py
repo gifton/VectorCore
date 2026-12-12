@@ -14,6 +14,7 @@ requires a whole-word match in Source. Narrative citations are reviewed against 
 """
 from pathlib import Path
 import importlib.util
+import json
 import re
 import shutil
 import subprocess
@@ -23,6 +24,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / 'Scripts/ci/downstream_appendices.py'
+sys.path.insert(0, str(SCRIPT.parent))
 
 
 def load():
@@ -166,10 +168,13 @@ class CommittedGuideTests(unittest.TestCase):
         self.script = root / SCRIPT.relative_to(ROOT)
         self.script.parent.mkdir(parents=True)
         shutil.copyfile(SCRIPT, self.script)
+        shutil.copyfile(SCRIPT.with_name('workload_cancellation.py'), self.script.with_name('workload_cancellation.py'))
         guide = load().GUIDE
         self.guide = root / guide.relative_to(ROOT)
         self.guide.parent.mkdir(parents=True)
         shutil.copyfile(guide, self.guide)
+        self.state = self.guide.with_name('state.json')
+        shutil.copyfile(guide.with_name('state.json'), self.state)
         self.changelog = root / 'CHANGELOG.md'
         shutil.copyfile(ROOT / 'CHANGELOG.md', self.changelog)
 
@@ -184,6 +189,168 @@ class CommittedGuideTests(unittest.TestCase):
         self.command('--check')
         self.command('--write')
         self.assertEqual(self.guide.read_bytes(), current)
+
+    def test_accepted_task_corrections_are_local_to_the_statement(self):
+        current = self.guide.read_text()
+        note = next(line for line in current.splitlines() if line.startswith('**2026-12-08 note.** The sentence above'))
+        for original, replacement, status in (
+            ('L04 closed as measure-and-document.', '', 'undecided'),
+            ('L04 closed as measure-and-document.', 'L03 closed as measure-and-document.', 'undecided'),
+            ('[L04 closure](closures/L04.json), status `accepted`', '[L04 closure](closures/L04.json)', 'planned'),
+            (note, '', 'planned'),
+            (note, note.replace('2026-12-08 ', ''), 'planned'),
+            (note, note.replace('L04 is accepted', 'L03 is accepted'), 'planned'),
+            ('\n\n' + note, '\n' + note, 'planned'),
+            ('No API decision is pending under L04.', 'An API decision is pending under L04.', 'pending'),
+        ):
+            with self.subTest(correction=replacement):
+                self.assertEqual(current.count(original), 1)
+                self.guide.write_text(current.replace(original, replacement))
+                output = self.command('--check', 1)
+                self.assertIn(f'accepted task L04 described as {status}', output)
+        self.guide.write_text(current)
+        self.command('--check')
+
+    def test_a_source_cell_cannot_resolve_the_limitation_in_a_pipe_optional_table(self):
+        current = self.guide.read_text()
+        header = '| ID | Limitation | What it means for the upgrade | Source | Tag |'
+        padded = current.replace(header, header[1:])
+        self.guide.write_text(padded)
+        self.command('--check')
+        self.guide.write_text(padded.replace('L04 closed as measure-and-document.', ''))
+        self.assertIn('LM-09: accepted task L04 described as undecided', self.command('--check', 1))
+
+    def test_appendix_d_resolution_accepts_a_soft_wrap_within_its_paragraph(self):
+        current = self.guide.read_text()
+        words = 'L04 is accepted as measure-and-document'
+        self.assertEqual(current.count(words), 1)
+        for wrapped, expected in ((words.replace('accepted as', 'accepted\nas'), 0),
+                                  (words.replace('is accepted', 'is\n\naccepted'), 1)):
+            with self.subTest(wrapped=wrapped):
+                self.guide.write_text(current.replace(words, wrapped))
+                output = self.command('--check', expected)
+                if expected:
+                    self.assertIn('accepted task L04 described as planned', output)
+
+    def test_lm09_decision_may_cite_its_closure_or_integration_revision(self):
+        current = self.guide.read_text()
+        decision = 'L04 closed as measure-and-document'
+        old = decision + '.'
+        self.assertEqual(current.count(old), 1)
+        for statement, expected in (
+            (decision + ' in [the closure](closures/L04.json).', 0),
+            (decision + ' at `08a3be7`.', 0),
+            (decision + ' in [the closure](closures/L03.json).', 1),
+            (decision + ' at `08a3be8`.', 1),
+            ('See [the closure](closures/L04.json).', 1),
+            ('Check whether ' + decision + ' at `08a3be7`.', 1),
+            (decision + ' in [the closure](closures/L04.json)?', 1),
+            (decision + ' at `08a3be7` if the review passes.', 1),
+        ):
+            with self.subTest(statement=statement):
+                self.guide.write_text(current.replace(old, statement))
+                output = self.command('--check', expected)
+                if expected:
+                    self.assertIn('LM-09: accepted task L04 described as undecided', output)
+        self.guide.write_text(current)
+        self.command('--check')
+
+    def test_l04_references_resolve_to_the_recorded_identity_in_both_decisions(self):
+        current = self.guide.read_text()
+        recorded = '08a3be769f89c1075f469126c9683c4d51174c4b'
+        other = '40045e7edd8cd535512c409b42591d9d86f3f39a'
+        closure = 'closures/L04.json'
+        original_note = '([closure](closures/L04.json), integration revision `08a3be7`)'
+        decision = 'L04 closed as measure-and-document'
+        for sha, path, expected in (
+                (recorded[:7], closure, 0), (recorded[:7].upper(), closure, 0), (recorded, closure, 0),
+                (recorded.upper(), closure, 0), (other[:7], closure, 1), (other[:7].upper(), closure, 1),
+                (other, closure, 1), (other.upper(), closure, 1),
+                (recorded[:-1] + '0', closure, 1), (recorded[:7], './' + closure, 0),
+                (recorded[:7], 'closures/L03.json', 1)):
+            suffix = f'at `{sha}`' if path == closure else f'in [the closure]({path})'
+            for old, new, status in (
+                    (decision + '.', f'{decision} {suffix}.', 'undecided'),
+                    (original_note, f'([closure]({path}), integration revision `{sha}`)', 'planned')):
+                with self.subTest(sha=sha, path=path, status=status):
+                    self.assertEqual(current.count(old), 1)
+                    self.guide.write_text(current.replace(old, new))
+                    output = self.command('--check', expected)
+                    if expected:
+                        self.assertIn(f'accepted task L04 described as {status}', output)
+        self.guide.write_text(current)
+        self.command('--check')
+
+    def test_status_rule_uses_the_state_for_each_task(self):
+        current = self.guide.read_text()
+        for status in ('planned', 'undecided', 'pending', 'open'):
+            with self.subTest(status=status):
+                self.guide.write_text(current + f'\nL03 remains {status}.\n')
+                self.assertIn(f'accepted task L03 described as {status}', self.command('--check', 1))
+        state = json.loads(self.state.read_text())
+        next(task for task in state['tasks'] if task['id'] == 'L03')['status'] = 'planned'
+        self.state.write_text(json.dumps(state))
+        self.command('--check')
+
+    def test_historical_lm09_open_task_requires_a_dated_resolution(self):
+        # The M39 sentence and the complete row as published at c4ba49f.
+        stale = 'The manifold and PCA memory/work envelope (L04) remains open.'
+        historical_row = (
+            '| LM-09 | ' + stale + ' PCA, UMAP and the other manifold algorithms run synchronously in memory without '
+            'a selected corpus or sample budget. BH-68 supersedes the UMAP cancellation limitation. Cancellation for PCA '
+            'and the other manifold algorithms remains unspecified. | Size PCA/UMAP inputs using client measurements. '
+            'For UMAP cancellation checkpoints, see BH-68. | BH-68, `Docs/Linear_Algebra_and_Projection.md`, '
+            '`UMAPCancellationTests` | stated |')
+        current = self.guide.read_text()
+        for document in (current.replace(row_line(current, 'LM-09'), historical_row), current + '\n' + stale + '\n'):
+            self.guide.write_text(document)
+            self.assertIn('accepted task L04 described as open', self.command('--check', 1))
+        self.guide.write_text(current + '\n' + stale + '\n\n**2026-12-11 correction.** L04 is accepted.\n')
+        self.command('--check')
+
+    def test_possessive_status_and_affirmative_dated_corrections(self):
+        current = self.guide.read_text()
+        for stale in ('L03’s status is pending.', "L03's status is pending.", 'L03 remains pending.'):
+            for note, expected in (
+                ('', 1),
+                ('Check whether L03 is accepted before proceeding.', 1),
+                ('L03 is accepted?', 1),
+                ('L04 is accepted.', 1),
+                ('L03 is accepted.', 0),
+            ):
+                with self.subTest(stale=stale, note=note):
+                    suffix = '\n\n**2026-12-11 note.** ' + note if note else ''
+                    self.guide.write_text(current + '\n' + stale + suffix + '\n')
+                    result = self.command('--check', expected)
+                    if expected:
+                        self.assertIn('accepted task L03 described as pending', result)
+
+    def test_lm09_rejects_a_new_cancellation_denial_in_the_amended_cell(self):
+        current = self.guide.read_text()
+        row = row_line(current, 'LM-09')
+        cells = row.split('|')
+        cells[2] += '<br><br>**2026-12-11 correction.** `Operations.umap` cannot be cancelled. '
+        self.guide.write_text(current.replace(row, '|'.join(cells)))
+        self.assertIn('LM-09', self.command('--check', 1))
+        self.guide.write_text(current)
+        self.check_idempotence()
+
+    def test_lm09_graph_evidence_covers_the_standalone_call_only(self):
+        current = self.guide.read_text()
+        row = row_line(current, 'LM-09')
+        standalone = ('Standalone `KNNGraph.bruteForce` cannot be cancelled by starting in an already-cancelled task '
+                      'on the tested Euclidean and cosine graphs')
+        references = (' (`UMAPCancellationTests.standaloneGraphBuilderRetainsCancelledTaskBehavior` and '
+                      '`UMAPMetricTests.standaloneCosineRunsInCancelledTask`).')
+        nested = standalone.removeprefix('Standalone ').replace('by starting in', 'when called from `Operations.umap` in')
+        for claim, expected in ((standalone, 0), (nested, 1), (standalone + ', and neither can `Operations.umap`', 1)):
+            with self.subTest(claim=claim):
+                cells = row.split('|')
+                cells[3] += ' ' + claim + references + ' '
+                self.guide.write_text(current.replace(row, '|'.join(cells)))
+                output = self.command('--check', expected)
+                if expected:
+                    self.assertIn('LM-09: unsupported cancellation claim', output)
 
     def test_check_rejects_unmapped_added_changed_and_api_entries(self):
         for section in ('Added', 'Changed', 'API'):

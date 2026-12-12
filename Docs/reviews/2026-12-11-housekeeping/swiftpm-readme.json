@@ -1,0 +1,17 @@
+{
+  "readme": ".package(url: \"https://github.com/gifton/VectorCore.git\", from: \"0.3.3\")",
+  "range": {
+    "range": [
+      {
+        "lowerBound": "0.3.3",
+        "upperBound": "1.0.0"
+      }
+    ]
+  },
+  "availableTags": [
+    "0.3.3",
+    "0.4.0"
+  ],
+  "resolved": "0.4.0",
+  "swift": "swift-driver version: 1.168.6 Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)"
+}

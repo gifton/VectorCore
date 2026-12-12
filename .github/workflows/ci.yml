@@ -114,16 +114,22 @@ jobs:
         run: '"$RUNNER_TEMP/swiftlint/swiftlint" lint --config .swiftlint.yml --reporter github-actions-logging'
 
   consumer:
-    name: Documentation consumers
+    name: Documentation consumers (Xcode ${{ matrix.xcode }})
     runs-on: macos-15
     timeout-minutes: 15
+    env:
+      VECTORCORE_CONSUMER_XCODE: ${{ matrix.xcode }}
+    strategy:
+      fail-fast: false
+      matrix:
+        xcode: ['16.2', '26.3']
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
-          xcode-version: '16.2'
+          xcode-version: ${{ matrix.xcode }}
       - name: Build and execute documentation examples
         run: python3 Scripts/ci/consumer_smoke.py
 

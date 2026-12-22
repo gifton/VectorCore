@@ -15,6 +15,35 @@ struct UMAPPlacementInterpolationTests {
         return Double(result.coordinates[0])
     }
 
+    @Test func oneFloatStepSwitchesFromCopyToQuarterWeight() throws {
+        let references = (1...15).map { DynamicVector([Float($0)]) }
+        let queries = UMAPPlacementFixtures.rows([[1], [Float(1).nextUp]])
+        // Only the nearest reference contributes to the numerator, exposing its normalized weight.
+        let coordinates: [Float] = [1] + Array(repeating: 0, count: 14)
+        let graph = try BipartiteKNNGraph.bruteForce(queries, referenceVectors: references, neighbors: 20)
+        let range = graph.neighborRange(of: 1)
+        try #require(range.count == 15)
+        #expect(graph.neighborIndices[range.lowerBound] == 0)
+        let distances = graph.distances[range]
+        let row = try UMAPPlacementCalibration.calibrate(distances, query: 1)
+        let floor = 1e-3 * distances.reduce(0, +) / 15
+        #expect(exp(row.preFloorLogBandwidth) > floor)
+        try #require(row.memberships.count == range.count)
+        #expect(abs(row.memberships[0] - 1) < 1e-12)
+        let sum = row.memberships.reduce(0, +)
+        #expect(abs(sum - 4) <= 4e-5)
+
+        // log₂(15 + 1) = 4. The sum tolerance allows about 2.5e-6 error in its reciprocal.
+        let routes: [(BipartiteKNNGraph?, Int)] = [(nil, 20), (graph, 1)]
+        for (supplied, neighbors) in routes {
+            let result = try Operations.umapPlacementStart(queries, referenceVectors: references,
+                referenceCoordinates: coordinates, dimensions: 1, graph: supplied, config: .init(neighbors: neighbors))
+            try #require(result.coordinates.count == 2)
+            #expect(result.coordinates[0].bitPattern == coordinates[0].bitPattern)
+            #expect(abs(Double(result.coordinates[1]) - 0.25) < 3e-6)
+        }
+    }
+
     @Test func parallelCosineQueriesAgreeAcrossRoundedZero() throws {
         let axes: [[Float]] = [[1, 2, 3], [1, 1, 7]]
         let positions = try axes.map { axis in

@@ -28,7 +28,9 @@ public struct HybridStorage<Element: BinaryFloatingPoint & SIMDScalar> {
     }
 
     /// Initialize with specified capacity
+    /// - Precondition: `capacity` must be nonnegative.
     public init(capacity: Int) {
+        precondition(capacity >= 0, "Capacity must be nonnegative")
         self.count = capacity
         if capacity <= Self.inlineCapacity {
             self.backing = .inline(InlineBuffer())
@@ -50,6 +52,7 @@ public struct HybridStorage<Element: BinaryFloatingPoint & SIMDScalar> {
     }
 
     /// Initialize with repeating value
+    /// - Precondition: `capacity` must be nonnegative.
     public init(capacity: Int, repeating value: Element) {
         self.init(capacity: capacity)
         self.fill(with: value)

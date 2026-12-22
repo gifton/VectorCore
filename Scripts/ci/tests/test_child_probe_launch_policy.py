@@ -513,6 +513,7 @@ class ChildProbeLaunchPolicyTests(unittest.TestCase):
         current_expected.update({
             ('Tests/ComprehensiveTests/ReleaseSizeGuardTests.swift', 'shortFirst'),
             ('Tests/ComprehensiveTests/ReleaseSizeGuardTests.swift', 'longFirst'),
+            ('Tests/ComprehensiveTests/HybridStorageCapacityTests.swift', 'rejectsBeforeUse'),
         })
         observed = set()
         for path in (ROOT / 'Tests/ComprehensiveTests').glob('*.swift'):

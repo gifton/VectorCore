@@ -30,6 +30,7 @@
     "F008_INVALID_TUNING": {"kind": "internal", "owner": "Tests/ComprehensiveTests/TuningInputBoundaryTests.swift", "scope": "Child-test selection, payload or output; set by the named tracked owner."},
     "F012_TEST_ARGUMENTS": {"kind": "internal", "owner": "Tests/BenchmarkContractTests/BenchmarkModelDomainTests.swift", "scope": "Child-test selection, payload or output; set by the named tracked owner."},
     "F012_TEST_RESULT_NAME": {"kind": "internal", "owner": "Tests/BenchmarkContractTests/BenchmarkModelDomainTests.swift", "scope": "Child-test selection, payload or output; set by the named tracked owner."},
+    "HYBRID_CAPACITY_CHILD": {"kind": "internal", "owner": "Tests/ComprehensiveTests/HybridStorageCapacityTests.swift", "scope": "Child-test selection, payload or output; set by the named tracked owner."},
     "I02_NEGATIVE_LIMIT": {"kind": "internal", "owner": "Tests/ComprehensiveTests/SoAFP16CacheIdentityTests.swift", "scope": "Child-test selection, payload or output; set by the named tracked owner."},
     "L01_CAPTURE_DIRECTORY": {"kind": "gate", "activation": "Docs/Test_Environment_Controls.md", "document": "Docs/Test_Environment_Controls.md", "value": "$TMPDIR", "scope": "Optional diagnostic output destination; does not enable numerical coverage."},
     "L01_SCENARIO": {"kind": "internal", "owner": "Tests/ComprehensiveTests/LinearAlgebraRangeTests.swift", "scope": "Child-test selection, payload or output; set by the named tracked owner."},

@@ -155,8 +155,6 @@ ALLOWED = {
         '[T15] CosineDistance witness' + _CAPTURED,
     'captured:Sources/VectorCore/Operations/DistanceMetrics.swift::distance::result':
         '[T14/T15] ManhattanDistance and DotProductDistance (T14-owned) and ChebyshevDistance (T15) witnesses' + _CAPTURED,
-    'captured:Sources/VectorCore/Operations/DistanceMetrics.swift::distance::sum':
-        '[T15-touched file] MinkowskiDistance witness' + _CAPTURED,
     'captured:Sources/VectorCore/Operations/ExecutionOperations.swift::map::result':
         '[pre-existing] file not touched by T15' + _CAPTURED,
     'captured:Sources/VectorCore/Operations/Kernels/QuantizedKernels.swift::calibrate::hasValues':

@@ -413,7 +413,10 @@ public struct HammingDistance: DistanceMetric {
 
 // MARK: - Minkowski Distance
 
-/// Generalized Minkowski distance (L_p norm)
+/// Minkowski distance (L_p norm) for finite `p >= 1` and positive infinity.
+///
+/// The initializer stores any `Float` for compatibility. Values outside the metric
+/// domain retain the legacy Float arithmetic, including the quasi-norm for `0 < p < 1`.
 public struct MinkowskiDistance: DistanceMetric {
     public let identifier: String
     public let p: Float
@@ -430,7 +433,13 @@ public struct MinkowskiDistance: DistanceMetric {
         inverseDistanceRelevance(distance)
     }
 
-    /// Compute Minkowski distance
+    /// Computes the L_p norm of the coordinate differences. The cases 1, 2 and
+    /// positive infinity use Manhattan, Euclidean and Chebyshev respectively.
+    ///
+    /// Other finite metric exponents use two O(n) passes and O(1) extra storage.
+    /// Scaling in Double limits intermediate range loss. Small terms can still
+    /// round away, and conversion to Float can overflow or affect close rankings.
+    /// See `MinkowskiDistanceTests` for range, ranking and exceptional cases.
     /// - Precondition: Both vectors must have the same dimension
     @inlinable
     public func distance<Vector: VectorProtocol>(_ a: Vector, _ b: Vector) -> DistanceScore where Vector.Scalar == Float {
@@ -445,17 +454,35 @@ public struct MinkowskiDistance: DistanceMetric {
             return ChebyshevDistance().distance(a, b)
         }
 
-        var sum: Float = 0
-
-        a.withUnsafeBufferPointer { aBuffer in
+        return a.withUnsafeBufferPointer { aBuffer in
             b.withUnsafeBufferPointer { bBuffer in
-                for i in 0..<aBuffer.count {
-                    let diff = abs(aBuffer[i] - bBuffer[i])
-                    sum += pow(diff, p)
+                // Preserve the original expression outside the metric domain, including NaN p.
+                guard p > 1 else {
+                    var sum: Float = 0
+                    for i in aBuffer.indices {
+                        let diff = abs(aBuffer[i] - bBuffer[i])
+                        sum += pow(diff, p)
+                    }
+                    return pow(sum, 1.0 / p)
                 }
+
+                // Scan past infinity so a later NaN difference still wins.
+                var scale: Double = 0
+                for i in aBuffer.indices {
+                    let diff = abs(Double(aBuffer[i]) - Double(bBuffer[i]))
+                    scale = ReductionNaN.propagatingMax(scale, diff)
+                }
+                guard scale.isFinite, scale > 0 else { return Float(scale) }
+
+                // m * (Σ (|aᵢ − bᵢ| / m)^p)^(1/p), with m the largest difference.
+                let exponent = Double(p)
+                var sum: Double = 0
+                for i in aBuffer.indices {
+                    let diff = abs(Double(aBuffer[i]) - Double(bBuffer[i]))
+                    sum += pow(diff / scale, exponent)
+                }
+                return Float(scale * pow(sum, 1 / exponent))
             }
         }
-
-        return pow(sum, 1.0 / p)
     }
 }

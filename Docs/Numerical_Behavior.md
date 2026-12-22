@@ -217,6 +217,30 @@ Double differences as a characterization, not a repaired direct-distance guarant
 No truncated-candidate rerank or hidden routing change is included. See
 [the explicit calibration and boundary contracts](Linear_Algebra_and_Projection.md#umap-calibration-and-checked-numerical-domain).
 
+### Checking UMAP neighbors
+
+A stored zero need not mean identical inputs. [Euclidean selection](../Sources/VectorCore/ManifoldLearning/KNNGraph.swift)
+orders squared Float scores before taking square roots, so equal stored lengths
+can also hide distinct scores. For [cosine](../Sources/VectorCore/ManifoldLearning/KNNCosine.swift),
+the Float dot of nearly parallel rows can round to one. Both builders break
+computed ties by input index.
+
+[Fit](../Sources/VectorCore/ManifoldLearning/FuzzySimplicialSet.swift) sets
+the local radius ρ to the smallest positive stored distance, or zero if
+there is none. Each distance at or below ρ gets directed weight one.
+Rounding a small positive distance to zero can move ρ to the next positive
+distance and change other weights even when every neighbor ID stays the same.
+
+For sensitive inputs, check a sample against all candidates using the original
+Float coordinates widened to Double. Exclude only the row itself. Use direct
+differences for Euclidean distance and half the squared distance between
+Double-normalized nonzero rows for cosine. Check that every neighbor strictly
+closer than the cutoff survives and only ties at the cutoff fill the remaining slots.
+If accuracy matters at that scale, select neighbors before rounding distances
+to Float and [supply the graph to fit](Linear_Algebra_and_Projection.md#knngraph-and-umap).
+Removing a common offset can help Euclidean scoring. Translating inputs
+generally changes cosine distances.
+
 ## Choosing checks and tolerances
 
 Use absolute error near zero and relative error at scale, based on the

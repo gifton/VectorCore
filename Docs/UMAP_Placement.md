@@ -96,10 +96,16 @@ Cancellation is checked before validation. The order for placement is:
 5. For cosine, every reference and query must be nonzero, including unused or
    exact-matching vectors. Euclidean accepts zero vectors.
 
-All validation precedes callbacks and placement output. Packing borrows each
-vector's buffer once and checks its length; numerical loops do not repeatedly use
-the generic allocating subscript. Allocation failure itself is not a recoverable
-error guarantee. Invalid shapes/data/configuration use `VectorError`; numerical
+For both `Operations.umapPlacementStart` and `BipartiteKNNGraph.bruteForce`,
+keep [query and reference rows stable](Linear_Algebra_and_Projection.md#stable-vector-inputs)
+until the call returns or throws, including during progress handlers.
+
+All validation precedes callbacks and placement output. The current
+[packing code](../Sources/VectorCore/ManifoldLearning/UMAPPlacementInput.swift)
+borrows each row's buffer once, checks its length and copies its values.
+Numerical loops do not repeatedly use the generic allocating subscript.
+Allocation failure itself is not a recoverable error guarantee.
+Invalid shapes/data/configuration use `VectorError`; numerical
 range or convergence failures throw instead of synthesizing a fallback point.
 
 After validation, equal original Float elements identify an exact match, with no

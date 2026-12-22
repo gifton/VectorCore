@@ -7,6 +7,14 @@ providers, structural bounds and the existing projection contract.
 
 ## Usage
 
+Keep [vector inputs stable](Linear_Algebra_and_Projection.md#stable-vector-inputs)
+until each call returns or throws, including during custom provider calls.
+[Variance target selection](../Sources/VectorCore/LinearAlgebra/PCAVarianceTarget.swift)
+uses the fitted ratios and, for the identical-row check, the packed fit
+input. Both fixed-count and target-based
+[`Operations.pca` overloads](../Sources/VectorCore/LinearAlgebra/PCAOptions.swift)
+can read the rows again for projection, with or without whitening.
+
 ```swift
 import VectorCore
 

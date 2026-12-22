@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Regenerate Appendices A and B of the downstream upgrade list from CHANGELOG.md `[Unreleased]` (PR #56 review SW4-1).
+"""Regenerate Appendices A and B of the 0.4.0 downstream upgrade list (PR #56 review SW4-1).
 
-Appendix A has one row per top-level `[Unreleased]` bullet, keyed CL-nn in order. The entry title (the bullet's bold
+Appendix A has one row per top-level 0.4.0 bullet, keyed CL-nn in order. The entry title (the bullet's bold
 text, on one line) is the stable anchor: Task and Rows carry over from the committed appendix when the title is
 unchanged (or when its first 48 normalized characters still match), otherwise Task is the task ids in the title's
 trailing parenthetical and Rows are the rows of this document whose Source names one of those ids. Appendix B lists
 every entry whose title starts with "Breaking" with its rows; an entry with no row is listed as `none`, never hidden.
 Source keys follow index order when their indexed entries carry over by title. The recorded editorial deferrals
-retain their literal keys. A new attribution conflict stops regeneration while the previous index is still available.
+follow explicitly reviewed titles. A new attribution conflict stops regeneration while the previous index is available.
 The header's row-count table is recomputed from the sections. `--check` verifies that the guide is current and that
 Added, Changed and API entries name existing body rows, with one named exception. `--write` can seed an unmapped entry.
 The check also compares task status in the guide with the stabilization state and its dated corrections.
 """
 import argparse
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 import posixpath
@@ -29,6 +29,7 @@ CHANGELOG = ROOT / 'CHANGELOG.md'
 TASK = r'(?:[A-Z]\d{2}|#\d+|item \d+(?:\.\d+)+)'
 SOURCE_TASK = re.compile(r'(?:\b|(?=#))' + TASK + r'(?!\w|\.\d)')
 TRAILING_TASKS = re.compile(r'\((' + TASK + r'(?:,\s*' + TASK + r')*)\)\.?\s*$')
+H2 = re.compile(r'^ {0,3}##(?=[ \t]|$)(.*?)(?:[ \t]+#+)?[ \t]*$', re.M)
 H3 = re.compile(r'^ {0,3}###(?=[ \t]|$)(.*?)(?:[ \t]+#+)?[ \t]*$')
 TABLE_HEADER = re.compile(r'^(?P<heading> {0,3}\|?[ \t]*ID[ \t]*\|[^\n]*)\n(?P<rule>[ \t:|-]+)$', re.M)
 CELL = r'(?:\\[^\n]|[^\\|\n])*'
@@ -43,18 +44,37 @@ SECTION_TABLE = re.compile(r'^\| Section \| Rows \|\n\|---\|---\|\n(?:\|.*\|\n)+
 # O03 removed redundant internal allocations and preserved the public call contract.
 ROW_EXEMPTIONS = {('Changed', 'Redundant storage detaches and unused result-array initializations are removed (O03).')}
 
-# Literal citations retained for the attribution decisions recorded on PR 78.
-# Remove a row here when its Source and Appendix A mapping have been reconciled.
-DEFERRED_SOURCE_KEYS = {
-    'BH-05': ('CL-16',), 'BH-09': ('CL-12',), 'BH-12': ('CL-23',), 'BH-13': ('CL-24',),
-    'BH-44': ('CL-42',), 'BH-49': ('CL-43',), 'AB-02': ('CL-04',), 'NA-02': ('CL-01',),
-    'NA-03': ('CL-16',), 'NA-13': ('CL-14',), 'BC-01': ('CL-14', 'CL-49'),
-    'BC-09': ('CL-57',), 'LM-05': ('CL-02',),
+# PR 78 deferrals. These sources cite specific evidence, independent of the reverse
+# mappings in Appendix A. Keep them under manual review even if the counts coincide.
+RELEVANCE = ('Two defaulted protocol requirements can bind an existing client method (R01, R05).',
+             'Breaking: `SearchResult.computedScore` is replaced by `computedScore(using:)`, and search results now carry relevance scores.')
+SCHEMA = 'Breaking (benchmark support products): benchmark report schema 3 and `JSONWriter.toCases` now throws.'
+HOSTS = '`VectorCoreBenchmarking` builds on every declared Apple platform, and normalization builds on Intel macOS and Mac Catalyst (T07).'
+DEFERRED_SOURCE_TITLES = {
+    'BH-05': RELEVANCE,
+    'BH-09': ('Breaking: `BatchOperations.pairwiseDistances` no longer takes the GEMM route by default.',
+              '`BatchOperations.pairwiseDistances` builds its matrix-route rows one query row at a time.'),
+    'BH-12': ('Euclidean and dot-product scores on the optimized types now use one arithmetic.',),
+    'BH-13': ("Cosine scores on the optimized types now use one arithmetic, and no longer depend on a candidate's position or on k.",),
+    'BH-44': ('Breaking: `TypedBufferPool` has a byte cap and returns lease handles, and the actor pools own their allocations (E04).',
+              'MemoryPool bookkeeping and lifetime.'),
+    'BH-49': (HOSTS, 'FP16 portability on Intel macOS and Mac Catalyst.'),
+    'AB-02': ('Breaking: `StaticDimension` requires only `value`.',),
+    'NA-02': ('`ComputeDevice.isSupportedByCore` and `ComputeDevice.coreSupportedDevices`.',),
+    'NA-03': RELEVANCE,
+    'NA-13': ('Breaking (benchmark support products): `RunFlags`, `CorrectnessOut` and the report initializers (V01, V02).', SCHEMA),
+    'BC-01': (SCHEMA, '`Docs/Benchmark_Measurement_Boundaries.md` defines `unverified` per case ID,'),
+    'BC-09': (HOSTS,),
+    'LM-05': ('`BatchSearchCPUStrategy` and the `cpuStrategy:` parameter of `Operations.findNearestBatch`.',),
 }
 
 
 class AttributionNeedsReview(ValueError):
     """The proposed index cannot establish the attribution of a Source cell."""
+
+
+class InvalidMigrationSection(ValueError):
+    """The 0.4.0 changelog section is missing or ambiguous."""
 
 
 class MissingDownstreamRows(ValueError):
@@ -72,10 +92,20 @@ class Bullet:
         return self.title.startswith('Breaking')
 
 
-def unreleased_bullets(changelog):
-    start = changelog.index('## [Unreleased]')
-    end = changelog.find('\n## [', start + 1)
-    text = changelog[start:end if end != -1 else len(changelog)]
+def migration_section(changelog):
+    """Use the 0.4.0 draft only until its own version heading appears, including when the release is empty."""
+    headings = list(H2.finditer(changelog))
+    released = [h for h in headings if re.fullmatch(r'\[0\.4\.0\](?: - \d{4}-\d{2}-\d{2})?', h[1].strip())]
+    targets = released or [h for h in headings if h[1].strip() == '[Unreleased]']
+    if len(targets) != 1:
+        raise InvalidMigrationSection('Expected one [0.4.0] heading or, before release, one [Unreleased] heading')
+    start = targets[0].start()
+    end = next((h.start() for h in headings if h.start() > start), len(changelog))
+    return changelog[start:end]
+
+
+def migration_bullets(changelog):
+    text = migration_section(changelog)
     bullets, section, current = [], '', None
 
     def close():
@@ -177,10 +207,18 @@ def _keys_by_row(mappings):
     return keys_by_row
 
 
-def _rewrite_source_keys(guide, source_rows, entries, previous, carried_keys):
+def _unique_title_keys(pairs):
+    """Require unique carry-over identities and CL keys, retaining exact spellings for editorial review."""
+    names = Counter(normalize(title) for _, title in pairs)
+    keys = Counter(key for key, _ in pairs)
+    return {title: key for key, title in pairs if names[normalize(title)] == 1 and keys[key] == 1}
+
+
+def _rewrite_source_keys(guide, source_rows, entries, previous, carried_keys, previous_titles):
     before = _keys_by_row((key, rows) for key, _, rows in previous.values())
     after = _keys_by_row((key, rows) for key, _, _, rows in entries)
     indexed_keys = {key for key, _, _ in previous.values()}
+    proposed_titles = _unique_title_keys([(key, bullet.title) for key, bullet, _, _ in entries])
     problems = []
     parts = []
     offset = 0
@@ -188,24 +226,28 @@ def _rewrite_source_keys(guide, source_rows, entries, previous, carried_keys):
         row_id = row['id']
         source = row['source']
         cited = CL_KEY.findall(source)
-        if row_id in DEFERRED_SOURCE_KEYS:
-            deferred = DEFERRED_SOURCE_KEYS[row_id]
-            if tuple(cited) != deferred:
+        if row_id in DEFERRED_SOURCE_TITLES:
+            titles = DEFERRED_SOURCE_TITLES[row_id]
+            if (cited != [previous_titles.get(t) for t in titles]
+                    or any(t not in proposed_titles for t in titles)):
                 problems.append(f"{row_id} Source cites {', '.join(cited) or 'none'}. "
-                                f"The recorded deferral retains {', '.join(deferred)}.")
-            continue
-        if not cited:
-            continue
-        old_keys, keys = before[row_id], after[row_id]
-        if old_keys:
-            same_entries = len(old_keys) == len(keys) and carried_keys.issuperset(old_keys)
+                                f"Both indexes need each exact deferred title with a unique normalized name "
+                                f"and key: {titles!r}.")
+                continue
+            keys = [proposed_titles[t] for t in titles]
         else:
-            # A partial seed index can acquire entries for a row whose citations already name the new keys.
-            same_entries = not previous or (cited == keys and indexed_keys.isdisjoint(cited))
-        if len(cited) != len(keys) or not same_entries:
-            problems.append(f"{row_id} Source cites {', '.join(cited)}. Previous index lists "
-                            f"{', '.join(old_keys) or 'none'}. Proposed index lists {', '.join(keys) or 'none'}.")
-            continue
+            if not cited:
+                continue
+            old_keys, keys = before[row_id], after[row_id]
+            if old_keys:
+                same_entries = len(old_keys) == len(keys) and carried_keys.issuperset(old_keys)
+            else:
+                # A partial seed index can acquire entries for a row whose citations already name the new keys.
+                same_entries = not previous or (cited == keys and indexed_keys.isdisjoint(cited))
+            if len(cited) != len(keys) or not same_entries:
+                problems.append(f"{row_id} Source cites {', '.join(cited)}. Previous index lists "
+                                f"{', '.join(old_keys) or 'none'}. Proposed index lists {', '.join(keys) or 'none'}.")
+                continue
         replacements = iter(keys)
         start, end = row.span('source')
         parts.append(guide[offset:start])
@@ -225,13 +267,16 @@ def rows_for_tasks(tasks, sources):
 
 def _carry_over(guide):
     previous = {}
+    titles = []
     appendix = guide[guide.index('## Appendix A.'):guide.index('## Appendix B.')]
     for key, section, title, task, rows in APPENDIX_ROW.findall(appendix):
         title = title.replace(r'\|', '|')
+        # Preserve multiplicity before the normalized carry-over dictionary collapses aliases.
+        titles.append((key, title))
         if not rows.startswith('none'):
             rows = ', '.join(dict.fromkeys(row.strip() for row in rows.split(',')))
         previous[normalize(title)] = (key, task, rows)
-    return previous
+    return previous, _unique_title_keys(titles)
 
 
 def _lookup(previous, title):
@@ -368,8 +413,8 @@ def accepted_task_problems(guide, state):
 
 
 def regenerate(guide, changelog, *, check_rows=False):
-    bullets = unreleased_bullets(changelog)
-    previous = _carry_over(guide)
+    bullets = migration_bullets(changelog)
+    previous, previous_titles = _carry_over(guide)
     source_rows = list(_source_rows(guide))
     sources = {row['id']: row['source'] for row in source_rows}
     entries = []
@@ -385,16 +430,17 @@ def regenerate(guide, changelog, *, check_rows=False):
             mapped = rows_for_tasks(tasks, sources) if tasks else []
             rows = ', '.join(mapped) if mapped else 'none'
         entries.append((f'CL-{index:02d}', bullet, task, rows))
-    guide = _rewrite_source_keys(guide, source_rows, entries, previous, carried_keys)
+    guide = _rewrite_source_keys(guide, source_rows, entries, previous, carried_keys, previous_titles)
     if check_rows:
         _check_downstream_rows(entries, sources)
-    appendix_a = ['## Appendix A. CHANGELOG `[Unreleased]` entry index (CL keys)', '',
-                  'CL keys number the top-level bullets of `CHANGELOG.md` `[Unreleased]` at the current commit, in order; the entry '
+    appendix_a = ['## Appendix A. CHANGELOG 0.4.0 entry index (CL keys)', '',
+                  'CL keys number the top-level bullets of `CHANGELOG.md` under `[0.4.0]` or, until that heading appears, '
+                  '`[Unreleased]`. The entry '
                   'title is the stable anchor (a key moves when an entry is inserted before it). Task and Rows carry over from the '
                   'previous index when the title is unchanged; otherwise Task is the task id in the title and Rows are the rows '
                   'of this document whose Source names it. `none` marks an entry no row carries. Source citations follow '
                   'index order when the same entries carry over and their count matches the citations. Recorded editorial '
-                  'deferrals retain their literal keys. A new attribution conflict requires review before the index is written. Generated by '
+                  'deferrals follow their separately reviewed titles. A new attribution conflict requires review before the index is written. Generated by '
                   '`Scripts/ci/downstream_appendices.py`; `Scripts/ci/tests/test_downstream_appendices.py` fails when this text is '
                   'stale.', '',
                   '| Key | Section | Entry (title as written) | Task (commit) | Rows |', '|---|---|---|---|---|']
@@ -403,7 +449,7 @@ def regenerate(guide, changelog, *, check_rows=False):
     breaking = [(key, bullet, rows) for key, bullet, task, rows in entries if bullet.breaking]
     unmapped = sum(1 for _, _, rows in breaking if rows == 'none')
     appendix_b = ['## Appendix B. CHANGELOG Breaking lines mapped to rows', '',
-                  f'Every top-level `[Unreleased]` bullet whose title starts with "Breaking" ({len(breaking)} entries); '
+                  f'Every top-level 0.4.0 bullet whose title starts with "Breaking" ({len(breaking)} entries); '
                   + (f'{unmapped} ' + ('entry has' if unmapped == 1 else 'entries have') + ' no row and ' + ('is' if unmapped == 1 else 'are') + ' listed as `none`.'
                      if unmapped else 'every one has at least one row.'), '',
                   '| CHANGELOG entry | Title | Rows |', '|---|---|---|']
@@ -432,7 +478,7 @@ def main(argv=None):
             return 1
     try:
         regenerated = regenerate(current, CHANGELOG.read_text(), check_rows=args.check)
-    except (AttributionNeedsReview, MissingDownstreamRows) as error:
+    except (AttributionNeedsReview, MissingDownstreamRows, InvalidMigrationSection) as error:
         print(error, file=sys.stderr)
         return 1
     if args.write:

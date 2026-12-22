@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[3]
 _SPEC = importlib.util.spec_from_file_location('check_claim_ledger', ROOT / 'Scripts/ci/check_claim_ledger.py')
 chk = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(chk)
+from downstream_appendices import migration_section
 
 LEDGER = 'Scripts/ci/claim_ledger.json'
 SLA = 'Sources/VectorCore/LinearAlgebra/SwiftLinearAlgebraProvider.swift'
@@ -1268,7 +1269,12 @@ class T13PhaseTwoRegions(FixtureHelpers):
                 key = (entry['symbol'], entry['fingerprint'])
                 covered[key] = covered.get(key, 0) + entry.get('occurrences', 1)
         self.assertEqual(covered, groups)
-        self.assertGreaterEqual(len(groups), 42)
+        # The historical size control belongs to the 0.4.0 corpus. The live recount above
+        # always covers exactly Unreleased, which starts empty after each release.
+        section = migration_section(repo.read(self.CHANGELOG))
+        corpus = chk.MarkdownFile(self.CHANGELOG, section)
+        self.assertGreaterEqual(len({(st.symbol, st.fp) for st in corpus.statements
+                                     if chk.tier_a(st.match, vocabulary)}), 42)
 
     def test_c5_readme_claims_are_uncovered_and_labels_forbidden(self):
         problems = self.run_with(README, self.append(['Search is efficient.']))
@@ -1324,13 +1330,24 @@ class T13PhaseTwoRegions(FixtureHelpers):
         self.assertEqual(self.provider_example_hashes(other + heading), [])
         self.assertNotEqual(self.provider_example_hashes(other + heading + block.replace('1', '2')), [expected])
 
+    PROBE = '- Document the performance tests.'
+
+    def add_changelog_entry(self, ledger):
+        ledger['entries'].append({
+            'id': 'changelog-probe', 'path': self.CHANGELOG, 'symbol': self.UNRELEASED,
+            'statement': self.PROBE, 'fingerprint': chk.fingerprint(self.PROBE),
+            'category': 'non-claim', 'disposition': 'not-a-claim', 'reason': 'Documentation task.',
+            'evidence': {'kind': 'none', 'reference': '', 'domain': '', 'limitations': ''},
+            'acceptedContract': None, 'history': None,
+        })
+
     def test_c9_changelog_scope_is_the_unreleased_section(self):
-        anchor = '### Documentation\n\n- Refresh the README and core references'
+        anchor = '## [Unreleased]\n'
         bullet = '- Search is faster on every host.\n'
 
         def unreleased(text):
             assert text.count(anchor) == 1
-            return text.replace(anchor, anchor.replace('\n\n- Refresh', '\n\n' + bullet + '- Refresh'))
+            return text.replace(anchor, anchor + '\n### Documentation\n\n' + bullet + '\n')
         problems = self.run_with(self.CHANGELOG, unreleased)
         self.assertEqual(rules(problems), {'R6'}, problems)
         self.assertEqual(self.run_with(self.CHANGELOG, self.append([bullet.strip()])), [])   # a released section
@@ -1341,8 +1358,8 @@ class T13PhaseTwoRegions(FixtureHelpers):
         self.assertTrue(any(p.startswith('R8 sectionRegions') and 'stale scope' in p for p in problems), problems)
 
         def outside(ledger):
-            entry = next(e for e in ledger['entries'] if e['path'] == self.CHANGELOG)
-            entry['symbol'] = 'section Changelog::section [0.3.3] - 2026-09-06::section Fixed'
+            self.add_changelog_entry(ledger)
+            ledger['entries'][-1]['symbol'] = 'section Changelog::section [0.3.3] - 2026-09-06::section Fixed'
         problems = self.run_with(None, ledger_transform=outside)
         self.assertTrue(any(p.startswith('R8') and 'outside the sections' in p for p in problems), problems)
 
@@ -1401,14 +1418,22 @@ class T13PhaseTwoRegions(FixtureHelpers):
 
 
     def test_release_step_in_maintaining_retires_the_unreleased_entries(self):
+        # Exercise a real stale anchor even on a freshly emptied draft.
+        heading = '## [Unreleased]\n'
+
+        def draft(text):
+            self.assertEqual(text.count(heading), 1)
+            return text.replace(heading, heading + '\n' + self.PROBE + '\n')
+
         def release(text):
-            assert text.count('## [Unreleased]\n') == 1
-            return text.replace('## [Unreleased]\n', '## [Unreleased]\n\n## [0.3.4] - 2026-10-07\n')
+            return draft(text).replace(heading, heading + '\n## [0.3.4] - 2026-10-07\n')
 
         def retire(ledger):
+            self.add_changelog_entry(ledger)
             ledger['entries'] = [e for e in ledger['entries'] if e['path'] != self.CHANGELOG]
-        problems = self.run_with(self.CHANGELOG, release)
-        self.assertIn('R1', rules(problems), problems)   # the step is required: the old anchors go stale
+        self.assertEqual(self.run_with(self.CHANGELOG, draft, ledger_transform=self.add_changelog_entry), [])
+        problems = self.run_with(self.CHANGELOG, release, ledger_transform=self.add_changelog_entry)
+        self.assertTrue(any(p.startswith('R1 changelog-probe: stale anchor') for p in problems), problems)
         self.assertEqual(self.run_with(self.CHANGELOG, release, ledger_transform=retire), [])
 
 

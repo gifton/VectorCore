@@ -5,7 +5,7 @@ then added about thirty entries, so the keys pointed at the wrong bullets and 19
 generator (Scripts/ci/downstream_appendices.py) derives Appendix A (one row per top-level bullet, title as the stable
 anchor, Task and Rows carried over by title or mapped by the task ids in the title) and Appendix B (every Breaking
 entry with its rows, unmapped ones listed as `none`) from the CHANGELOG at the current commit, and recomputes the
-header's row-count table. Attributable citations follow their indexed entries. Recorded deferrals keep their keys.
+header's row-count table. Attributable citations follow their indexed entries. Recorded deferrals follow reviewed titles.
 The command-line fixtures exercise changed entry positions, Markdown layout, duplicate rows and attribution review.
 
 LIMITS: Task and Rows for an entry whose title changed are carried over only when the first 48 normalized characters
@@ -98,7 +98,7 @@ kept as is
 class ParserTests(unittest.TestCase):
     def test_bullets_titles_and_tasks(self):
         m = load()
-        bullets = m.unreleased_bullets(CHANGELOG)
+        bullets = m.migration_bullets(CHANGELOG)
         self.assertEqual([(b.section, b.title) for b in bullets], [
             ('Added', '`Widget` (S01).'),
             ('Changed', 'Breaking: the long title spans two lines (R01, R05).'),
@@ -107,6 +107,21 @@ class ParserTests(unittest.TestCase):
         ])
         self.assertEqual([m.task_ids(b.title) for b in bullets], [['S01'], ['R01', 'R05'], [], ['E02']])
         self.assertEqual([b.breaking for b in bullets], [False, True, True, False])
+
+    def test_only_the_exact_release_supersedes_the_draft(self):
+        m = load()
+        draft = '## [Unreleased]\n### Added\n- Draft\n'
+        other = ('## [0.4.0-alpha.1]\n- Preview\n## [0.4.01]\n- Wrong patch\n'
+                 '## [0.5.0] - 2027-01-01\n- Later\n## [0.4.0] notes\n- Notes\n')
+        self.assertEqual([b.title for b in m.migration_bullets(draft + other)], ['Draft'])
+        for heading in ('## [0.4.0]', '  ## [0.4.0] - 2026-12-21 ###'):
+            with self.subTest(heading=heading):
+                text = draft + other + heading + '\n- Released\n## Other\n- Unrelated\n'
+                self.assertEqual([b.title for b in m.migration_bullets(text)], ['Released'])
+        with self.assertRaisesRegex(ValueError, '0.4.0'):
+            m.migration_bullets(other)
+        with self.assertRaisesRegex(ValueError, '0.4.0'):
+            m.migration_bullets(draft + '## [0.4.0]\n## [0.4.0] - 2026-12-21\n')
 
 
 class RenderTests(unittest.TestCase):
@@ -367,26 +382,24 @@ class CommittedGuideTests(unittest.TestCase):
 
     def test_unmapped_title_with_a_pipe_is_reported_after_write(self):
         guide = self.guide.read_text()
-        changelog = self.changelog.read_text()
+        changelog = load().migration_section(self.changelog.read_text())
         for expression in ('read | write', r'read \| write'):
             with self.subTest(expression=expression):
                 title = f'An option using the expression `{expression}`.'
                 self.guide.write_text(guide)
-                self.changelog.write_text(changelog.replace('## [0.3.3]',
-                    f'### Added\n\n- **{title}** Example.\n\n## [0.3.3]', 1))
+                self.changelog.write_text(changelog + f'\n### Added\n\n- **{title}** Example.\n')
                 self.command('--write')
                 self.assertIn(title, self.command('--check', expected=1))
 
     def test_required_headings_accept_optional_atx_closing_hashes(self):
         guide = self.guide.read_text()
-        changelog = self.changelog.read_text()
+        changelog = load().migration_section(self.changelog.read_text())
         title = 'A new consumer option.'
         for section, heading in [('Added', '### Added ###'), ('Changed', '  ### Changed  ##'),
                                  ('API', '###\tAPI\t# \t')]:
             with self.subTest(heading=heading):
                 self.guide.write_text(guide)
-                self.changelog.write_text(changelog.replace('## [0.3.3]',
-                    f'{heading}\n\n- **{title}** Example.\n\n## [0.3.3]', 1))
+                self.changelog.write_text(changelog + f'\n{heading}\n\n- **{title}** Example.\n')
                 self.command('--write')
                 self.assertIn(f'({section}): {title}', self.command('--check', expected=1))
 
@@ -431,7 +444,7 @@ class CommittedGuideTests(unittest.TestCase):
 
     def test_required_entries_report_a_missing_id_alongside_a_real_row(self):
         guide = self.guide.read_text()
-        changelog = self.changelog.read_text()
+        changelog = load().migration_section(self.changelog.read_text())
         entry = next(line for line in guide.splitlines() if ' | UMAP starting positions (item 3.5). | ' in line)
         for section in ('Added', 'Changed', 'API'):
             with self.subTest(section=section):
@@ -478,7 +491,7 @@ class CommittedGuideTests(unittest.TestCase):
                     self.assertIn(f'| {title} | item {entry} | none |', self.guide.read_text())
 
     def test_documentation_only_provider_hooks_needs_a_row_under_api(self):
-        text = self.changelog.read_text()
+        text = load().migration_section(self.changelog.read_text())
         start = text.index('- **Provider hooks.**')
         end = text.index('\n\n', start)
         self.changelog.write_text(text[:start] + '### API\n\n' + text[start:end] + '\n\n### Documentation' + text[end:])
@@ -557,7 +570,7 @@ class CommittedGuideTests(unittest.TestCase):
 
     def test_tagged_insertion_requires_review_before_replacing_the_old_index(self):
         guide = self.guide.read_text()
-        changelog = self.changelog.read_text()
+        changelog = load().migration_section(self.changelog.read_text())
         self.changelog.write_text(changelog.replace('### Added\n', '### Added\n\n- **Benchmark report filters (V04).**\n', 1))
         for option in ('--check', '--write', '--check'):
             output = self.command(option, expected=1)
@@ -578,14 +591,112 @@ class CommittedGuideTests(unittest.TestCase):
         deferred = ' | '.join((prefix, source + '; V99', tag))
         self.guide.write_text(guide.replace(row, deferred))
         self.command('--check')
-        changelog = self.changelog.read_text()
+        changelog = load().migration_section(self.changelog.read_text())
         self.changelog.write_text(changelog.replace('### Added\n', '### Added\n\n- **A separate report task (V99).**\n', 1))
         self.command('--check', expected=1)
         self.command('--write')
         current = self.guide.read_text()
         self.assertIn('| CL-01 | Added | A separate report task (V99). | V99 | BC-01 |', current)
-        self.assertEqual(row_line(current, 'BC-01'), deferred)
+        # Both manual citations move with their own titles, even though two rows now map to BC-01.
+        shifted = re.sub(r'CL-(\d+)', lambda m: f'CL-{int(m[1]) + 1:02d}', deferred)
+        self.assertEqual(row_line(current, 'BC-01'), shifted)
         self.check_idempotence()
+
+    def test_rollover_preserves_the_guide_and_ignores_conflicting_future_entries(self):
+        m = load()
+        section = m.migration_section(self.changelog.read_text())
+        body = section.split('\n', 1)[1]
+        current = self.guide.read_bytes()
+        for future in ('', '### Added\n\n- **Benchmark report filters (V04).**\n'):
+            with self.subTest(future=future):
+                self.changelog.write_text('## [Unreleased]\n\n' + future + '\n## [0.4.0] - 2026-12-21\n' + body)
+                self.check_idempotence()
+                self.assertEqual(self.guide.read_bytes(), current)
+
+        # A good copy in the next draft must not hide a missing entry in the release.
+        self.changelog.write_text('## [Unreleased]\n' + body + '\n## [0.4.0]\n')
+        for option in ('--check', '--write'):
+            self.assertIn('CB-01', self.command(option, expected=1))
+            self.assertEqual(self.guide.read_bytes(), current)
+
+    def test_deferred_sources_reject_drift_before_write(self):
+        guide = self.guide.read_text()
+        m = load()
+        indexed = [key for key, *_ in m.APPENDIX_ROW.findall(guide)]
+        self.assertEqual(len(m.DEFERRED_SOURCE_TITLES), 13)
+        for row_id in m.DEFERRED_SOURCE_TITLES:
+            with self.subTest(row_id=row_id):
+                row = row_line(guide, row_id)
+                prefix, source, tag = row.rsplit(' | ', 2)
+                cited = m.CL_KEY.findall(source)
+                other = next(key for key in indexed if key not in cited)
+                wrong = guide.replace(row, ' | '.join((prefix, m.CL_KEY.sub(other, source, count=1), tag)))
+                self.assertNotEqual(wrong, guide)
+                self.guide.write_text(wrong)
+                self.assertIn(row_id, self.command('--write', expected=1))
+                self.assertEqual(self.guide.read_text(), wrong)
+
+    def assert_deferred_review(self, row_id, guide, changelog):
+        self.changelog.write_text(changelog)
+        for option in ('--check', '--write'):
+            with self.subTest(option=option):
+                self.guide.write_text(guide)
+                before = self.guide.read_bytes()
+                output = self.command(option, expected=1)
+                self.assertIn(row_id, output)
+                self.assertIn('deferred title', output)
+                self.assertEqual(self.guide.read_bytes(), before)
+
+    def test_deferred_titles_require_unique_normalized_matches_and_exact_spelling(self):
+        m = load()
+        guide = self.guide.read_text()
+        text = m.migration_section(self.changelog.read_text())
+        bullets = m.migration_bullets(text)
+        for row_id in ('NA-02', 'BH-12'):
+            title, = m.DEFERRED_SOURCE_TITLES[row_id]
+            variant = title.removesuffix('.')
+            self.assertNotEqual(title, variant)
+            self.assertEqual(m.normalize(title), m.normalize(variant))
+            bullet = '- ' + next(b.body for b in bullets if b.title == title)
+            entry = next(line for line in guide.splitlines() if line.startswith('| CL-') and f' | {title} | ' in line)
+            near = entry.replace(title, variant)
+            other = m.CL_KEY.sub('CL-999', near, count=1)
+            alias = bullet.replace('.**', '**', 1)
+            for case, rows in (('variant alone', near), ('variant first', other + '\n' + entry),
+                               ('original first', entry + '\n' + other),
+                               ('reused key', entry.replace(title, 'Independent item.') + '\n' + entry)):
+                with self.subTest(row=row_id, previous=case):
+                    self.assert_deferred_review(row_id, guide.replace(entry, rows), text)
+            for case, items in (('variant alone', alias), ('variant first', alias + '\n' + bullet),
+                                ('original first', bullet + '\n' + alias)):
+                with self.subTest(row=row_id, proposed=case):
+                    self.assert_deferred_review(row_id, guide, text.replace(bullet, items))
+
+    def test_deferred_sources_follow_distinct_titles_on_reorder(self):
+        m = load()
+        text = m.migration_section(self.changelog.read_text())
+        guide = self.guide.read_bytes()
+        title, = m.DEFERRED_SOURCE_TITLES['NA-02']
+        entry = '- ' + next(b.body for b in m.migration_bullets(text) if b.title == title)
+        heading, body = text.split('\n', 1)
+        reordered = heading + '\n\n### Added\n\n' + entry + '\n' + body.replace(entry, '', 1)
+        self.changelog.write_text(reordered)
+        self.command('--write')
+        source = row_line(self.guide.read_text(), 'NA-02').rsplit(' | ', 2)[1]
+        self.assertEqual(m.CL_KEY.findall(source), ['CL-01'])
+        self.check_idempotence()
+        self.changelog.write_text(text)
+        self.command('--write')
+        self.assertEqual(self.guide.read_bytes(), guide)
+        self.check_idempotence()
+
+    def test_deferred_titles_cannot_disappear_or_become_ambiguous(self):
+        text = load().migration_section(self.changelog.read_text())
+        title = '`ComputeDevice.isSupportedByCore` and `ComputeDevice.coreSupportedDevices`.'
+        current = self.guide.read_text()
+        for replacement in (title + ' Revised.', title + '**\n- **' + title):
+            with self.subTest(replacement=replacement):
+                self.assert_deferred_review('NA-02', current, text.replace(title, replacement))
 
     def test_added_wrong_key_requires_review_even_after_write(self):
         guide = self.guide.read_text()

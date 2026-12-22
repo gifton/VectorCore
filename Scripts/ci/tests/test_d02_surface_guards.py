@@ -33,7 +33,7 @@ accumulation guards and casts that could overflow. Each guard below fails if one
       four Q14 flag helpers, SoA.memoryEfficiency, estimatePerformanceGain, the PERFORMANCE_METRICS blocks or
       SIMDMemoryUtilities, no global alignment setting replaces memoryAlignment, and no `VectorCore` declaration
       or extension anywhere in Sources/VectorCore declares `configuration` or `Configuration` (fix 1, A-M4);
-  H5  (phase 5) the CHANGELOG [Unreleased] Removed section names each phase 5 removal, and the hook entry points to
+  H5  (phase 5) the CHANGELOG 0.4.0 Removed section names each phase 5 removal, and the hook entry points to
       BatchOperations.updateConfiguration and the explicit buffer APIs.
 LIMITS (lexical, not a parser). The C checks strip comments where they say so; the Swift W2 and R1 checks mask
 comments and string literals (swift_lexing._mask). W2 reads `[@attr ...] [public] extension [VectorCore.]Proto` blocks
@@ -63,6 +63,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'Scripts/ci'))
 from swift_lexing import _mask  # noqa: E402  (comments and string literals blanked)
+from downstream_appendices import migration_bullets, migration_section
 C_ROOT = ROOT / 'Sources/VectorCoreC'
 RETAINED_C = {'vc_has_avx2', 'vc_has_avx512f', 'vc_has_neon', 'vc_has_dotprod', 'vc_dot_fp32_512', 'vc_l2sq_fp32_512',
               'vc_range_l2sq_fp32_512', 'vc_dot_int8', 'vc_lapack_available', 'vc_lapack_sgeqrf', 'vc_lapack_sorgqr',
@@ -759,21 +760,30 @@ class D02SwiftSurfaceGuards(unittest.TestCase):
                               'Sources/VectorCore/BatchOperations.swift:6: Configuration'])
 
     def test_changelog_names_the_phase5_removals_and_migration(self):
-        # H5 and D9 (phase 5): the [Unreleased] Removed section names every member removed in phase 5, and the hook
-        # entry points to BatchOperations' configuration actor and the explicit buffer APIs.
-        text = (ROOT / 'CHANGELOG.md').read_text()
-        start = text.index('## [Unreleased]')
-        unreleased = text[start:text.index('\n## [', start + 1)]
-        removed = unreleased[unreleased.index('### Removed'):]
-        removed = removed[:removed.index('\n### ')]
+        self.assert_phase5_removals((ROOT / 'CHANGELOG.md').read_text())
+
+    def assert_phase5_removals(self, text):
+        entries = [b.body for b in migration_bullets(text) if b.section == 'Removed']
+        self.assertTrue(entries, '0.4.0 changelog needs a Removed section with migration entries')
+        removed = '\n'.join(entries)
         for name in ('`Operations.bufferProvider`', '`VectorCore.Configuration`', '`VectorCore.configuration`',
                      '`isSIMDEnabled`', '`isReleaseMode`', '`releaseOnly`', '`performancePrecondition`',
                      '`SoA.memoryEfficiency`', '`BatchKernels_SoA.estimatePerformanceGain`'):
             self.assertIn(name, removed)
-        entry = next(block for block in re.split(r'\n(?=- )', removed) if '`Operations.bufferProvider`' in block)
+        entry = next(block for block in entries if '`Operations.bufferProvider`' in block)
         for name in ('`BatchOperations.updateConfiguration`', '`BufferProvider`', '`SwiftBufferPool`',
                      '`BufferConfiguration.alignment`'):
             self.assertIn(name, entry)
+
+    def test_future_removals_cannot_satisfy_the_release_guard(self):
+        body = migration_section((ROOT / 'CHANGELOG.md').read_text()).split('\n', 1)[1]
+        prefix = '## [Unreleased]\n' + body + '\n## [0.4.0]\n'
+        self.assert_phase5_removals('## [Unreleased]\n\n## [0.4.0]\n' + body)
+        with self.assertRaisesRegex(AssertionError, 'Removed section'):
+            self.assert_phase5_removals(prefix)
+        for name in ('`SoA.memoryEfficiency`', '`BatchOperations.updateConfiguration`'):
+            with self.subTest(name=name), self.assertRaisesRegex(AssertionError, re.escape(name)):
+                self.assert_phase5_removals(prefix + body.replace(name, '') + '\n### Fixed\n- ' + name)
 
     def test_ir_signed_add_regex(self):
         # A1-M4: the IR scan also matches `add nuw nsw`; the module asserts its own controls at import.

@@ -613,6 +613,25 @@ internal enum UMAPLayout {
         return out
     }
 
+    // Scans and negative draws share one budget, even across short runs.
+    // Check before the next block. The epoch report already checks the final block.
+    private struct EpochBudget {
+        private static let interval = 256
+        private var remaining = interval
+
+        @inline(__always)
+        mutating func take(upTo count: Int, execution: UMAPExecutionContext?) throws -> Int {
+            if remaining == 0 {
+                execution?.beforeEpochCheckpoint?()
+                try execution?.checkCancellation()
+                remaining = Self.interval
+            }
+            let batch = min(count, remaining)
+            remaining -= batch
+            return batch
+        }
+    }
+
     /// Checked in-place Float SGD with the existing clipping/zero-distance policy.
     /// Contract: every published coordinate is finite; intermediate overflow throws
     /// before clipping can mask it. Internal mutation on failure is not transactional.
@@ -688,7 +707,10 @@ internal enum UMAPLayout {
                 let fraction = 1 - Double(epoch) / Double(totalEpochs)
                 let alpha = try UMAPChecked.finite(Float(Double(parameters.learningRate) * fraction), "annealed step")
                 let now = Double(epoch)
-                for e in heads.indices where nextSample[e] <= now {
+                var budget = EpochBudget()
+                for e in heads.indices {
+                    _ = try budget.take(upTo: 1, execution: execution)
+                    guard nextSample[e] <= now else { continue }
                     let headBase = Int(heads[e]) * m // Bounded by checked n*m.
                     let tailBase = Int(tails[e]) * m
                     try attract(coords, headBase, tailBase, m, kernel, alpha)
@@ -699,9 +721,14 @@ internal enum UMAPLayout {
                     let quotient = (now - nextNegative[e]) / negativeCadence[e]
                     let due = try UMAPChecked.dueCount(quotient)
                     guard due > 0 else { continue }
-                    for _ in 0..<due {
-                        let otherBase = Int(rng.next() % UInt64(n)) * m
-                        if otherBase != headBase { try repulse(coords, headBase, otherBase, m, kernel, alpha) }
+                    var pending = due
+                    while pending > 0 {
+                        let batch = try budget.take(upTo: pending, execution: execution)
+                        for _ in 0..<batch {
+                            let otherBase = Int(rng.next() % UInt64(n)) * m
+                            if otherBase != headBase { try repulse(coords, headBase, otherBase, m, kernel, alpha) }
+                        }
+                        pending -= batch
                     }
                     let increment = Double(due) * negativeCadence[e]
                     let negativeNext = nextNegative[e] + increment

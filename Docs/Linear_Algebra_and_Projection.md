@@ -336,6 +336,14 @@ including `entryCancellationPrecedesWorkAndValidation`,
 `cancellingEveryProgressEventStopsExecution`, `nilHandlerStillChecksCancellation`,
 and `cancellationFromOnlyEpochCompletionThrows`.
 
+Within each layout epoch, the optimizer checks cancellation between groups of
+256 operations. Each retained edge scanned counts once, even when it is not due.
+Each negative draw also counts once, even when it selects the head itself.
+The count carries across edges. The check before the epoch report covers the
+last group, including a short tail. These checks emit no events. See
+[UMAPEpochCancellationTests](../Tests/ComprehensiveTests/UMAPEpochCancellationTests.swift).
+
+An individual attraction or repulsion can still process every output dimension.
 Packing/norm passes, CSR validation, fuzzy-set construction, schedule preparation,
 and PCA/BLAS/LAPACK calls finish before their next checkpoint. PCA checks between
 fit and transform (`cancellationAfterPCAFittingPrecedesTransform`). Cancellation

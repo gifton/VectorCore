@@ -346,43 +346,34 @@ extension DimensionStorage: @unchecked Sendable {}
 
 extension DimensionStorage: VectorStorageOperations {
     public func dotProduct(_ other: DimensionStorage<D, Element>) -> Element {
+        let width = D.value
         var result: Element = 0
+        withUnsafeBufferPointer { aBuffer in
+            other.withUnsafeBufferPointer { bBuffer in
+                precondition(aBuffer.count == width && bBuffer.count == width, "Buffer counts must match the storage dimension")
+                guard width > 0 else { return }
 
-        if Element.self == Float.self {
-            self.withUnsafeBufferPointer { aBuffer in
-                other.withUnsafeBufferPointer { bBuffer in
-                    let floatResult = SIMDOperations.FloatProvider.dot(
-                        aBuffer.baseAddress!.withMemoryRebound(to: Float.self, capacity: aBuffer.count) { $0 },
-                        bBuffer.baseAddress!.withMemoryRebound(to: Float.self, capacity: bBuffer.count) { $0 },
-                        count: aBuffer.count
-                    )
-                    // swiftlint:disable:next force_cast
-                    result = floatResult as! Element
-                }
-            }
-        } else if Element.self == Double.self {
-            self.withUnsafeBufferPointer { aBuffer in
-                other.withUnsafeBufferPointer { bBuffer in
-                    let doubleResult = SIMDOperations.DoubleProvider.dot(
-                        aBuffer.baseAddress!.withMemoryRebound(to: Double.self, capacity: aBuffer.count) { $0 },
-                        bBuffer.baseAddress!.withMemoryRebound(to: Double.self, capacity: bBuffer.count) { $0 },
-                        count: aBuffer.count
-                    )
-                    // swiftlint:disable:next force_cast
-                    result = doubleResult as! Element
-                }
-            }
-        } else {
-            // Fallback for other types
-            self.withUnsafeBufferPointer { aBuffer in
-                other.withUnsafeBufferPointer { bBuffer in
-                    for i in 0..<aBuffer.count {
+                if Element.self == Float.self {
+                    aBuffer.baseAddress!.withMemoryRebound(to: Float.self, capacity: width) { a in
+                        bBuffer.baseAddress!.withMemoryRebound(to: Float.self, capacity: width) { b in
+                            // swiftlint:disable:next force_cast
+                            result = SIMDOperations.FloatProvider.dot(a, b, count: width) as! Element
+                        }
+                    }
+                } else if Element.self == Double.self {
+                    aBuffer.baseAddress!.withMemoryRebound(to: Double.self, capacity: width) { a in
+                        bBuffer.baseAddress!.withMemoryRebound(to: Double.self, capacity: width) { b in
+                            // swiftlint:disable:next force_cast
+                            result = SIMDOperations.DoubleProvider.dot(a, b, count: width) as! Element
+                        }
+                    }
+                } else {
+                    for i in 0..<width {
                         result += aBuffer[i] * bBuffer[i]
                     }
                 }
             }
         }
-
         return result
     }
 }

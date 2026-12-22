@@ -42,7 +42,8 @@ import Testing
         "emptyDirect", "emptyBatch", "defaultBatch", "topHeap", "topSort", "batchCandidate", "batchQuery",
         "serialHeap", "serialSort", "parallelHeap", "parallelSort", "arrayNearest",
         "pair99", "pair100", "arrayPair99", "arrayPair100",
-        "defaultCollection", "defaultQuery", "simpleQuery", "simpleEuclidean"
+        "defaultCollection", "defaultQuery", "simpleQuery", "simpleEuclidean",
+        "storage.logical", "storage.left", "storage.right", "storage.both", "storage.empty", "storage.missing"
     ]
 
     @Test(.serialized, .enabled(if: childProbeProcessesSupported, "Requires macOS child-process isolation"), arguments: widthRoutes)
@@ -62,6 +63,8 @@ import Testing
         func rows(_ count: Int) -> [DynamicVector] { Array(repeating: query, count: count - 1) + [other] }
 
         switch route {
+        case let name where name.hasPrefix("storage."):
+            try runStorageWidth(name, first: query.scalarCount, second: other.scalarCount)
         case "emptyDirect", "emptyBatch":
             let empty = DynamicVector()
             let first = query.scalarCount == 32 ? empty : query
@@ -110,6 +113,30 @@ import Testing
             } else {
                 _ = builtin.batchDistance(query: query, candidates: rows(2))
             }
+        }
+    }
+
+    private static func runStorageWidth(_ route: String, first: Int, second: Int) throws {
+        func storage(_ actual: Int, reporting count: Int) -> DefaultDotStorage {
+            var value = DefaultDotStorage(Array(repeating: 1, count: actual), count: count)
+            value.reportBorrow = route == "storage.logical"
+            return value
+        }
+        let lhs = storage(first, reporting: first)
+        let rhs = storage(second, reporting: second)
+        switch route {
+        case "storage.logical": _ = lhs.dotProduct(rhs)
+        case "storage.left": _ = storage(first, reporting: second).dotProduct(rhs)
+        case "storage.right": _ = lhs.dotProduct(storage(second, reporting: first))
+        case "storage.both":
+            let invalid = storage(first, reporting: second)
+            _ = invalid.dotProduct(invalid)
+        case "storage.empty", "storage.missing":
+            let width = route == "storage.empty" ? 0 : 1
+            let a = storage(first < second ? 0 : 1, reporting: width)
+            let b = storage(first < second ? 1 : 0, reporting: width)
+            _ = a.dotProduct(b)
+        default: throw unknown(route)
         }
     }
 
@@ -165,6 +192,8 @@ import Testing
     }
 
     static func diagnostic(for scenario: String) -> String {
+        if scenario.hasSuffix(".storage.logical") { return "Dimensions must match" }
+        if scenario.contains(".storage.") { return "Buffer counts must match the storage dimension" }
         if scenario.hasPrefix("width.") { return "Distance vectors must share a dimension" }
         if scenario.hasPrefix("mixed.dotFP16.") || scenario.hasPrefix("mixed.dotMixed.") {
             return "MixedPrecision batch output capacity must cover the candidate count"
@@ -203,7 +232,7 @@ import Testing
         #expect(log.contains("SIZE_GUARD_BEGIN \(scenario)"), "\(scenario): the child never reached the call\n\(log.suffix(1500))")
         #expect(!log.contains("SIZE_GUARD_RETURNED"), "\(scenario): the call returned")
         #expect(log.contains(Self.diagnostic(for: scenario)), "\(scenario): diagnostic missing\n\(log.suffix(1500))")
-        #expect(!log.contains("WIDTH_WITNESS"), "\(scenario): custom metric entered before validation")
+        #expect(!log.contains("WIDTH_WITNESS"), "\(scenario): custom metric or storage borrow entered before validation")
         if checksSentinel {
             #expect(try Data(contentsOf: URL(fileURLWithPath: shared)) == initial, "\(scenario): output written before the guard")
         }

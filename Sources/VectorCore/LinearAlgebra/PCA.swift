@@ -349,9 +349,12 @@ public struct PCAModel: Sendable {
     ) throws -> [Float] where V.Scalar == Float {
         let count = try validateVectorShapes(vectors, count: n, dimension: d)
         var flat = [Float](repeating: 0, count: count)
-        flat.withUnsafeMutableBufferPointer { fb in
+        try flat.withUnsafeMutableBufferPointer { fb in
             for i in 0..<n {
-                vectors[i].withUnsafeBufferPointer { vb in
+                try vectors[i].withUnsafeBufferPointer { vb in
+                    guard vb.count == d else {
+                        throw VectorError.invalidData("Vector row \(i) buffer count disagrees with dimension")
+                    }
                     for j in 0..<d { fb[j * n + i] = vb[j] }
                 }
             }

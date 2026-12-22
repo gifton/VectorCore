@@ -216,4 +216,47 @@ import Testing
             #expect(new.context.additionalInfo["reason"] != "whiteningResultNotRepresentable")
         }
     }
+
+    @Test(arguments: [false, true])
+    func zeroVarianceWhiteningPreservesProjectionOverflow(_ swift: Bool) throws {
+        try PCAExtensionFixtures.withProvider(swift) {
+            // The diagonal has sample variance 4a² = 2^-158, which rounds to zero in Float.
+            let a: Float = 0x1p-80
+            let model = try PCAModel.fit([DynamicVector([-a, -a]), DynamicVector([a, a])], components: 1)
+            let axis = model.components
+            try #require(axis.count == 2)
+            #expect(model.mean.allSatisfy { $0.isZero })
+            #expect(abs(axis[0] - axis[1]) < 2e-6)
+            #expect(abs(axis[0].magnitude - Float(0.5).squareRoot()) < 2e-6)
+            #expect(model.explainedVariance.map(\.bitPattern) == [Float.zero.bitPattern])
+            #expect(model.explainedVarianceRatio[0] > 0.99)
+
+            let valid: [Float] = [1, 1]
+            let first = DynamicVector(valid)
+            for value in [try model.transform(valid)[0], try model.transform([first])[0][0]] {
+                #expect(value.isFinite && !value.isZero)
+            }
+            #expect(try model.transform(valid, whiten: true)[0].bitPattern == Float.zero.bitPattern)
+            #expect(try model.transform([first], whiten: true)[0][0].bitPattern == Float.zero.bitPattern)
+
+            let largest = Float.greatestFiniteMagnitude
+            let projection = Double(largest) * (Double(axis[0]) + Double(axis[1]))
+            #expect(projection.isFinite && abs(projection) > Double(largest))
+            let query = [largest, largest]
+            let batch = [first, DynamicVector(query)]
+            let plainSingle = try PCAExtensionFixtures.error { _ = try model.transform(query) }
+            let whiteSingle = try PCAExtensionFixtures.error { _ = try model.transform(query, whiten: true) }
+            let plainBatch = try PCAExtensionFixtures.error { _ = try model.transform(batch) }
+            let whiteBatch = try PCAExtensionFixtures.error { _ = try model.transform(batch, whiten: true) }
+            for (stage, plain, white) in [
+                ("single projection", plainSingle, whiteSingle), ("batch projection", plainBatch, whiteBatch)
+            ] {
+                #expect(plain.kind == .operationFailed && white.kind == .operationFailed)
+                let message = try #require(plain.context.additionalInfo["message"])
+                #expect(message.contains(stage))
+                #expect(white.context.additionalInfo["message"] == message)
+                #expect(white.context.additionalInfo["reason"] != "whiteningResultNotRepresentable")
+            }
+        }
+    }
 }

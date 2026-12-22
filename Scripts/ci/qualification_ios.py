@@ -118,13 +118,26 @@ def xcode_commands(text):
             require(name in ('QualificationHost', 'BufferValueWitness') and name not in swift,
                     'unexpected or duplicate Swift module')
             swift[name] = argv
-        elif re.match(r'^\s+/\S*/clang\s', line):
-            argv = shlex.split(line)
-            if '-o' in argv and option(argv, '-o').endswith('/QualificationHost.app/QualificationHost'):
+        elif line.startswith((' ', '\t')):
+            # Use shlex.split's token rules, but only parse arguments after
+            # recognizing the tool. Unrelated diagnostics can have broken quotes.
+            words = shlex.shlex(line, posix=True)
+            words.whitespace_split = True
+            words.commenters = ''
+            try:
+                executable = next(words, '')
+            except ValueError:
+                continue
+            directory, _, tool = executable.rpartition('/')
+            if not directory.startswith('/') or tool not in ('clang', 'libtool'):
+                continue
+            argv = [executable, *words]
+            if '-o' not in argv:
+                continue
+            output = option(argv, '-o')
+            if tool == 'clang' and output.endswith('/QualificationHost.app/QualificationHost'):
                 links.append(argv)
-        elif re.match(r'^\s+/\S*/libtool\s', line):
-            argv = shlex.split(line)
-            if '-o' in argv and option(argv, '-o').endswith('/libBufferValueWitness.a') and '-static' in argv:
+            elif tool == 'libtool' and output.endswith('/libBufferValueWitness.a') and '-static' in argv:
                 archives.append(argv)
     require(set(swift) == {'QualificationHost', 'BufferValueWitness'} and len(links) == len(archives) == 1,
             'incomplete or ambiguous Xcode build commands')
@@ -223,7 +236,10 @@ def verify_ios_case(case, producer, identity, profile, commands, pins):
     require(len(linked_producer) == len(producer['objects'])
             and set(linked_producer) == {pins.checked(p) for p in producer['objects']}, 'linked iOS producer differs')
     for argv, name in ((link, 'QualificationHost'), (archive, 'BufferValueWitness')):
-        linked = [pins.checked(p) for p in shlex.split(pins.checked(option(argv, '-filelist')).read_text())]
+        # SwiftFileList uses shell escaping. LinkFileList has one literal path per LF
+        # (test_xcode_link_file_lists_use_literal_paths_for_both_tools).
+        with pins.checked(option(argv, '-filelist')).open(newline='\n') as filelist:
+            linked = [pins.checked(line.removesuffix('\n')) for line in filelist]
         require(len(linked) == len(emitted_objects[name]) and set(linked) == set(emitted_objects[name]),
                 'app/witness object binding differs')
     library, module = pins.checked(app['witnessArchive']), pins.checked(app['witnessModule'])

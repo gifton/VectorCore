@@ -5,6 +5,7 @@ import json
 from collections import deque
 from pathlib import Path
 import re
+import shlex
 import sys
 import unittest
 
@@ -250,18 +251,83 @@ class IOSQualificationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.mod.verify_adapter(original, adapted + '\n// changed\n', 'standalone')
 
+    drivers = ('    builtin-SwiftDriver -- /Xcode/swiftc -module-name QualificationHost -Onone\n'
+               '    builtin-SwiftDriver -- /Xcode/swiftc -module-name BufferValueWitness -Onone\n')
+    link = '    /Xcode/clang -target arm64-apple-ios17.0-simulator -o /out/QualificationHost.app/QualificationHost\n'
+    archive = '    /Xcode/libtool -static -o /out/libBufferValueWitness.a\n'
+
     def test_xcode_build_requires_both_modules_and_one_app_link(self):
-        text = ('    builtin-SwiftDriver -- /Xcode/swiftc -module-name QualificationHost -Onone\n'
-                '    builtin-SwiftDriver -- /Xcode/swiftc -module-name BufferValueWitness -Onone\n'
-                '    /Xcode/clang -target arm64-apple-ios17.0-simulator -o /out/QualificationHost.app/QualificationHost\n'
-                '    /Xcode/libtool -static -o /out/libBufferValueWitness.a\n')
+        text = self.drivers + self.link + self.archive
         commands = self.mod.xcode_commands(text)
         self.assertEqual(set(commands['swift']), {'QualificationHost', 'BufferValueWitness'})
         self.assertEqual(commands['link'][0], '/Xcode/clang')
+        self.assertEqual(commands['archive'][0], '/Xcode/libtool')
         for invalid in (text.replace('BufferValueWitness', 'Other'), text + text,
-                        text.split('    /Xcode/clang')[0], text.replace('-static', '-dynamic')):
+                        self.drivers + self.link, self.drivers + self.archive, text.replace('-static', '-dynamic')):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 self.mod.xcode_commands(invalid)
+
+    def test_xcode_quoted_commands_preserve_argv_and_count_towards_duplicates(self):
+        link = ['/Xcode Beta/./clang', '-target', 'arm64-apple-ios17.0-simulator',
+                '-o', '/Derived Data/QualificationHost.app/QualificationHost']
+        archive = ['/Xcode Beta/./libtool', '-static', '-o', '/Derived Data/libBufferValueWitness.a']
+        for key, expected, other in (('link', link, self.archive), ('archive', archive, self.link)):
+            for line in (shlex.join(expected), ' '.join(f'"{arg}"' for arg in expected),
+                         ' '.join(arg.replace(' ', '\\ ') for arg in expected)):
+                quoted = '\t' + line + '\n'
+                with self.subTest(key=key, line=line, duplicate=False):
+                    self.assertEqual(self.mod.xcode_commands(self.drivers + other + quoted)[key], expected)
+                with self.subTest(key=key, line=line, duplicate=True):
+                    with self.assertRaisesRegex(ValueError, 'ambiguous'):
+                        self.mod.xcode_commands(self.drivers + self.link + self.archive + quoted)
+
+    def test_xcode_ignores_non_commands_but_rejects_malformed_tool_arguments(self):
+        text = self.drivers + self.link + self.archive
+        for tool, command in (('clang', self.link), ('libtool', self.archive)):
+            args = command.split(tool, 1)[1]
+            quoted = f'"/Xcode Beta/{tool}"'
+            for noise in (quoted + args, f'    "relative dir/{tool}"' + args, '    /bin/echo ' + quoted + args,
+                          f'    /{tool}' + args, f'    /Xcode/{tool}++' + args, f'    /Xcode/{tool}/' + args,
+                          f'    {quoted} --version', f'    {quoted} -static -o /out/Other',
+                          f"    /other/tool {quoted} can't open file", f"    can't find {quoted}"):
+                with self.subTest(noise=noise):
+                    self.mod.xcode_commands(text + noise)
+            for executable in ('/Xcode/' + tool, quoted):
+                for malformed in (" -o 'unfinished", ' -o', ' -o /one -o /two'):
+                    with self.subTest(executable=executable, malformed=malformed), self.assertRaises(ValueError):
+                        self.mod.xcode_commands(text + '    ' + executable + malformed)
+
+    def test_xcode_link_file_lists_use_literal_paths_for_both_tools(self):
+        import tempfile
+        from compiler_qualification import check
+        from ios_qualification_fixture import IOSCaptureFixture
+        directory = self.enterContext(tempfile.TemporaryDirectory(prefix="Xcode's  build\\dir\t"))
+        f = IOSCaptureFixture(directory)
+        self.enterContext(f.compiler_policy())
+        for target, names in (('QualificationHost', ['App.o', 'ProbeAdapter.o']),
+                              ('BufferValueWitness', ['BufferValueWitness.o'])):
+            listing = f.evidence / (target + '.LinkFileList')
+            original = listing.read_text()
+            objects = [str(f.evidence / 'Objects' / name) for name in names]
+            literal = '\n'.join(objects) + '\n'
+            quoted = '\n'.join(map(shlex.quote, objects)) + '\n'
+            for label, text, problem in (('literal', literal, None),
+                                         ('quoted', quoted, 'invalid absolute path'),
+                                         ('escaped', literal.replace(' ', '\\ '), 'file has no prior pin'),
+                                         ('leading', ' ' + literal, 'invalid absolute path'),
+                                         ('trailing', literal.replace('\n', ' \n'), 'file has no prior pin'),
+                                         ('blank', literal + '\n', 'invalid absolute path')):
+                with self.subTest(target=target, form=label):
+                    listing.write_text(text)
+                    f.save(repin=True)
+                    result = check(f.profile_path, f.evidence, f.source)
+                    self.assertIs(result['releaseAdmitted'], False)
+                    if problem is None:
+                        self.assertEqual(result['vectorCoreQualification'], 'accepted', result['problems'])
+                    else:
+                        self.assertEqual(result['vectorCoreQualification'], 'rejected', result)
+                        self.assertIn(problem, result['problems'][0])
+            listing.write_text(original)
 
     def test_xcode_flags_bind_ios_sdk_target_and_optimization(self):
         identity = {'target': 'arm64-apple-ios17.0-simulator', 'swiftVersion': '6', 'sdk': '/Xcode/iOS.sdk'}
@@ -412,6 +478,23 @@ class IOSBindingTests(unittest.TestCase):
         f.alter_stdout('app-build', f.build_log())
         f.save(repin=True)
         self.assertEqual(self.check()['vectorCoreQualification'], 'rejected')
+
+    def test_repinned_app_and_witness_file_lists_require_exact_object_membership(self):
+        f = self.fixture
+        for argv in (f.link, f.archive_argv):
+            listing = Path(argv[argv.index('-filelist') + 1])
+            original = listing.read_text()
+            entries = original.splitlines()
+            for label, changed in (('missing', entries[1:]), ('duplicate', entries + entries[:1]),
+                                   ('extra', entries + [str(f.object)]),
+                                   ('different', [str(f.object), *entries[1:]])):
+                with self.subTest(tool=argv[0], change=label):
+                    listing.write_text(''.join(path + '\n' for path in changed))
+                    f.save(repin=True)
+                    result = self.check()
+                    self.assertEqual(result['vectorCoreQualification'], 'rejected', result)
+                    self.assertEqual(result['problems'], ['app/witness object binding differs'])
+            listing.write_text(original)
 
     def test_lto_output_is_not_an_input_but_forwarded_extra_object_rejects(self):
         f = self.fixture

@@ -158,6 +158,43 @@ import Testing
         }
     }
 
+    @Test func dotSimilaritiesNeedNegationForRelevance() throws {
+        func axis(_ x: Float) -> Vector512Optimized {
+            Vector512Optimized { $0 == 0 ? x : 0 }
+        }
+
+        let query = axis(1)
+        let candidates = [Float.nan, 1, -1, 2, 0, 1, .nan].map(axis)
+        let metric = DotProductDistance()
+        let raw = TopKSelection.nearestDotProduct512(k: 6, query: query, candidates: candidates)
+        let distances = TopKResult(indices: raw.indices, distances: raw.distances.map { -$0 })
+        let control = TopKSelection.nearest(k: 6, query: query, candidates: candidates, metric: metric)
+
+        func check(_ topK: TopKResult, expected: [Float]) throws {
+            let results = SearchResults<Int>(from: topK, candidatesSearched: candidates.count)
+            #expect(topK.indices == [3, 1, 5, 4, 2, 0])
+            #expect(results.ids == topK.indices)
+            try #require(results.count == expected.count)
+            #expect(results.candidatesSearched == 7)
+            #expect(results.allSatisfy { $0.score == nil })
+            for (hit, distance) in zip(results, expected) {
+                let score = hit.computedScore(using: metric)
+                if distance.isNaN {
+                    #expect(hit.distance.isNaN)
+                    #expect(score == nil)
+                } else {
+                    try closeScore(hit.distance, distance)
+                    try closeScore(score, Float(1 / (1 + Foundation.exp(Double(distance)))))
+                }
+            }
+        }
+
+        try check(raw, expected: [2, 1, 1, 0, -1, .nan])
+        let negativeDots: [Float] = [-2, -1, -1, 0, 1, .nan]
+        try check(distances, expected: negativeDots)
+        try check(control, expected: negativeDots)
+    }
+
     @Test func selectedCallbacksAndDefaultNilAcrossProducers() throws {
         let values = [1, 2, 3].map { DynamicVector([Float($0)]) }
         let simple = SimpleVectorCollection<DynamicVector>(dimension: 1)

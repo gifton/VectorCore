@@ -206,9 +206,30 @@ Zero vectors and cosine
 - `CosineDistance` returns 1.0 if either vector has zero magnitude and neither has a NaN or infinite coordinate (NaN otherwise).
 - To avoid surprises, normalize inputs or filter out zero vectors before cosine distance.
 
-Dot product distances
-- `DotProductDistance` reports “distance = −dot”; distances are negative, so the “closest” item has the most negative (largest magnitude) dot.
-- If you need similarity scores, compute the dot directly or negate the distance returned.
+Dot product distances and relevance
+- `DotProductDistance` uses `distance = −dot`. Both similarity and distance can be positive, zero or negative. Check [which API produced the values](Numerical_Behavior.md#distance-and-score-conventions) instead of inferring their meaning from the sign or field name.
+- `TopKSelection.nearest` and `Operations.findNearest` with `DotProductDistance()` already return distances. Use them unchanged for relevance. Negate a distance only to recover the raw similarity.
+- `TopKSelection.nearestDotProduct512` returns similarities, largest first, in `distances`. `SearchResults` copies those values and leaves `score` unset. For this producer, negate each similarity once before computing relevance. Keep the indices in the returned order without sorting again.
+
+```swift
+import VectorCore
+
+func axis(_ x: Float) -> Vector512Optimized {
+    Vector512Optimized { $0 == 0 ? x : 0 }
+}
+
+let candidates = [axis(1), axis(-1), axis(2)]
+let raw = TopKSelection.nearestDotProduct512(k: 2, query: axis(1), candidates: candidates)
+let distances = TopKResult(indices: raw.indices, distances: raw.distances.map { -$0 })
+let results = SearchResults<Int>(from: distances, candidatesSearched: candidates.count)
+for hit in results {
+    if let score = hit.computedScore(using: DotProductDistance()) {
+        print(hit.id, score)
+    }
+}
+```
+
+For dots 2 and 1, IDs 2 and 0 get scores of about 0.881 and 0.731. Passing the raw similarities directly would reverse relevance to 0.119 and 0.269 (see [`dotSimilaritiesNeedNegationForRelevance`](../Tests/ComprehensiveTests/SearchResultScoreContractTests.swift)).
 
 Reproducible ties (0.3.0)
 - `TopKSelection` takes a `TieBreaker` (default `.smallerIndex`; `.insertionOrder` is equivalent for array and pointer scans), and with either, equal-distance results are reproducible run-to-run; `.smallerValue` leaves identities and order within equal-value or NaN groups unspecified (`TopKNaNContractTests.explicitTiePoliciesRespectTheirScope`). `Operations.findNearest`, `findNearestBatch`, `BatchOperations.findNearest` and `VectorMath.nearestNeighbors` always break exact ties by the smaller original index.

@@ -1,5 +1,5 @@
 """Policy (PR #56 review AP2, remediation of 2026-10-23): every output-capacity check in Sources/VectorCore is active in
-Release builds.
+Release builds. Vector width equality checks must also survive optimization.
 
 WHY: fifteen public FP16 SoA batch kernels, the six public `batchDotFP16_*`/`batchDotMixed*` kernels (through two shared
 internal kernels) and nine internal SoA kernels checked `results.count >= vectorCount` (or `out.count >= N`) only under
@@ -15,6 +15,11 @@ comments and string-literal text blanked, code length preserved): inside the DEB
 up to the first top-level comma, or the closing parenthesis) contains `<identifier>.count >= ...`, `.count > ...`,
 `.vectorCount >= ...` or `.vectorCount > ...`. A multi-line call is read until its parentheses balance. The ALLOWLIST is
 EMPTY; an entry would map `path:line` to a reviewed reason, and a stale entry would fail.
+
+Also flag equality comparisons involving scalarCount in assert (even without #if DEBUG)
+and in precondition under DEBUG, and calls to the distance width helpers under DEBUG.
+ReleaseSizeGuardTests.shortFirst and longFirst
+exercise missing preflights, including dispatch to a custom distance witness.
 
 LIMITS (lexical, not a type checker; each is a LIMIT fixture): a check spelled with the capacity on the right
 (`N <= out.count`), through a helper (`assert(hasCapacity(out, N))`), as an equality shape check
@@ -34,6 +39,8 @@ ALLOWLIST: dict[str, str] = {}
 
 CALL = re.compile(r'\b(?:assert|precondition)\s*\(')
 CAPACITY = re.compile(r'\w+\.(?:count|vectorCount)\s*>=?\s*\S')
+WIDTH = re.compile(r'\bscalarCount\s*==|==\s*(?:\w+\s*\.\s*)?scalarCount\b')
+WIDTH_HELPER = re.compile(r'\brequireDistanceWidths?\s*\(')
 
 
 def _condition(text, start):
@@ -53,8 +60,8 @@ def _condition(text, start):
     return None
 
 
-def debug_only_capacity_asserts(source):
-    """[(line, condition)] for each assert/precondition on a `.count >=`/`>` condition inside an `#if DEBUG` branch."""
+def inactive_size_checks(source):
+    """Return (line, condition) pairs for Debug-only capacity or width checks."""
     masked = _mask(source)
     findings, stack = [], []          # stack entry: this `#if` level is a DEBUG level and we are in its true branch
     offsets = [0]
@@ -74,16 +81,25 @@ def debug_only_capacity_asserts(source):
             if stack:
                 stack.pop()
             continue
-        if not any(stack):
-            continue
+        debug = any(stack)
+        if debug and WIDTH_HELPER.search(line):
+            findings.append((number, stripped))
         for match in CALL.finditer(line):
             condition = _condition(masked, offsets[number - 1] + match.end() - 1)
-            if condition is not None and CAPACITY.search(condition):
+            if condition is None:
+                continue
+            width = WIDTH.search(condition) and (debug or match.group().startswith('assert'))
+            if width or (debug and CAPACITY.search(condition)):
                 findings.append((number, ' '.join(condition.split())))
     return findings
 
 
 MUST_FAIL = {
+    'direct width': '#if DEBUG\nassert(a.scalarCount == b.scalarCount, "mismatch")\n#endif\n',
+    'batch width': '#if DEBUG\nprecondition(query.scalarCount ==\n candidate.scalarCount)\n#endif\n',
+    'bare assert is stripped at -O': 'assert(width == row.scalarCount)\n',
+    'Debug-only preflight': '#if DEBUG\nrequireDistanceWidths(rows, matching: width)\n#endif\n',
+    'Debug-only pair': '#if DEBUG\nrequireDistanceWidth(b.scalarCount, matching: a.scalarCount)\n#endif\n',
     'former SoA spelling': '#if DEBUG\nassert(out.count >= N, "Output buffer too small")\n#endif\n',
     'former mixed-precision spelling': '#if DEBUG\nassert(results.count >= vectorCount, "Results buffer too small")\nassert(candidates.dimension == 512, "x")\n#endif\n',
     'precondition under DEBUG': '#if DEBUG\nprecondition(out.count > N)\n#endif\n',
@@ -92,6 +108,9 @@ MUST_FAIL = {
     'vectorCount form': '#if DEBUG\nassert(out.vectorCount >= N)\n#endif\n',
 }
 MUST_PASS = {
+    'width precondition': 'precondition(a.scalarCount == b.scalarCount)\n',
+    'active preflight': 'requireDistanceWidths(rows, matching: query.scalarCount)\n',
+    'width text': '// assert(a.scalarCount == b.scalarCount)\nlet s = "assert(width == row.scalarCount)"',
     'release guard': 'guard out.count >= N else { fatalError("short") }\n',
     'precondition outside DEBUG': 'precondition(out.count >= N, "short")\n',
     'assert after #endif': '#if DEBUG\nlet x = 1\n#endif\nassert(out.count >= N)\n',
@@ -112,26 +131,26 @@ class ReleaseActiveCapacityGuardTests(unittest.TestCase):
     def test_fixtures_that_must_fail(self):
         for name, source in MUST_FAIL.items():
             with self.subTest(name=name):
-                self.assertEqual(len(debug_only_capacity_asserts(source)), 1, name)
+                self.assertEqual(len(inactive_size_checks(source)), 1, name)
 
     def test_fixtures_that_must_pass(self):
         for name, source in MUST_PASS.items():
             with self.subTest(name=name):
-                self.assertEqual(debug_only_capacity_asserts(source), [], name)
+                self.assertEqual(inactive_size_checks(source), [], name)
 
     def test_limits_are_still_unseen(self):
         for name, source in LIMITS.items():
             with self.subTest(name=name):
-                self.assertEqual(debug_only_capacity_asserts(source), [], name)
+                self.assertEqual(inactive_size_checks(source), [], name)
 
-    def test_sources_have_no_debug_only_capacity_asserts(self):
+    def test_sources_have_no_inactive_size_checks(self):
         found = {}
         for path in sorted((ROOT / 'Sources' / 'VectorCore').rglob('*.swift')):
-            for line, condition in debug_only_capacity_asserts(path.read_text()):
+            for line, condition in inactive_size_checks(path.read_text()):
                 found[f'{path.relative_to(ROOT)}:{line}'] = condition
         self.assertEqual(set(ALLOWLIST) - set(found), set(), 'stale allowlist entry')
         self.assertEqual({k: v for k, v in found.items() if k not in ALLOWLIST}, {},
-                         'Debug-only capacity assert; use a Release-active guard before any write')
+                         'Use a Release-active size guard before buffer access or metric dispatch')
 
 
 if __name__ == '__main__':

@@ -109,6 +109,7 @@ extension VectorCollection {
     }
 
     /// Default brute-force search using the supplied metric, in O(n * d) work.
+    /// - Precondition: The query and each captured vector must have the same dimension.
     /// Composing allIDs and vector(for:) does not provide an atomic snapshot;
     /// concurrent snapshot consistency is the conformer's responsibility.
     public func search(
@@ -132,6 +133,10 @@ private func searchCapturedVectors<ID: Hashable & Sendable, V: IndexableVector, 
     _ snapshot: [(ID, V)], query: V, k: Int, metric: M, startTime: UInt64
 ) -> SearchResults<ID> where M.Scalar == Float {
     guard !snapshot.isEmpty else { return SearchResults() }
+    let width = query.scalarCount
+    for (_, candidate) in snapshot {
+        requireDistanceWidth(candidate.scalarCount, matching: width)
+    }
     var distances: [Float] = []
     distances.reserveCapacity(snapshot.count)
     for (_, candidate) in snapshot {
@@ -266,6 +271,7 @@ public final class SimpleVectorCollection<V: IndexableVector>: MutableVectorColl
     }
 
     /// Capture bindings once under the lock, then invoke the metric outside it.
+    /// - Precondition: The query and each captured vector must have the same dimension.
     /// VectorCollectionTransactionTests exercises reentrant metric mutations.
     /// Captured V bindings are not universal deep copies of custom reference storage.
     public func search(query: V, k: Int, metric: any DistanceMetric<Float>) -> SearchResults<Int> {

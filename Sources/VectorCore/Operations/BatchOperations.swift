@@ -120,6 +120,7 @@ public enum BatchOperations {
     // MARK: - Core Operations
 
     /// Find k nearest neighbors with automatic parallelization
+    /// - Precondition: For positive k, every candidate must have the query's dimension.
     ///
     /// Contract: the entry snapshot selects the parallel route at parallelThreshold.
     /// Parallel logical partitions use its minimumChunkSize and oversubscription.
@@ -184,6 +185,7 @@ public enum BatchOperations {
         let config = await _configuration.get()
         let coreCount = BoundedExecution.hardwareLimit
         guard k > 0, !vectors.isEmpty else { return [] }
+        requireDistanceWidths(vectors, matching: query.scalarCount)
         let parallel = vectors.count >= config.parallelThreshold
         let actualK = min(k, vectors.count)
 
@@ -255,7 +257,7 @@ public enum BatchOperations {
     ///   host, for example, 221 of the 32,385 pairs at width 512 and N 255; P02 phase D-F review A, observation O-1;
     ///   no test asserts either way). The serial route (fewer than 100 vectors, when the GEMM route does not apply)
     ///   computes the upper triangle and mirrors it (`computePairwiseSerial`).
-    /// - Precondition: Custom metrics must be symmetric.
+    /// - Precondition: All vectors must have the same dimension. Custom metrics must be symmetric.
     public static func pairwiseDistances<V: VectorProtocol & VectorProtocol & Sendable, M: DistanceMetric>(
         _ vectors: [V],
         metric: M = EuclideanDistance()
@@ -264,6 +266,7 @@ public enum BatchOperations {
         let coreCount = BoundedExecution.hardwareLimit
         let n = vectors.count
         guard n > 0 else { return [] }
+        requireDistanceWidths(vectors, matching: vectors[0].scalarCount)
 
         // Concrete metric/type eligibility remains separate from the configured gate.
         if config.enableMatrixRouting, n >= config.matrixRoutingMinN,

@@ -3,11 +3,10 @@ import Foundation
 import Testing
 @testable import VectorCore
 
-/// Release-active output-size guards (PR #56 review AP2, CV1; the class is closed for new sites by
-/// Scripts/ci/tests/test_release_active_capacity_guards.py). Each scenario runs in a child process that prints a
-/// marker and then calls one kernel with an output buffer shorter than the candidate count, or `MatrixDistance` with
-/// rows of unequal length. The parent requires the child to die by signal, to print the family's named diagnostic, and
-/// never to reach the line after the call. For the kernel families the output buffer is the first 4 slots of a 16-Float
+/// Each child announces the call, then supplies a short output buffer or mismatched vector widths.
+/// The parent requires signal termination with the named diagnostic and no return marker.
+/// Width probes also reject any custom witness entry.
+/// For the kernel families the output buffer is the first 4 slots of a 16-Float
 /// shared mapping filled with a sentinel, so the parent also requires every slot (including the 4 "given" ones) to be
 /// byte-identical afterwards: the guard runs before any write. The suite runs on the Debug and the Release CI rows;
 /// the Release row is the one that exercised the former `#if DEBUG`-only asserts.
@@ -34,7 +33,139 @@ import Testing
         "matrix.euclidean.shortCandidateRow", "matrix.euclidean.shortQueryRow", "matrix.cosine.shortCandidateRow"
     ]
 
+    static let builtins: [String: any DistanceMetric<Float>] = [
+        "euclidean": EuclideanDistance(), "cosine": CosineDistance(), "dot": DotProductDistance(),
+        "manhattan": ManhattanDistance(), "chebyshev": ChebyshevDistance(), "hamming": HammingDistance(),
+        "minkowski": MinkowskiDistance(p: 3)
+    ]
+    static let widthRoutes = builtins.keys.sorted().flatMap { ["direct.\($0)", "batch.\($0)"] } + [
+        "emptyDirect", "emptyBatch", "defaultBatch", "topHeap", "topSort", "batchCandidate", "batchQuery",
+        "serialHeap", "serialSort", "parallelHeap", "parallelSort", "arrayNearest",
+        "pair99", "pair100", "arrayPair99", "arrayPair100",
+        "defaultCollection", "defaultQuery", "simpleQuery", "simpleEuclidean"
+    ]
+
+    @Test(.serialized, .enabled(if: childProbeProcessesSupported, "Requires macOS child-process isolation"), arguments: widthRoutes)
+    func shortFirst(route: String) throws { try runChild("width.32.\(route)", checksSentinel: false) }
+
+    @Test(.serialized, .enabled(if: childProbeProcessesSupported, "Requires macOS child-process isolation"), arguments: widthRoutes)
+    func longFirst(route: String) throws { try runChild("width.512.\(route)", checksSentinel: false) }
+
+    // A valid prefix catches first-row-only checks and any witness calls before a later mismatch.
+    private static func runWidth(_ scenario: String) async throws {
+        let parts = scenario.split(separator: ".", maxSplits: 2)
+        guard parts.count == 3, parts[1] == "32" || parts[1] == "512" else { throw unknown(scenario) }
+        let query = DynamicVector(dimension: parts[1] == "32" ? 32 : 512)
+        let other = DynamicVector(dimension: parts[1] == "32" ? 512 : 32)
+        let route = String(parts[2])
+        let metric = WidthProbeMetric()
+        func rows(_ count: Int) -> [DynamicVector] { Array(repeating: query, count: count - 1) + [other] }
+
+        switch route {
+        case "emptyDirect", "emptyBatch":
+            let empty = DynamicVector()
+            let first = query.scalarCount == 32 ? empty : query
+            let second = query.scalarCount == 32 ? other : empty
+            if route == "emptyDirect" {
+                _ = EuclideanDistance().distance(first, second)
+            } else {
+                _ = EuclideanDistance().batchDistance(query: first, candidates: [first, second])
+            }
+        case "defaultBatch":
+            _ = metric.batchDistance(query: query, candidates: rows(2))
+        case "topHeap", "topSort":
+            _ = TopKSelection.nearest(k: route == "topHeap" ? 1 : 2, query: query, candidates: rows(20), metric: metric)
+        case "batchCandidate":
+            _ = TopKSelection.batchNearest(k: 1, queries: [query], candidates: rows(2), metric: metric)
+        case "batchQuery":
+            _ = TopKSelection.batchNearest(k: 1, queries: rows(2), candidates: [query], metric: metric)
+        case "serialHeap", "serialSort", "parallelHeap", "parallelSort":
+            try await BatchOperations.updateConfiguration {
+                $0.parallelThreshold = route.hasPrefix("parallel") ? 20 : 21
+                $0.minimumChunkSize = 1
+            }
+            _ = await BatchOperations.findNearest(to: query, in: rows(20), k: route.hasSuffix("Heap") ? 1 : 2, metric: metric)
+        case "arrayNearest":
+            _ = await rows(2).findNearest(to: query, k: 1, metric: metric)
+        case "pair99", "pair100":
+            _ = await BatchOperations.pairwiseDistances(rows(route == "pair99" ? 99 : 100), metric: metric)
+        case "arrayPair99", "arrayPair100":
+            _ = await rows(route == "arrayPair99" ? 99 : 100).pairwiseDistances(metric: metric)
+        case "defaultCollection", "defaultQuery":
+            let values = route == "defaultQuery" ? [other] : rows(2)
+            _ = WidthCollection(values: values).search(query: query, k: 1, metric: metric)
+        case "simpleQuery", "simpleEuclidean":
+            let collection = SimpleVectorCollection<DynamicVector>(dimension: other.scalarCount)
+            try collection.add(id: 0, vector: other)
+            if route == "simpleQuery" {
+                _ = collection.search(query: query, k: 1, metric: metric)
+            } else {
+                _ = collection.searchEuclidean(query: query, k: 1)
+            }
+        default:
+            let call = route.split(separator: ".")
+            guard call.count == 2, let builtin = builtins[String(call[1])] else { throw unknown(scenario) }
+            if call[0] == "direct" {
+                _ = builtin.distance(query, other)
+            } else {
+                _ = builtin.batchDistance(query: query, candidates: rows(2))
+            }
+        }
+    }
+
+    @Test func emptyWidthsAndNoOps() async {
+        let empty = NilBaseVector()
+        let query = DynamicVector(dimension: 32)
+        let other = DynamicVector(dimension: 512)
+        for (name, metric) in Self.builtins {
+            let expected: Float = name == "cosine" ? 1 : (name == "dot" ? -0.0 : 0)
+            #expect(metric.distance(empty, empty).bitPattern == expected.bitPattern)
+            #expect(metric.batchDistance(query: empty, candidates: [empty]).map(\.bitPattern) == [expected.bitPattern])
+            #expect(metric.batchDistance(query: query, candidates: []).isEmpty)
+        }
+        for k in [0, -1] {
+            #expect(TopKSelection.nearest(k: k, query: query, candidates: [other]).isEmpty)
+            let batch = TopKSelection.batchNearest(k: k, queries: [query, other], candidates: [query, other])
+            #expect(batch.map(\.count) == [0, 0])
+            #expect(await [other].findNearest(to: query, k: k).isEmpty)
+            let collection = WidthCollection(values: [query]).searchEuclidean(query: query, k: k)
+            #expect(collection.ids.isEmpty && collection.candidatesSearched == 1)
+        }
+        #expect(TopKSelection.batchNearest(k: 1, queries: [], candidates: [query, other]).isEmpty)
+        #expect(TopKSelection.batchNearest(k: 1, queries: [query, other], candidates: []).map(\.count) == [0, 0])
+        #expect(await BatchOperations.findNearest(to: query, in: [], k: 1).isEmpty)
+        #expect(await [DynamicVector]().pairwiseDistances().isEmpty)
+        #expect(SimpleVectorCollection<DynamicVector>(dimension: 512).searchEuclidean(query: query, k: 1).isEmpty)
+    }
+
+    @Test func equalWidths() async throws {
+        func expectFivesThenZero(_ values: [Float], count: Int) throws {
+            try #require(values.count == count)
+            let five: Float = 5
+            for value in values.dropLast() {
+                #expect(value.isFinite && abs(value - five) <= five.ulp)
+            }
+            #expect(values.last?.bitPattern == Float.zero.bitPattern)
+        }
+
+        let origin = DynamicVector([0, 0])
+        let point = DynamicVector([3, 4])
+        let candidates = [point, origin]
+        try expectFivesThenZero(EuclideanDistance().batchDistance(query: origin, candidates: candidates), count: 2)
+        #expect(TopKSelection.batchNearest(k: 3, queries: candidates, candidates: candidates).map(\.indices) == [[0, 1], [1, 0]])
+        #expect(await candidates.findNearest(to: origin, k: 3).map(\.index) == [1, 0])
+        #expect(WidthCollection(values: candidates).searchEuclidean(query: origin, k: 1).ids == [1])
+        for n in [99, 100] {
+            let rows = Array(repeating: origin, count: n - 1) + [point]
+            let distances = await rows.pairwiseDistances()
+            #expect(distances.count == n)
+            let lastRow = try #require(distances.last)
+            try expectFivesThenZero(lastRow, count: n)
+        }
+    }
+
     static func diagnostic(for scenario: String) -> String {
+        if scenario.hasPrefix("width.") { return "Distance vectors must share a dimension" }
         if scenario.hasPrefix("mixed.dotFP16.") || scenario.hasPrefix("mixed.dotMixed.") {
             return "MixedPrecision batch output capacity must cover the candidate count"
         }
@@ -72,6 +203,7 @@ import Testing
         #expect(log.contains("SIZE_GUARD_BEGIN \(scenario)"), "\(scenario): the child never reached the call\n\(log.suffix(1500))")
         #expect(!log.contains("SIZE_GUARD_RETURNED"), "\(scenario): the call returned")
         #expect(log.contains(Self.diagnostic(for: scenario)), "\(scenario): diagnostic missing\n\(log.suffix(1500))")
+        #expect(!log.contains("WIDTH_WITNESS"), "\(scenario): custom metric entered before validation")
         if checksSentinel {
             #expect(try Data(contentsOf: URL(fileURLWithPath: shared)) == initial, "\(scenario): output written before the guard")
         }
@@ -80,8 +212,14 @@ import Testing
 
     // MARK: Child
 
-    @Test func childProbe() throws {
+    @Test func childProbe() async throws {
         guard let scenario = ProcessInfo.processInfo.environment["SIZE_GUARD_CHILD"] else { return }
+        if scenario.hasPrefix("width.") {
+            print("SIZE_GUARD_BEGIN \(scenario)"); fflush(stdout)
+            try await Self.runWidth(scenario)
+            print("SIZE_GUARD_RETURNED \(scenario)"); fflush(stdout)
+            return
+        }
         let fd = open(ProcessInfo.processInfo.environment["SIZE_GUARD_SHARED"]!, O_RDWR)
         guard fd >= 0 else { throw NSError(domain: "SizeGuard open", code: 1) }
         defer { close(fd) }
@@ -195,5 +333,39 @@ import Testing
         case "cosine.shortCandidateRow": _ = MatrixDistance.cosineDistanceMatrix(queries: [full], candidates: [full, short])
         default: throw unknown("matrix.\(shape)")
         }
+    }
+}
+
+private struct WidthProbeMetric: DistanceMetric {
+    typealias Scalar = Float
+    let name = "width probe"
+
+    func distance<V: VectorProtocol>(_ a: V, _ b: V) -> Float where V.Scalar == Float {
+        FileHandle.standardError.write(Data("WIDTH_WITNESS \(a.scalarCount) \(b.scalarCount)\n".utf8))
+        return 7
+    }
+}
+
+private struct WidthCollection: VectorCollection {
+    let values: [DynamicVector]
+    var count: Int { values.count }
+    var dimension: Int { values.first?.scalarCount ?? 0 }
+    var allIDs: [Int] { Array(values.indices) }
+    func vector(for id: Int) -> DynamicVector? { values.indices.contains(id) ? values[id] : nil }
+}
+
+private struct NilBaseVector: VectorProtocol {
+    var storage: [Float] = []
+    var scalarCount: Int { storage.count }
+    init() {}
+    init(_ values: [Float]) { storage = values }
+    init(repeating value: Float) { storage = [value] }
+    func toArray() -> [Float] { storage }
+    func withUnsafeBufferPointer<R>(_ body: (UnsafeBufferPointer<Float>) throws -> R) rethrows -> R {
+        if storage.isEmpty { return try body(UnsafeBufferPointer(start: nil, count: 0)) }
+        return try storage.withUnsafeBufferPointer(body)
+    }
+    mutating func withUnsafeMutableBufferPointer<R>(_ body: (UnsafeMutableBufferPointer<Float>) throws -> R) rethrows -> R {
+        try storage.withUnsafeMutableBufferPointer { try body($0) }
     }
 }

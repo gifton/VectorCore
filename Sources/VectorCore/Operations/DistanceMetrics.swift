@@ -2,12 +2,6 @@
 //  DistanceMetrics.swift
 //  VectorCore
 //
-//
-//  Design Note: Distance metrics do NOT validate dimension compatibility.
-//  This is by design — dimension validation happens at the public API layer
-//  (e.g., Operations/BatchOperations) to avoid redundant checks in hot paths.
-//  Debug assertions are included for development-time safety.
-//
 
 import Foundation
 import simd
@@ -55,9 +49,7 @@ public struct EuclideanDistance: DistanceMetric {
     /// - Precondition: Both vectors must have the same dimension
     @inlinable
     public func distance<V: VectorProtocol>(_ a: V, _ b: V) -> Float where V.Scalar == Float {
-        #if DEBUG
-        assert(a.scalarCount == b.scalarCount, "Vector dimension mismatch: \(a.scalarCount) != \(b.scalarCount)")
-        #endif
+        requireDistanceWidth(b.scalarCount, matching: a.scalarCount)
 
         if let a = a as? Vector512Optimized, let b = b as? Vector512Optimized { return EuclideanKernels.distance512(a, b) }
         if let a = a as? Vector768Optimized, let b = b as? Vector768Optimized { return EuclideanKernels.distance768(a, b) }
@@ -65,6 +57,7 @@ public struct EuclideanDistance: DistanceMetric {
 
         return a.withUnsafeBufferPointer { aBuffer in
             b.withUnsafeBufferPointer { bBuffer in
+                guard !aBuffer.isEmpty else { return 0 }
                 let result = SIMDOperations.FloatProvider.distanceSquared(
                     aBuffer.baseAddress!,
                     bBuffer.baseAddress!,
@@ -83,12 +76,8 @@ public struct EuclideanDistance: DistanceMetric {
         query: Vector,
         candidates: [Vector]
     ) -> [Scalar] where Vector.Scalar == Float {
-        #if DEBUG
-        for candidate in candidates {
-            assert(query.scalarCount == candidate.scalarCount,
-                   "Dimension mismatch in batch: query has \(query.scalarCount), candidate has \(candidate.scalarCount)")
-        }
-        #endif
+        guard !candidates.isEmpty else { return [] }
+        requireDistanceWidths(candidates, matching: query.scalarCount)
 
         if query is Vector512Optimized || query is Vector768Optimized || query is Vector1536Optimized {
             return candidates.map { distance(query, $0) }
@@ -97,6 +86,7 @@ public struct EuclideanDistance: DistanceMetric {
         var results = [DistanceScore](repeating: 0, count: candidates.count)
 
         query.withUnsafeBufferPointer { queryBuffer in
+            guard !queryBuffer.isEmpty else { return }
             for (index, candidate) in candidates.enumerated() {
                 candidate.withUnsafeBufferPointer { candidateBuffer in
                     let distance = SIMDOperations.FloatProvider.distanceSquared(
@@ -144,9 +134,7 @@ public struct CosineDistance: DistanceMetric {
     /// - Precondition: Both vectors must have the same dimension
     @inlinable
     public func distance<Vector: VectorProtocol>(_ a: Vector, _ b: Vector) -> DistanceScore where Vector.Scalar == Float {
-        #if DEBUG
-        assert(a.scalarCount == b.scalarCount, "Vector dimension mismatch: \(a.scalarCount) != \(b.scalarCount)")
-        #endif
+        requireDistanceWidth(b.scalarCount, matching: a.scalarCount)
 
         if let a = a as? Vector512Optimized, let b = b as? Vector512Optimized { return CosineKernels.distance512_fused(a, b) }
         if let a = a as? Vector768Optimized, let b = b as? Vector768Optimized { return CosineKernels.distance768_fused(a, b) }
@@ -158,6 +146,7 @@ public struct CosineDistance: DistanceMetric {
 
         a.withUnsafeBufferPointer { aBuffer in
             b.withUnsafeBufferPointer { bBuffer in
+                guard !aBuffer.isEmpty else { return }
                 // Dot product
                 dotProduct = SIMDOperations.FloatProvider.dot(
                     aBuffer.baseAddress!,
@@ -231,9 +220,7 @@ public struct ManhattanDistance: DistanceMetric {
     /// - Complexity: O(n) where n is the vector dimension
     @inlinable
     public func distance<Vector: VectorProtocol>(_ a: Vector, _ b: Vector) -> DistanceScore where Vector.Scalar == Float {
-        #if DEBUG
-        assert(a.scalarCount == b.scalarCount, "Vector dimension mismatch: \(a.scalarCount) != \(b.scalarCount)")
-        #endif
+        requireDistanceWidth(b.scalarCount, matching: a.scalarCount)
 
         var result: Float = 0
 
@@ -308,9 +295,7 @@ public struct DotProductDistance: DistanceMetric {
     /// - Precondition: Both vectors must have the same dimension
     @inlinable
     public func distance<Vector: VectorProtocol>(_ a: Vector, _ b: Vector) -> DistanceScore where Vector.Scalar == Float {
-        #if DEBUG
-        assert(a.scalarCount == b.scalarCount, "Vector dimension mismatch: \(a.scalarCount) != \(b.scalarCount)")
-        #endif
+        requireDistanceWidth(b.scalarCount, matching: a.scalarCount)
 
         if let a = a as? Vector512Optimized, let b = b as? Vector512Optimized { return -DotKernels.dot512(a, b) }
         if let a = a as? Vector768Optimized, let b = b as? Vector768Optimized { return -DotKernels.dot768(a, b) }
@@ -320,6 +305,7 @@ public struct DotProductDistance: DistanceMetric {
 
         a.withUnsafeBufferPointer { aBuffer in
             b.withUnsafeBufferPointer { bBuffer in
+                guard !aBuffer.isEmpty else { return }
                 result = SIMDOperations.FloatProvider.dot(
                     aBuffer.baseAddress!,
                     bBuffer.baseAddress!,
@@ -352,9 +338,7 @@ public struct ChebyshevDistance: DistanceMetric {
     /// - Precondition: Both vectors must have the same dimension
     @inlinable
     public func distance<Vector: VectorProtocol>(_ a: Vector, _ b: Vector) -> DistanceScore where Vector.Scalar == Float {
-        #if DEBUG
-        assert(a.scalarCount == b.scalarCount, "Vector dimension mismatch: \(a.scalarCount) != \(b.scalarCount)")
-        #endif
+        requireDistanceWidth(b.scalarCount, matching: a.scalarCount)
 
         var result: Float = 0
 
@@ -402,9 +386,7 @@ public struct HammingDistance: DistanceMetric {
     /// - Precondition: Both vectors must have the same dimension
     @inlinable
     public func distance<Vector: VectorProtocol>(_ a: Vector, _ b: Vector) -> DistanceScore where Vector.Scalar == Float {
-        #if DEBUG
-        assert(a.scalarCount == b.scalarCount, "Vector dimension mismatch: \(a.scalarCount) != \(b.scalarCount)")
-        #endif
+        requireDistanceWidth(b.scalarCount, matching: a.scalarCount)
 
         var count: Float = 0
 
@@ -453,9 +435,7 @@ public struct MinkowskiDistance: DistanceMetric {
     /// - Precondition: Both vectors must have the same dimension
     @inlinable
     public func distance<Vector: VectorProtocol>(_ a: Vector, _ b: Vector) -> DistanceScore where Vector.Scalar == Float {
-        #if DEBUG
-        assert(a.scalarCount == b.scalarCount, "Vector dimension mismatch: \(a.scalarCount) != \(b.scalarCount)")
-        #endif
+        requireDistanceWidth(b.scalarCount, matching: a.scalarCount)
 
         // Special cases
         if p == 1 {

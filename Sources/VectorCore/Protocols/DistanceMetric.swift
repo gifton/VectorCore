@@ -7,6 +7,19 @@
 
 import Foundation
 
+@inlinable
+@inline(__always)
+internal func requireDistanceWidth(_ actual: Int, matching expected: Int) {
+    guard actual == expected else {
+        fatalError("Distance vectors must share a dimension (expected \(expected), got \(actual))")
+    }
+}
+
+/// Validate all rows before dispatch, including custom witnesses and parallel work.
+internal func requireDistanceWidths<V: VectorProtocol>(_ rows: [V], matching width: Int) {
+    for row in rows { requireDistanceWidth(row.scalarCount, matching: width) }
+}
+
 /// Protocol for distance metrics between vectors
 public protocol DistanceMetric<Scalar>: Sendable {
     /// The scalar type for distance calculations
@@ -37,6 +50,7 @@ public protocol DistanceMetric<Scalar>: Sendable {
     /// Batch distance computation from query to multiple candidates.
     /// Promoted to a protocol requirement to enable polymorphic GPU dispatch
     /// via witness-table lookup on `any DistanceMetric`.
+    /// - Precondition: Each candidate must have the same dimension as the query.
     func batchDistance<V: VectorProtocol>(
         query: V,
         candidates: [V]
@@ -55,6 +69,8 @@ public extension DistanceMetric {
         query: V,
         candidates: [V]
     ) -> [Scalar] where V.Scalar == Scalar {
-        candidates.map { distance(query, $0) }
+        guard !candidates.isEmpty else { return [] }
+        requireDistanceWidths(candidates, matching: query.scalarCount)
+        return candidates.map { distance(query, $0) }
     }
 }

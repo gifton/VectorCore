@@ -288,6 +288,7 @@ public enum TopKSelection {
     // MARK: - Generic K-Nearest with Distance Computation
 
     /// Find k nearest neighbors using any distance metric.
+    /// - Precondition: For positive k, every candidate must have the query's dimension.
     ///
     /// The metric's own `distance` witness scores every candidate (no built-in
     /// metric is substituted). For positive k and nonempty `candidates` it runs
@@ -312,10 +313,12 @@ public enum TopKSelection {
         candidates: [V],
         metric: any DistanceMetric<Float> = EuclideanDistance()
     ) -> TopKResult where V.Scalar == Float {
-        nearestWithMetric(k: k, query: query, candidates: candidates, metric: metric)
+        guard k > 0, !candidates.isEmpty else { return TopKResult() }
+        requireDistanceWidths(candidates, matching: query.scalarCount)
+        return nearestWithMetric(k: k, query: query, candidates: candidates, metric: metric)
     }
 
-    /// Internal generic implementation with concrete metric type
+    /// Callers must validate widths before scoring.
     private static func nearestWithMetric<V: VectorProtocol, M: DistanceMetric>(
         k: Int,
         query: V,
@@ -490,6 +493,7 @@ public enum TopKSelection {
     // MARK: - Batch Top-K (Multiple Queries)
 
     /// Find k-nearest for multiple queries in batch.
+    /// - Precondition: For positive k and nonempty inputs, all rows must have the same dimension.
     ///
     /// - Parameters:
     ///   - k: Number of nearest neighbors per query
@@ -503,8 +507,14 @@ public enum TopKSelection {
         candidates: [V],
         metric: any DistanceMetric<Float> = EuclideanDistance()
     ) -> [TopKResult] where V.Scalar == Float {
-        queries.map { query in
-            nearest(k: k, query: query, candidates: candidates, metric: metric)
+        guard k > 0, let first = queries.first, !candidates.isEmpty else {
+            return Array(repeating: TopKResult(), count: queries.count)
+        }
+        let width = first.scalarCount
+        requireDistanceWidths(queries, matching: width)
+        requireDistanceWidths(candidates, matching: width)
+        return queries.map { query in
+            nearestWithMetric(k: k, query: query, candidates: candidates, metric: metric)
         }
     }
 

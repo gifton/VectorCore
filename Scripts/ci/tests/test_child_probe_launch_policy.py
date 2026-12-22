@@ -509,6 +509,11 @@ class ChildProbeLaunchPolicyTests(unittest.TestCase):
         self.assertEqual(method_renames.keys() - expected, set(), 'stale inventory method rename')
         current_expected = {(path, method_renames.get((path, method), method)) for path, method in expected}
         self.assertEqual(len(current_expected), len(expected), 'inventory method rename merged distinct rows')
+        # Additional width traps use the same runChild launcher as the dated matrix probes.
+        current_expected.update({
+            ('Tests/ComprehensiveTests/ReleaseSizeGuardTests.swift', 'shortFirst'),
+            ('Tests/ComprehensiveTests/ReleaseSizeGuardTests.swift', 'longFirst'),
+        })
         observed = set()
         for path in (ROOT / 'Tests/ComprehensiveTests').glob('*.swift'):
             source = _mask(path.read_text())

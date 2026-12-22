@@ -18,7 +18,8 @@ extension KNNGraph {
     /// Near-tie order and exact words across BLAS/toolchain builds are not promised.
     /// Existing scalar/search cosine APIs have their own zero-vector and arithmetic rules.
     ///
-    /// - Throws: The Euclidean overload's shape/count errors. Cosine additionally throws
+    /// - Throws: Euclidean forwards all errors from `bruteForce(_:neighbors:)`, including
+    ///   `.operationFailed` on overflow. Cosine shares the shape/count errors and throws
     ///   `.invalidData` naming the first zero/nonfinite row (zero-based), after complete
     ///   shape validation; `.operationFailed` for nonfinite intermediate results.
     public static func bruteForce<V: VectorProtocol>(

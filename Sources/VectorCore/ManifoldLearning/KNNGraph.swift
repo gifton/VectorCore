@@ -133,8 +133,9 @@ extension KNNGraph {
     ///
     /// - Throws: invalidDimension for n/d, k, LP64 or count/byte rejection (fewer than two points included; 0.3.3
     ///   threw invalidOperation for that case);
-    ///   dimensionMismatch for ragged input; invalidData if computed entries do
-    ///   not satisfy the checked CSR contract.
+    ///   dimensionMismatch for ragged input, invalidData for nonfinite coordinates or malformed CSR,
+    ///   operationFailed for a nonfinite squared norm or non-self squared distance from finite inputs
+    ///   (see `KNNEuclideanOverflowTests`).
     public static func bruteForce<V: VectorProtocol>(
         _ vectors: [V],
         neighbors k: Int
@@ -169,6 +170,12 @@ extension KNNGraph {
         }
 
         try execution?.checkCancellation()
+        guard norms.allSatisfy(\.isFinite) else {
+            // Distinguish invalid input from arithmetic overflow only on the failure path.
+            throw flat.allSatisfy(\.isFinite)
+                ? ErrorBuilder(.operationFailed).message("Euclidean graph produced a nonfinite squared norm").build()
+                : VectorError.invalidData("Euclidean graph requires finite coordinates")
+        }
         var neighborIndices = [Int32](repeating: 0, count: sizes.edges)
         var distances = [Float](repeating: 0, count: sizes.edges)
         var bestDistance = [Float](repeating: .infinity, count: k)
@@ -199,6 +206,10 @@ extension KNNGraph {
                 }
                 for j in 0..<n where j != gi {
                     var squared = norms[gi] + norms[j] - 2 * gram[j * blockRows + r]
+                    // Check even scores that selection would discard (KNNEuclideanOverflowTests.rejectsNonfiniteScoresBeforeSelection).
+                    guard squared.isFinite else {
+                        throw ErrorBuilder(.operationFailed).message("Euclidean graph produced a nonfinite squared distance").build()
+                    }
                     if squared < 0 { squared = 0 }
                     if squared >= bestDistance[k - 1] { continue }
                     var pos = k - 1

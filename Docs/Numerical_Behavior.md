@@ -203,8 +203,15 @@ meaningful/converged layouts for every finite input or stochastic layout-scale
 equivariance. The public array inputs are not mutated. Internal optimizer failure
 may leave its inout buffer partially updated.
 
-KNNGraph.bruteForce still uses exhaustive Float Gram scoring. Common offsets can
-cancel nearby distances; large finite values can overflow norms/dots. The
+Both Euclidean `KNNGraph.bruteForce` overloads use exhaustive Float Gram scoring.
+A nonfinite input coordinate throws `.invalidData`. For finite inputs a nonfinite
+squared norm or raw non-self squared distance throws `.operationFailed`, even
+when the candidate would fall outside the top k. For example, two rows equal to
+`3 × 2^62` have distance zero, but both terms of the Gram subtraction overflow
+Float. UMAP propagates the error when it builds this graph. A supplied graph
+bypasses scoring. See [KNNEuclideanOverflowTests](../Tests/ComprehensiveTests/KNNEuclideanOverflowTests.swift).
+
+Common offsets can still cancel nearby distances with finite arithmetic. The
 `[10000,10002,10001]` fixture records actual scores/neighbors against independent
 Double differences as a characterization, not a repaired direct-distance guarantee.
 No truncated-candidate rerank or hidden routing change is included. See

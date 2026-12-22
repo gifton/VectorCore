@@ -40,15 +40,22 @@ public protocol VectorStorageOperations: VectorStorage {
 // MARK: - Storage Operations Extension
 
 extension VectorStorageOperations where Scalar == Float {
-    /// Default dot product implementation using SwiftSIMDProvider
+    /// Computes the dot product using the active Float provider.
+    /// - Precondition: Both storage counts and both borrowed buffer counts must agree.
     public func dotProduct(_ other: Self) -> Float {
+        let width = count
+        guard width == other.count else { fatalError("Dimensions must match") }
         var result: Float = 0
         self.withUnsafeBufferPointer { aBuffer in
             other.withUnsafeBufferPointer { bBuffer in
+                guard aBuffer.count == width, bBuffer.count == width else {
+                    fatalError("Buffer counts must match the storage dimension")
+                }
+                guard width > 0 else { return }
                 result = SIMDOperations.FloatProvider.dot(
                     aBuffer.baseAddress!,
                     bBuffer.baseAddress!,
-                    count: aBuffer.count
+                    count: width
                 )
             }
         }

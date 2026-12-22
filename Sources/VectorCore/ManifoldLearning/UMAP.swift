@@ -117,8 +117,8 @@ public enum UMAPInitialization: Sendable {
 /// coefficient or SGD ranges throw, rather than promising a finite layout for all
 /// finite inputs. UMAPRangeContractTests exercises these boundaries.
 public struct UMAPConfig: Sendable {
-    /// k for the in-Core brute-force kNN — used only when the vectors entry
-    /// point has to build its own graph; ignored when a graph is supplied.
+    /// Neighbor count for the internal graph builder. Both UMAP entry points require
+    /// `neighbors >= 2` even when a supplied graph determines connectivity. See `UMAPPreflightTests`.
     public var neighbors: Int
 
     /// Metric for internal graph construction only; ignored for supplied graphs.
@@ -830,7 +830,8 @@ internal struct SplitMix64 {
         return z ^ (z >> 31)
     }
 
-    /// Uniform in [0, 1) with a 53-bit mantissa.
+    /// Maps the high 53 bits into `[2^-54, 1]`. At the largest input, adding 0.5
+    /// rounds the sum to `2^53` in Double. See `UniformEndpointTests.splitMixEndpoints`.
     mutating func nextUniform() -> Double {
         (Double(next() >> 11) + 0.5) * 0x1p-53
     }

@@ -504,7 +504,8 @@ internal struct GaussianSource {
         z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
         z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
         z ^= z >> 31
-        // 53-bit mantissa → [0, 1); the +0.5 offset keeps log() off zero.
+        // The high 53 bits map to [2^-54, 1] in Double, keeping log off zero.
+        // UniformEndpointTests.gaussianPairRadii checks the resulting Box–Muller radii.
         return (Double(z >> 11) + 0.5) * 0x1p-53
     }
 

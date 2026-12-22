@@ -78,14 +78,20 @@ return 1 for finite inputs in any direction (this follows from
 [T15CosineSelectionTests](../Tests/ComprehensiveTests/T15CosineSelectionTests.swift)
 (every public cosine search route).
 
-There is also a current wrapper limitation:
-`BatchOperations.pairwiseDistances` converts GEMM Euclidean scores with
-`v > 0 ? sqrt(v) : 0`; that expression maps a NaN to zero.
-`MatrixDistance.euclideanSquaredMatrix` instead clamps with
-`v < 0 ? 0 : v`, which preserves a NaN. This difference follows directly
-from [BatchOperations](../Sources/VectorCore/Operations/BatchOperations.swift)
-and [MatrixDistance](../Sources/VectorCore/Operations/MatrixDistance.swift).
-Do not use the pairwise wrapper as a non-finite-input validation mechanism.
+[`VectorMath.pairwiseDistances(_:using:)`](../Sources/VectorCore/Operations/VectorMath.swift)
+evaluates only pairs with `i < j`, mirrors each result and leaves the diagonal
+zero. Use it for a full table of function values only when the function is
+symmetric and zero on self-pairs. See
+[VectorMathPairwiseTests](../Tests/ComprehensiveTests/VectorMathPairwiseTests.swift).
+
+[`BatchOperations.pairwiseDistances`](../Sources/VectorCore/Operations/BatchOperations.swift)
+uses the metric's own self-distance on the diagonal, including on its opt-in
+GEMM route. For Euclidean distance, the
+[`MatrixDistance.euclideanSquaredMatrix`](../Sources/VectorCore/Operations/MatrixDistance.swift)
+clamp `v < 0 ? 0 : v` preserves a NaN. The batch wrapper also preserves NaN
+when formatting each squared score, taking the square root for positive
+values and returning zero for other numeric values. See
+[P02PairwiseRowTests.nanRowsAtAnEligibleN](../Tests/ComprehensiveTests/P02PairwiseRowTests.swift).
 
 If an application requires finite, nonzero embeddings, validate those
 requirements before selecting an optimized route. An external
@@ -139,14 +145,21 @@ Its output is row-major: `out[i * candidateCount + j]`. Prepared candidates
 reuse candidate packing and, for Euclidean distance, squared norms; prepare
 with `normalized: false` for Euclidean or `true` for cosine.
 
-Callers must ensure every vector has the same positive dimension, every
-buffer is initialized and sufficiently sized, and all count products and
-BLAS dimensions are representable. The `into:` output must contain exactly
-`queryCount * candidateCount` elements for nonempty inputs. These APIs use
-preconditions and unchecked packing assumptions; they do not validate every
-row before reading it. Empty-input `into:` calls return without modifying
-the supplied output. Prefer the throwing `Operations` search APIs when their
-shape validation and result form suit the task.
+All rows must share a positive dimension.
+[`MatrixDistance.packRows`](../Sources/VectorCore/Operations/MatrixDistance.swift)
+checks each row's declared `elementCount` against the expected width before
+copying that row. A mismatch traps, possibly after earlier rows have been
+copied. See
+[ReleaseSizeGuardTests.matrixRowsOfUnequalLengthTrap](../Tests/ComprehensiveTests/ReleaseSizeGuardTests.swift).
+The check cannot establish the length or initialization of borrowed storage.
+Callers must provide sufficiently large, initialized buffers and ensure all
+count products and BLAS dimensions are representable.
+
+For nonempty inputs the `into:` output must contain exactly
+`queryCount * candidateCount` elements. If either input is empty, `into:`
+leaves the output untouched and the allocating overloads return `[]`.
+Prefer the throwing `Operations` search APIs when their shape validation and
+result form suit the task.
 
 The Euclidean GEMM identity is:
 

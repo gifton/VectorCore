@@ -382,22 +382,22 @@ public struct HammingDistance: DistanceMetric {
         inverseDistanceRelevance(distance)
     }
 
-    /// Compute Hamming distance (number of differing positions)
+    /// Count positions where the two `value > threshold` bits differ.
+    /// The final conversion to Float may round counts above 2^24
+    /// (`HammingDistanceTests.roundsOnlyTheFinalMismatchCount`).
     /// - Precondition: Both vectors must have the same dimension
     @inlinable
     public func distance<Vector: VectorProtocol>(_ a: Vector, _ b: Vector) -> DistanceScore where Vector.Scalar == Float {
         requireDistanceWidth(b.scalarCount, matching: a.scalarCount)
 
-        var count: Float = 0
-
-        a.withUnsafeBufferPointer { aBuffer in
+        return a.withUnsafeBufferPointer { aBuffer in
             b.withUnsafeBufferPointer { bBuffer in
+                var count: Int = 0
                 for i in 0..<aBuffer.count {
                     // A NaN coordinate has no bit value: the distance is NaN, not a 0 bit
                     // (T15MetricExceptionalTableTests.everyMetricPinsItsExceptionalClass).
                     if aBuffer[i].isNaN || bBuffer[i].isNaN {
-                        count = .nan
-                        return
+                        return .nan
                     }
                     let aBit = aBuffer[i] > threshold ? 1 : 0
                     let bBit = bBuffer[i] > threshold ? 1 : 0
@@ -405,10 +405,9 @@ public struct HammingDistance: DistanceMetric {
                         count += 1
                     }
                 }
+                return Float(count)
             }
         }
-
-        return count
     }
 }
 

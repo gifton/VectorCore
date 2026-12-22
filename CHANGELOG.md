@@ -468,16 +468,22 @@ published tag. A dependency resolved to `0.3.3` does not receive them.
 - **Breaking (benchmark support products): `RunFlags`, `CorrectnessOut` and the report initializers
   (V01, V02).** `RunFlags.useUnderscored`, `RunFlags.releaseSize` and the initializer that took them are
   removed; use `RunFlags.init(preferSoA:useMixedPrecision:abCompare:abOnly:useCKernels:requestedCKernels:)`
-  and read `requestedCKernels`. `CorrectnessOut`'s numeric memberwise initializer is removed (decode it
-  with `init(from:)`), and its `maxAbsError`, `maxRelError`, `meanAbsError` and `meanRelError` are
+  and read `requestedCKernels`. The new `init(invalidReason:)` overload can make a bare
+  `CorrectnessStats.init` reference ambiguous. Use
+  `let makeStats = CorrectnessStats.init(samples:maxAbsError:meanAbsError:maxRelError:meanRelError:)`.
+  `CorrectnessOut` lost its numeric initializer. Use `CorrectnessOut(from: stats)` to convert a
+  `CorrectnessStats` value. Decoding uses a separate initializer. The `CorrectnessOut` fields
+  `maxAbsError`, `maxRelError`, `meanAbsError` and `meanRelError` are
   `Double?`: an invalid comparison omits them, and the JSON holds no NaN or infinity. `CorrectnessStats`
   distinguishes `.valid` from `.invalid` with a reason (a length mismatch, an empty comparison and
   nonfinite input are invalid); `BenchResult.executionFailure` keeps provider error descriptions, and
   `BenchRun.failures` names failed cases, which are excluded from the timed `results`.
   `ABComparisons.buildComparisons(cases:)` now throws and wraps the new `ABComparisons.report(cases:)`.
   The memberwise initializers of `BenchResult`, `BenchCase`, `BenchMetadata`, `BenchRun` and
-  `ABComparison`, and `EnvCapture.collectMetadata`, gained parameters, and their old forms are removed
-  (see also the schema 3 entry). `vectorcore-bench`: invalid or unsupported options and empty
+  `ABComparison`, and `EnvCapture.collectMetadata`, gained defaulted parameters (see the schema 3 entry).
+  Calls can omit those arguments. Update full function references and their types to include them.
+  `EnvCapture.collectMetadata` also lost the `"release"` default for `buildConfig:`. Pass the actual
+  harness configuration. `vectorcore-bench`: invalid or unsupported options and empty
   selections fail explicitly; the effective compiled C settings must match an explicit request; missing
   validation and empty result sets fail strict mode; nonfinite, negative or malformed thresholds are
   rejected; output, encoding and execution errors fail regardless of strict mode. Reports carry fixture,
@@ -485,7 +491,7 @@ published tag. A dependency resolved to `0.3.3` does not receive them.
   which cannot waive report integrity.
 
 - **Breaking: `StaticDimension` requires only `value`.** Source that names `D.Storage` or a
-  `DimN.Storage` alias no longer compiles; for this dimension change, other source compiles unchanged. The `Storage`
+  `DimN.Storage` alias no longer compiles. The `Storage`
   associated-type requirement is removed, and every `Vector<D>` member that is not specific to `Dim2`,
   `Dim3` or `Dim4` is now available for every static dimension. The convenience initializers, the NaN and infinity handling
   members, `VectorCoreOperations` (and `Vector`'s conformance to it), the `VectorMath` members,
@@ -493,8 +499,15 @@ published tag. A dependency resolved to `0.3.3` does not receive them.
   `VectorStorageOperations`. Migration: a custom dimension declares only `static let value`; name a
   vector's storage as `Vector<D>.Storage` (always `DimensionStorage<D, Float>`); delete custom
   `typealias Storage` declarations, which no longer constrain anything. `DynamicDimension.Storage` stays.
-  The formerly constrained public members keep their source spelling but get new mangled names, so a
-  binary built against an earlier VectorCore must be rebuilt. Covered by
+  In `func f<D: StaticDimension>(_ v: Vector<D>)`, removing the gate makes `Vector.normalized(tolerance:)`
+  available with its default argument. On Swift 6.4.2, `let result = v.normalized()` inferred a checked
+  `Result` in v0.3.3 but now infers `Vector<D>`, leaving zero unchanged. A later `result.get()` then fails
+  to compile. For checked normalization, write `let result: Result<Vector<D>, VectorError> = v.normalized()`
+  and `try result.get()` (throws `invalidOperation` on zero). Use `v.normalized(tolerance: 1e-6)` for
+  permissive normalization. See [the AB-02 examples](Docs/superpowers/execution/2026-09-18-vectorcore-stabilization/DOWNSTREAM_UPGRADES.md#choosing-a-normalization-overload-ab-02).
+  Removing the gates changes mangled names. Rebuild VectorCore and its clients together.
+  `inferredIntermediateOnZero` and `explicitNormalizationOnZero` cover these calls. Dimension
+  reachability is covered by
   `builtInWidthEquivalence`, `nonBuiltInWidths` and the external consumer
   `Scripts/ci/tests/D02/Reachability.swift`. A dimension's `value` must be `>= 0`; the results at
   widths 0 and 1 are listed member by member in `D02DegenerateWidthTests`.

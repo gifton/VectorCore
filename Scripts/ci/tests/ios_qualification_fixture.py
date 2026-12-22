@@ -56,9 +56,10 @@ class IOSCaptureFixture(CaptureFixture):
         imported.write_bytes(self.witness_module.read_bytes())
         self.swift_commands = {}
         lists = {}
+        swift_escapes = str.maketrans({c: '\\' + c for c in " \t\\'\""})
         for name, sources in (('QualificationHost', [self.host, self.adapter]), ('BufferValueWitness', [self.witness])):
             listing = self.evidence / (name + '.SwiftFileList')
-            listing.write_text('\n'.join(map(str, sources)) + '\n')
+            listing.write_text('\n'.join(str(p).translate(swift_escapes) for p in sources) + '\n')
             outputs = {}
             objects = []
             for source in sources:

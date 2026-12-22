@@ -97,16 +97,19 @@ class QualificationReviewRegressions(unittest.TestCase):
     def test_ios_app_and_witness_cannot_substitute_another_tool_in_the_same_directory(self):
         from ios_qualification_fixture import IOSCaptureFixture
         for target in ('QualificationHost','BufferValueWitness'):
-            with tempfile.TemporaryDirectory() as name, self.subTest(target=target):
+            with tempfile.TemporaryDirectory(prefix='Xcode Beta ') as name, self.subTest(target=target):
                 f=IOSCaptureFixture(name)
                 self.enterContext(f.compiler_policy())
                 check=lambda:checker.check(f.profile_path,f.evidence,f.source)
-                self.assertEqual(check()['vectorCoreQualification'],'accepted')
+                baseline=check()
+                self.assertEqual(baseline['vectorCoreQualification'],'accepted',baseline['problems'])
                 f.swift_commands[target][0]=f.tool['clang']
                 f.alter_stdout('app-build',f.build_log())
                 f.save(repin=True)
                 result=check()
                 self.assertEqual(result['vectorCoreQualification'],'rejected',result)
+                self.assertIn('Swift compiler role differs',result['problems'])
+                self.assertIs(result['releaseAdmitted'],False)
 
     def test_native_witness_cannot_use_another_pinned_toolchain(self):
         f=self.f

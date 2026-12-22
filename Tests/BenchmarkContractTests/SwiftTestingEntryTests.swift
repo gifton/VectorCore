@@ -11,6 +11,23 @@ import VectorCoreBenchmarking
     #expect(decoded.maxAbsError == nil)
 }
 
+@Test func benchmarkReportMigration() {
+    let makeStats = CorrectnessStats.init(samples:maxAbsError:meanAbsError:maxRelError:meanRelError:)
+    let stats = makeStats(2, 0.5, 0.25, 0.125, 0.0625)
+    let output = CorrectnessOut(from: stats)
+    #expect(output.status == .valid)
+    #expect(output.samples == 2)
+    #expect(output.maxAbsError?.bitPattern == Double(0.5).bitPattern)
+    #expect(output.meanRelError?.bitPattern == Double(0.0625).bitPattern)
+
+    // Typecheck the public call without collecting host metadata.
+    func metadata(flags: RunFlags, configuration: String) -> BenchMetadata {
+        EnvCapture.collectMetadata(suites: [], dims: [], buildConfig: configuration,
+                                   runSeed: 1, runLabel: nil, flags: flags)
+    }
+    _ = metadata
+}
+
 // T15 ruling 10: the benchmark correctness oracle `DoubleRef.cosineDist` follows the library's cosine exceptional
 // policy (registered in Tests/ComprehensiveTests/T15CosineRegistry.swift). Benchmark correctness compares finite
 // fixtures only, so its finite results are unchanged; these rows pin the exceptional classes. This suite lives in

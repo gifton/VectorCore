@@ -6,8 +6,12 @@
 /// that observes cancellation throws `CancellationError`; an already-cancelled task is rejected before
 /// validation (`UMAPCancellationTests.entryCancellationPrecedesWorkAndValidation`).
 /// Checks occur between stages, graph blocks, epochs and preparation passes.
-/// Packing, fuzzy-set construction, schedule preparation, and PCA/BLAS/LAPACK
-/// calls finish before their next checkpoint; no wall-clock response bound is promised.
+/// Within an epoch, checks also occur between groups of 256 edge scans and
+/// negative draws combined, including skipped edges and self picks
+/// (`UMAPEpochCancellationTests`). Only completed epochs advance layout progress.
+/// Individual coordinate updates, packing, fuzzy-set construction, schedule
+/// preparation and PCA/BLAS/LAPACK calls finish before their next checkpoint.
+/// No wall-clock response bound is promised.
 ///
 /// Handlers run synchronously on the calling thread and are not retained after
 /// the call (`UMAPProgressConsumer.swift`). Cancellation from a handler is checked when it returns, including
@@ -53,6 +57,8 @@ public struct UMAPProgress: Sendable, Equatable {
 /// Per-call observer; it owns no numerical state or borrowed storage.
 internal struct UMAPExecutionContext {
     let progress: ((UMAPProgress) -> Void)?
+    // UMAPEpochCancellationTests cancels the current task just before an inner check.
+    var beforeEpochCheckpoint: (() -> Void)?
 
     func checkCancellation() throws {
         try Task.checkCancellation()

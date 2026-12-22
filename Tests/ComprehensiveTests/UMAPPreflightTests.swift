@@ -139,6 +139,23 @@ struct UMAPPreflightTests {
         }
     }
 
+    @Test func suppliedGraphDeterminesConnectivity() throws {
+        let sparse = try graph()
+        let ring = try UMAPProgressFixtures.ring(count: 3)
+        var config = UMAPConfig(neighbors: 2, epochs: 7, initialization: .random, seed: 17)
+        let expected = try Operations.umap(graph: sparse, config: config).coordinates.map(\.bitPattern)
+        let other = try Operations.umap(graph: ring, config: config)
+        #expect(other.coordinates.map(\.bitPattern) != expected)
+
+        for neighbors in [2, Int.max] {
+            config.neighbors = neighbors
+            let supplied = try Operations.umap(vectors(), graph: sparse, config: config)
+            let graphOnly = try Operations.umap(graph: sparse, config: config)
+            #expect(supplied.coordinates.map(\.bitPattern) == expected)
+            #expect(graphOnly.coordinates.map(\.bitPattern) == expected)
+        }
+    }
+
     @Test func cheapValidationPrecedesRejectedCurve() throws {
         let g = try graph()
         let one = try graph(empty: true, count: 1)

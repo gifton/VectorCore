@@ -429,26 +429,16 @@ public enum VectorMath {
         }
     }
 
-    /// Compute pairwise distances between all vectors
+    /// Builds a symmetric matrix with a zero diagonal in O(n²) space.
     ///
-    /// Computes: D[i,j] = metric(vectors[i], vectors[j])
+    /// For each `i < j`, calls `metric(vectors[i], vectors[j])` once and stores
+    /// the result at both `[i][j]` and `[j][i]`. The diagonal stays zero without
+    /// calling `metric`, for a total of n(n − 1)/2 calls.
     ///
-    /// Algorithm: Symmetric matrix computation
-    /// - Only compute upper triangle (i < j)
-    /// - Mirror to lower triangle
-    /// - Diagonal is zero (distance to self)
-    ///
-    /// Performance characteristics:
-    /// - O(n²) distance computations
-    /// - Exploits symmetry: d(a,b) = d(b,a)
-    /// - Memory: O(n²) for result matrix
-    /// - Consider chunking for large n
-    ///
-    /// Use cases:
-    /// - Hierarchical clustering
-    /// - MDS (multidimensional scaling)
-    /// - Graph construction
-    /// - Correlation analysis
+    /// This represents the full function only if it is symmetric on these inputs
+    /// and returns zero for every self-pair. For example, direct self-distances
+    /// are 1 for `CosineDistance` on `[0, 0]` and −1 for `DotProductDistance`
+    /// on `[1, 0]`. See `VectorMathPairwiseTests`.
     public static func pairwiseDistances<D>(
         _ vectors: [Vector<D>],
         using metric: (Vector<D>, Vector<D>) -> Float

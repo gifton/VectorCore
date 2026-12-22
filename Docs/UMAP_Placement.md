@@ -123,6 +123,41 @@ Tests: [`UMAPPlacementExactMatchTests`](../Tests/ComprehensiveTests/UMAPPlacemen
 [`UMAPPlacementAuthorityTests`](../Tests/ComprehensiveTests/UMAPPlacementAuthorityTests.swift),
 [`UMAPPlacementRangeTests`](../Tests/ComprehensiveTests/UMAPPlacementRangeTests.swift).
 
+### One Float step can change the starting position
+
+**Keep each training row's fitted coordinates by index.** Duplicate vectors
+can have different map positions. Placing either duplicate again copies the
+position at the lowest matching index, even if a supplied row lists only the
+later duplicate. Changing the sign of a zero component preserves the match.
+Moving a component one Float step can instead trigger interpolation, even at
+zero cosine distance.
+
+For example, take scalar references `1...15` with map coordinate 1 for the first
+and 0 for the rest. With all 15 Euclidean neighbors, query `1` copies 1, while
+`Float(1).nextUp` starts near 0.25. Only the nearest point has a nonzero
+coordinate, so the result shows its share of the weight. The switch from copying
+to averaging means you cannot rely on continuity at an exact match. How far
+the start moves depends on the neighbors and their map positions.
+See [`oneFloatStepSwitchesFromCopyToQuarterWeight`](../Tests/ComprehensiveTests/UMAPPlacementInterpolationTests.swift).
+
+For a nonmatching query, count the **actual** neighbors `m` in its row. A built
+row has `min(config.neighbors, referenceCount)` entries. A supplied row keeps
+its own count. Placement uses the minimum stored distance, including zero.
+[Training](../Sources/VectorCore/ManifoldLearning/FuzzySimplicialSet.swift)
+uses the nearest positive distance when available. Each neighbor at the
+placement minimum gets weight 1 before normalization, so its share is
+`1 / sum(final weights)`.
+
+- When [calibration](#arithmetic-contract) reaches `log2(m + 1)` within tolerance
+  and the bandwidth floor leaves the solution unchanged, each minimum gets
+  about a quarter at `m = 15` because `log2(16) = 4`.
+- If the number of tied minima exceeds the target, the target is unreachable.
+  If it equals the target, farther points get zero weight before the floor.
+  When all distances tie, each neighbor gets `1 / m`.
+- The floor is 0.001 times the row's mean distance. Raising the bandwidth can
+  increase farther neighbors' weights and reduce each minimum's share, even
+  when the solver reached the target.
+
 ## Arithmetic contract
 
 Batch independence is scoped to one library binary, runtime/platform and normal

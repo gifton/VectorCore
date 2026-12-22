@@ -43,6 +43,25 @@ See
 [LinearAlgebraProviderTests](../Tests/ComprehensiveTests/LinearAlgebraProviderTests.swift)
 for reconstruction, shape, ordering, and provider comparisons.
 
+## Stable vector inputs
+
+For PCA, graph construction and UMAP, keep each input row's dimension
+(`scalarCount`) and values unchanged from entry until the synchronous call
+returns or throws. Each [`VectorProtocol`](../Sources/VectorCore/Protocols/VectorProtocol.swift)
+borrow must provide exactly that many readable scalars for the duration of
+its closure. Keep pointers inside the closure.
+
+Prevent writes through other references to a row's storage, even between
+borrows. This applies to progress handlers, custom linear algebra providers
+and any code they call. Do not rely on an automatic snapshot or a particular
+number of reads.
+
+Copying the outer array can leave row storage shared. If writers need to
+continue, hold the source stable while copying all rows, then pass the
+independent [`DynamicVector`](../Sources/VectorCore/Vectors/DynamicVector.swift)
+values to the operation. For Float rows, use
+`rows.map { row in row.withUnsafeBufferPointer { DynamicVector(Array($0)) } }`.
+
 ## PCA
 
 [Variance targets and whitening](PCA_Options.md) add capped component selection
@@ -117,9 +136,13 @@ precondition(newPoint.count == 2 && newPoint.allSatisfy { $0.isFinite })
 print("Projected \(projected.count) points to \(model.componentCount) dimensions")
 ```
 
-`Operations.pca(_:components:config:)` is the one-shot fit-and-transform
-convenience. Use `PCAModel` when fitting on a representative sample and
-transforming other data in caller-sized batches. Fit still packs the full
+`Operations.pca(_:components:config:)` fits and transforms in one call.
+Keep the [input rows stable](#stable-vector-inputs) through both steps.
+The [batch transform](../Sources/VectorCore/LinearAlgebra/PCA.swift) can read
+the rows again after the provider returns.
+
+Use `PCAModel` when fitting on a representative sample and transforming
+other data in caller-sized batches. Fit still packs the full
 sample and allocates intermediate matrices; it is not an online/incremental
 fit. Batch transform also packs its input and allocates output.
 
@@ -156,6 +179,13 @@ There are two UMAP entry points:
 Graph rows, vector rows, and initial-coordinate rows must use the same point
 ordering. `config.neighbors` controls the internal graph builder, not the
 degree of an already supplied graph; configuration validation still runs.
+
+Keep [vector inputs stable](#stable-vector-inputs) across progress events.
+[UMAP](../Sources/VectorCore/ManifoldLearning/UMAP.swift) builds or accepts
+the graph before reporting the start of `.initialization`. Changing rows
+in that handler can pair the existing graph with a PCA start computed from
+new values. The current random initializer draws seeded coordinates without
+consulting the row values.
 
 ```swift
 import VectorCore
@@ -204,7 +234,8 @@ These are the only cases of `KNNGraph.Metric` through 0.4.x.
 The original overload remains Euclidean. `UMAPConfig.metric` also defaults to
 `.euclidean`; it selects the metric only when UMAP builds its own graph.
 Both supplied-graph routes consume the supplied distances unchanged and ignore
-this field. PCA initialization always uses the original vectors.
+this field. PCA initialization uses the [input vectors](#stable-vector-inputs)
+directly, even when the graph builder normalizes its own copy.
 
 ```swift
 import VectorCore

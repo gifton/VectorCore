@@ -151,8 +151,6 @@ ALLOWED = {
         '[T15] CosineDistance witness' + _CAPTURED,
     'captured:Sources/VectorCore/Operations/DistanceMetrics.swift::distance::bMagnitudeSq':
         '[T15] CosineDistance witness' + _CAPTURED,
-    'captured:Sources/VectorCore/Operations/DistanceMetrics.swift::distance::count':
-        '[T15] HammingDistance witness' + _CAPTURED,
     'captured:Sources/VectorCore/Operations/DistanceMetrics.swift::distance::dotProduct':
         '[T15] CosineDistance witness' + _CAPTURED,
     'captured:Sources/VectorCore/Operations/DistanceMetrics.swift::distance::result':

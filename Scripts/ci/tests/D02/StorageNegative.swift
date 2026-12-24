@@ -2,6 +2,6 @@
 // built-in `DimN.Storage` alias, so after D02 each line is one compile error. Before D02 the file compiles.
 import VectorCore
 
-func requirement<D: StaticDimension>(_: D.Type) -> Int where D.Storage: VectorStorageOperations { D.value }
+func requirement<D: StaticDimension>(_: D.Type) -> Any.Type { Optional<D.Storage>.self }
 func aliasOf512() -> Any.Type { Dim512.Storage.self }
 func aliasOf2() -> Any.Type { Dim2.Storage.self }

@@ -5,18 +5,20 @@ The Q03 parent has the specifically approved outer budget for its own 45-second
 instrumented child; all other test executions have a 15-second deadline.
 """
 import argparse
-import json
-import os
+import hashlib
 from pathlib import Path
 import re
 import shutil
 
+from archived_evidence import parse as parse_json
 from check_ci_contracts import sanitizer_manifest
 from swiftpm_products import (BUILD_SYSTEMS, build_system_flags, check_no_rebuild, find_swift,
-                              find_test_bundles, in_log, resolve_bin_path, swift_testing_runs, target_of_filter)
+                              find_test_bundles, resolve_bin_path, target_of_filter)
 from v03_process import retain_artifacts, run, sha, test_environment, write_json
 
 ROOT = Path(__file__).resolve().parents[2]
+Q03_PARENT = 'FP16DiagnosticsBoundaryTests/isolatedConcurrency'
+Q03_CHILD = 'FP16DiagnosticsBoundaryTests/childProbe'
 Q03_MARKERS = ['Q03_BODY_BEGIN concurrency', 'Q03_WORKERS_JOINED completedLoops=[2000, 2000, 2000, 2000, 2000, 2000]',
                'Q03_STABLE_TOTALS_JOINED', 'Q03_ATOMIC_BATCHES_JOINED', 'Q03_RESULT concurrency', 'Q03_BODY_END concurrency']
 
@@ -52,39 +54,157 @@ def sanitizer_test_command(host, bundle, selector):
                           bundle, '--testing-library', 'swift-testing']))
 
 
-def verify_body(row, log):
-    label = row['displayName']
-    rendered = label if label.endswith('()') else '"' + label + '"'
-    # Newer Swift Testing appends the function identity to custom display names: Test "name" (aka 'fn()') started.
-    method = row['id'].split('/')[-1] + '()'
-    aka = '' if label.endswith('()') else r"(?: \(aka '" + re.escape(method) + r"'\))?"
-    body = 'Test ' + re.escape(rendered) + aka
-    if not re.search(body + ' started\\.', log) or not re.search(body + ' passed', log):
-        raise ValueError('Missing actual started/passed body: ' + row['id'])
-    # Either Swift Testing rendering (swiftpm_products.swift_testing_runs; Swift 6.0 omits "in N suites").
-    if (1, 'passed') not in swift_testing_runs(log) or ' skipped' in log:
-        raise ValueError('Expected one executed, unskipped body: ' + row['id'])
+# Project lifecycle events (VerifyBodyTests), leaving version banners and debug output alone.
+EVENT = re.compile(r'^(?:[^\w\s]+\s+)?(?:(?:Test|Suite)\s|Executed \d+ tests?\b|Issue recorded\b|skipped\b|cancelled\b|Q03_)')
+REBUILD = re.compile(
+    r'^\s*(?:\[\s*\d+/\s*\d+\]\s*)?(?:Building for (?:debugging|production)|Build complete|'
+    r'Compile(?:C|Swift\w*)?|Compiling|Link(?:ing)?|Ld|Emitting module|Swift(?:Compile|EmitModule|Driver))\b',
+    re.M)
+DETECTOR = r'(?:Address|Leak|Thread|Memory|UndefinedBehavior)Sanitizer'
+SANITIZER_FAILURE = re.compile(
+    rf'(?:WARNING|ERROR|FATAL|SUMMARY):\s*{DETECTOR}\b|{DETECTOR}(?:\s*:| CHECK failed| reported\b)'
+    r'|runtime error:|CHILD_PROBE_NESTED_LAUNCH_REFUSED')
+LOAD = re.compile(r'dyld\[(\d+)\]:\s*<[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}>\s+(/.+)')
+SANITIZER_IMAGE = re.compile(r'/libclang_rt\.\w*san\w*\.dylib$')
 
 
-def verify_q03(directory, bundle_hash, host_hash):
-    records = list(directory.glob('Q03-child-concurrency-*.json'))
-    if len(records) != 1:
+def suite_label(row, suite):
+    # The manifest names the type, but a quoted @Suite title can replace
+    # it in the transcript. Match only the declarations used by these rows.
+    if 'source' not in row:
+        return suite
+    declarations = re.findall(r'^@Suite(?:\("([^"\n]+)"(?:,[^\n]*)?\))?\s+struct\s+' + re.escape(suite) + r'\b',
+                              (ROOT / row['source']).read_text(), re.M)
+    if len(declarations) != 1:
+        raise ValueError('Missing or ambiguous sanitizer suite declaration: ' + suite)
+    return declarations[0] or suite
+
+
+def event_name(label, identity):
+    if label == identity:
+        return re.escape(identity)
+    return re.escape('"' + label + '"') + r"(?: \(aka '" + re.escape(identity) + r"'\))?"
+
+
+def verify_body(row, log, *other_streams, markers=()):
+    """Require one ordered Swift Testing lifecycle in one stream, checking all streams for conflicts."""
+    suite, method = row['id'].split('/')
+    owner = 'Suite ' + event_name(suite_label(row, suite), suite)
+    body = 'Test ' + event_name(row['displayName'], method + '()')
+    # Swift Testing can use SF Symbols on macOS or Unicode on other consoles.
+    start = r'(?:[◇\U00100000-\U0010fffd][\ufe0e\ufe0f]?\s+)?'
+    passed = r'(?:[✔\U00100000-\U0010fffd][\ufe0e\ufe0f]?\s+)?'
+    duration = r' passed after \d+(?:\.\d+)?(?: seconds?|s)\.?'
+    expected = [start + r'Test run started\.', start + owner + r' started\.', start + body + r' started\.',
+                *map(re.escape, markers), passed + body + duration, passed + owner + duration,
+                passed + r'Test run with 1 test(?: in 1 suite)?' + duration]
+    found = False
+    for stream in (log, *other_streams):
+        text = re.sub(r'\x1b\[[0-9;]*m', '', stream)
+        check_no_rebuild(text, row['id'])
+        if REBUILD.search(text):
+            raise ValueError('Test invocation rebuilt products: ' + row['id'])
+        if SANITIZER_FAILURE.search(text):
+            raise ValueError('Sanitizer or child failure: ' + row['id'])
+        if row['id'] != Q03_PARENT and re.search(r'^\s*Q03 ', text, re.M):
+            raise ValueError('Unexpected Q03 child capture: ' + row['id'])
+        events = [line for line in text.splitlines() if EVENT.match(line.lstrip())]
+        if not events:
+            continue
+        if found or len(events) != len(expected):
+            raise ValueError('Missing or extra test events or markers: ' + row['id'])
+        for pattern, line in zip(expected, events):
+            if not line.lstrip().startswith('Q03_'):
+                line = line.strip()
+            if not re.fullmatch(pattern, line):
+                raise ValueError(f'Unexpected event for {row["id"]}: {line}')
+        found = True
+    if not found:
+        raise ValueError('Missing test execution: ' + row['id'])
+
+
+def verify_loads(log, pid, host, bundle, runtime):
+    """Check dyld PID, record shape and image paths. UUIDs are not compared with Mach-O slices."""
+    if type(pid) is not int or pid <= 0:
+        raise ValueError('Missing launched PID')
+    expected = {spelling: path for path in (host, bundle, runtime) for spelling in (str(path), str(path.resolve()))}
+    missing = {host, bundle, runtime}
+    for line in log.splitlines():
+        line = line.strip()
+        if not line.startswith('dyld['):
+            continue
+        load = LOAD.fullmatch(line)
+        if not load:
+            # dyld also reports delayed loads and interposing tuples.
+            if re.match(r'dyld\[[^]]+\]:\s*[</]', line) and SANITIZER_IMAGE.search(line):
+                raise ValueError('Malformed dyld sanitizer load: ' + line)
+            continue
+        if load[1] != str(pid):
+            raise ValueError('Unexpected dyld PID: ' + load[1])
+        path = expected.get(load[2])
+        if path is not None:
+            if path not in missing:
+                raise ValueError('Duplicate dyld load: ' + load[2])
+            missing.remove(path)
+        elif SANITIZER_IMAGE.search(load[2]):
+            raise ValueError('Unexpected sanitizer runtime: ' + load[2])
+    if missing:
+        raise ValueError(f'Missing dyld loads for PID {pid}: ' + ', '.join(sorted(map(str, missing))))
+
+
+def checked_log(path, digest, *, errors='strict'):
+    data = Path(path).read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError('Log digest mismatch: ' + str(path))
+    return data.decode(errors=errors)
+
+
+def verify_execution(row, record, host, bundle, runtime):
+    # run() already checks exit and timeout. Its returned string joins the
+    # two files without a separator, even for an unterminated last line.
+    streams = [checked_log(record[key]['path'], record[key]['sha256'], errors='replace') for key in ('stdout', 'stderr')]
+    verify_body(row, *streams)
+    log = '\n'.join(streams)
+    verify_loads(log, record['pid'], host, bundle, runtime)
+    return log
+
+
+def verify_q03(directory, host, bundle, runtime, environment, parent_pid, parent_log):
+    records = list(directory.glob('Q03-child-*.json'))
+    if len(records) != 1 or not records[0].match('Q03-child-concurrency-*.json'):
         raise ValueError('Expected exactly one actual Q03 child capture')
-    data = json.loads(records[0].read_text())
-    if data.get('timeout') or data.get('exit') != 0 or not data.get('cleaned'):
-        raise ValueError('Q03 child did not complete successfully')
-    if data['loadedBundleSHA256'] != bundle_hash or data['hostSHA256'] != host_hash:
-        raise ValueError('Q03 child host/bundle identity mismatch')
-    if data['executionDeadlineSeconds'] != 45 or data['cleanupDeadlineSeconds'] != 2:
-        raise ValueError('Q03 child deadline changed')
-    if data['environment'].get('Q03_TSAN') != '1' or data['environment'].get('Q03_UNSAFE_BASELINE') == '1':
-        raise ValueError('Q03 fixed TSan mode missing')
-    if 'libclang_rt.tsan' not in data['environment'].get('DYLD_INSERT_LIBRARIES', ''):
-        raise ValueError('Q03 actual TSan runtime missing')
-    log = Path(data['log']).read_text()
-    if sha(data['log']) != data['logSHA256'] or not all(marker in log for marker in Q03_MARKERS):
-        raise ValueError('Q03 actual concurrent workload evidence missing')
-    return {'record': str(records[0]), 'sha256': sha(records[0]), 'markers': Q03_MARKERS}
+    record = records[0]
+    capture = record.with_suffix('.log')
+    if (list(directory.glob('Q03-child-*.log')) != [capture]
+            or any(p.is_symlink() or not p.is_file() for p in (record, capture))):
+        raise ValueError('Expected one local Q03 record/log pair')
+    notice = f'Q03 child scenario=concurrency exit=0 timeout=false capture={capture}'
+    if [line for line in parent_log.splitlines() if line.lstrip().startswith('Q03 ')] != [notice]:
+        raise ValueError('Q03 parent capture mismatch')
+    raw = record.read_bytes()
+    data = parse_json(raw)
+    if not isinstance(data, dict) or data.get('pid') == parent_pid:
+        raise ValueError('Invalid Q03 child record or PID')
+    # FP16DiagnosticsBoundaryTests records the filtered environment before
+    # launchChildProbe and the returned argv without argv[0].
+    expected_env = {key: environment[key] for key in ('TSAN_OPTIONS', 'DYLD_LIBRARY_PATH', 'DYLD_FRAMEWORK_PATH')}
+    expected_env.update(Q03_SCENARIO='concurrency', Q03_TSAN='1', Q03_CHILD_LOG_DIR=str(directory),
+                        DYLD_PRINT_LIBRARIES='1', DYLD_INSERT_LIBRARIES=str(runtime))
+    expected = {
+        'scenario': 'concurrency', 'timeout': False, 'cleaned': True, 'exit': 0, 'terminationReason': 1,
+        'executionDeadlineSeconds': 45, 'cleanupDeadlineSeconds': 2, 'environment': expected_env,
+        'host': str(host), 'hostSHA256': sha(host), 'loadedBundle': str(bundle), 'loadedBundleSHA256': sha(bundle),
+        'arguments': ['--test-bundle-path', str(bundle), str(bundle), '--testing-library', 'swift-testing',
+                      '--filter', Q03_CHILD],
+        'log': str(capture),
+    }
+    for key, value in expected.items():
+        if type(data.get(key)) is not type(value) or data[key] != value:
+            raise ValueError('Q03 child mismatch: ' + key)
+    log = checked_log(capture, data.get('logSHA256'))
+    verify_body({'id': Q03_CHILD, 'displayName': 'childProbe()'}, log, markers=Q03_MARKERS)
+    verify_loads(log, data.get('pid'), host, bundle, runtime)
+    return {'record': str(record), 'sha256': hashlib.sha256(raw).hexdigest(), 'markers': Q03_MARKERS}
 
 
 def main():
@@ -101,6 +221,9 @@ def main():
     if not 1 <= args.jobs <= 6:
         raise ValueError('jobs must be in 1...6')
     rows = sanitizer_manifest(ROOT)['sanitizers'][args.sanitizer]
+    isolated = [row['id'] for row in rows if row['kind'] == 'isolated parent and child']
+    if isolated != ([Q03_PARENT] if args.sanitizer == 'thread' else []):
+        raise ValueError('Unexpected isolated sanitizer selection')
     scratch = args.scratch_root.resolve() / args.sanitizer
     output = args.output.resolve()
     if scratch.exists() or output.exists():
@@ -133,23 +256,15 @@ def main():
         env['Q03_TSAN'] = '1'
         env['Q03_CHILD_LOG_DIR'] = str(output)
     completed = []
+    q03 = None
     for index, row in enumerate(rows):
         bundle = bundles[targets[row['id']]]
-        _, log = run(sanitizer_test_command(host, bundle, row['filter']),
-                     output, f'body-{index:03d}', cwd=ROOT, environment=env, timeout=row['deadlineSeconds'])
-        verify_body(row, log)
-        check_no_rebuild(log, row['id'])
-        # dyld reports actual loaded image paths; these are separate from the swift launcher.
-        if str(host) not in log or not in_log(bundle, log):
-            raise ValueError('Actual SwiftPM host/loaded bundle image evidence missing')
-        if not in_log(runtime, log):
-            raise ValueError('Actual sanitizer image missing')
+        record, _ = run(sanitizer_test_command(host, bundle, row['filter']),
+                        output, f'body-{index:03d}', cwd=ROOT, environment=env, timeout=row['deadlineSeconds'])
+        log = verify_execution(row, record, host, bundle, runtime)
+        if row['id'] == Q03_PARENT:
+            q03 = verify_q03(output, host, bundle, runtime, env, record['pid'], log)
         completed.append({'id': row['id'], 'target': targets[row['id']], 'command': f'body-{index:03d}.json', 'kind': row['kind']})
-    # The Q03 parent runs in its row's bundle; the child must report that bundle's identity.
-    q03_targets = {targets[row['id']] for row in rows if row['kind'] == 'isolated parent and child'}
-    if args.sanitizer == 'thread' and len(q03_targets) != 1:
-        raise ValueError('Expected exactly one isolated parent/child row')
-    q03 = verify_q03(output, sha(bundles[q03_targets.pop()]), sha(host)) if args.sanitizer == 'thread' else None
     write_json(output / 'result.json', {'sanitizer': args.sanitizer, 'completed': completed,
                'manifestSHA256': sha(ROOT / 'Scripts/ci/sanitizer_bodies.json'), 'host': str(host), 'hostSHA256': sha(host),
                'configuration': args.configuration, 'buildSystem': args.swift_build_system or 'toolchain default', 'binPath': str(bin_path),
